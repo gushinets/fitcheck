@@ -10,7 +10,11 @@ RUN pnpm build:web
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
-RUN npm uninstall --global npm
+# Apply available Debian security fixes before dropping root privileges.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libpam-modules libzstd1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && npm uninstall --global npm
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
