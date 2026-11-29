@@ -59,6 +59,15 @@ def main():
         try:
             print('Building and starting isolated stack', flush=True)
             run('up','--build','-d','--wait','--wait-timeout','180',timeout=1200)
+            # Exercise the final images under the production Compose restrictions.
+            for service in ('website', 'api', 'worker'):
+                run('exec', '-T', service, 'sh', '-ec',
+                    'test "$(id -u)" -ne 0; '
+                    'test ! -e /usr/bin/mount; test ! -e /usr/bin/umount; '
+                    'test ! -e /usr/lib/systemd/systemd-homed; '
+                    'grep -q "^NoNewPrivs:[[:space:]]*1$" /proc/self/status; '
+                    'grep -q "^CapEff:[[:space:]]*0000000000000000$" /proc/self/status; '
+                    'test -z "$(find /usr /bin /sbin -xdev -type f -perm /6000 -print)"')
             run('exec','-T','prometheus','promtool','check','config','/etc/prometheus/prometheus.yml')
             run('exec','-T','prometheus','promtool','check','rules','/etc/prometheus/alerts.yml')
             address = run('port','website','3000').stdout.strip()
@@ -95,7 +104,7 @@ def main():
                 time.sleep(1)
             else: raise AssertionError('Worker did not recover after restart')
             assert before == sql('SELECT count(*) FROM owners;')
-            print('PASS: readiness, website, metrics, rules, backup, restored rows, corruption rejection, cleanup dry-run, worker restart',flush=True)
+            print('PASS: non-root runtime, no setuid/setgid tools, no mount/homed, readiness, website, metrics, rules, backup, restored rows, corruption rejection, cleanup dry-run, worker restart',flush=True)
         finally:
             run('down','--volumes','--remove-orphans','--timeout','5',timeout=90)
 
