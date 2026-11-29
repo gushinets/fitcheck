@@ -24,9 +24,13 @@ jobs:
         with:
           version: v0.76.1
           cache: true
-      - name: Scan npm and Python lockfiles
+      - name: Report npm and Python vulnerabilities including dev dependencies
         run: >-
-          trivy fs --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+          trivy fs --scanners vuln --include-dev-deps --severity MEDIUM,HIGH,CRITICAL --exit-code 0
+          --skip-dirs .git,node_modules,.next,artifacts,backend/.venv .
+      - name: Block HIGH and CRITICAL npm and Python vulnerabilities including dev dependencies
+        run: >-
+          trivy fs --scanners vuln --include-dev-deps --severity HIGH,CRITICAL --exit-code 1
           --skip-dirs .git,node_modules,.next,artifacts,backend/.venv .
       - name: Check Dockerfiles for unsafe configuration
         run: >-
