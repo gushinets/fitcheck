@@ -51,10 +51,14 @@ docker compose --env-file .env.compose -f compose.yaml -f compose.prod.yaml --pr
 
 Workflow `Security` проверяет PR и изменения `main`, запускается вручную и каждый
 понедельник в 09:17 по Новосибирску. Trivy сканирует `pnpm-lock.yaml` и
-`backend/uv.lock`, а также проверяет настройки всех трёх Dockerfile через
-`trivy config`; HIGH/CRITICAL завершают обязательную проверку `Trivy dependencies`
-ошибкой. Dependabot открывает PR для исправления известных уязвимостей.
-Плановые обновления версий отключены. Job `operations`
+`backend/uv.lock` с `--include-dev-deps`, включая зависимости разработки и тестов
+обеих экосистем. Первый шаг выводит в лог отчёт MEDIUM/HIGH/CRITICAL с
+`--exit-code 0`: MEDIUM видны, но не блокируют CI. Отдельный шаг повторяет
+сканирование с `--include-dev-deps --severity HIGH,CRITICAL --exit-code 1`;
+его ненулевой код не подавляется. Trivy также проверяет настройки всех трёх
+Dockerfile через `trivy config`; HIGH/CRITICAL завершают обязательную проверку
+`Trivy dependencies` ошибкой. Dependabot открывает PR для исправления известных
+уязвимостей. Плановые обновления версий отключены. Job `operations`
 основного CI дополнительно сканирует три уже собранных smoke-тестом образа:
 website, API и worker. Повторной сборки для сканирования нет.
 В логе образов сохраняется полный отчёт HIGH/CRITICAL. Ошибкой завершается любая
