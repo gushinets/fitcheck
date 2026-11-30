@@ -37,6 +37,34 @@ jobs:
           trivy config --misconfig-scanners dockerfile --severity HIGH,CRITICAL --exit-code 1
           --skip-dirs .git,node_modules,.next,artifacts,backend/.venv .
 
+  actions-advisories:
+    name: GitHub Actions advisories
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.12.7"
+          enable-cache: false
+      - name: Check GitHub Actions against the GitHub Advisory Database
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          : "${GH_TOKEN:?GitHub token is required for online advisory checks}"
+          uvx --from zizmor==1.33.1 zizmor --strict-collection --collect=workflows,actions \
+            --no-exit-codes --format=json-v1 . \
+            | jq --exit-status --slurp '
+                if length != 1 or (.[0] | type) != "array" then
+                  error("Expected one JSON array from zizmor")
+                else
+                  .[0] | map(select(.ident == "known-vulnerable-actions"))
+                  | if length == 0 then "No known vulnerable GitHub Actions" else error(tojson) end
+                end'
+
   gitleaks:
     name: Gitleaks history
     runs-on: ubuntu-latest

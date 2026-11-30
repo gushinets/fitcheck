@@ -57,13 +57,29 @@ Workflow `Security` проверяет PR и изменения `main`, запу
 сканирование с `--include-dev-deps --severity HIGH,CRITICAL --exit-code 1`;
 его ненулевой код не подавляется. Trivy также проверяет настройки всех трёх
 Dockerfile через `trivy config`; HIGH/CRITICAL завершают обязательную проверку
-`Trivy dependencies` ошибкой. Dependabot еженедельно предлагает обновления npm, Python (`uv` в
-`/backend`), GitHub Actions и базовых Docker-образов. Job `operations`
-основного CI дополнительно сканирует три уже собранных smoke-тестом образа:
+`Trivy dependencies` ошибкой.
+
+Плановые PR Dependabot отключены. Security PR продолжают поступать для
+зависимостей, для которых GitHub создаёт Dependabot alerts и может предложить
+исправление.
+
+Для Actions, закреплённых по SHA, Dependabot не создаёт alerts. Job
+`GitHub Actions advisories` в workflow `Security` проверяет ссылки в workflow
+и локальных Actions по GitHub Advisory Database. При находке откройте advisory
+из лога, найдите исправленный релиз в репозитории Action и обновите ссылку на
+полный SHA этого релиза отдельным PR. Используйте SHA, соответствующие релизным
+тегам, чтобы сканер мог определить версию.
+
+Dependabot не открывает security PR для базовых Docker-образов. Job `operations`
+основного CI сканирует три уже собранных smoke-тестом образа:
 website, API и worker. Повторной сборки для сканирования нет.
 В логе образов сохраняется полный отчёт HIGH/CRITICAL. Ошибкой завершается любая
 такая находка в библиотеках приложения и находка ОС с доступным исправлением.
 Проблемы базовой ОС без опубликованного патча остаются в отчёте и не блокируют CI.
+Если для находки есть исправление, по отчёту Trivy определите образ, пакет и
+исправленную версию. Вручную обновите соответствующий `FROM` или пакет ОС в
+`Dockerfile`, `backend/Dockerfile` или `backend/Dockerfile.worker`. Пересоберите
+образ с `--pull --no-cache` и проверьте результат `operations` в PR.
 
 Gitleaks проверяет полную историю Git с маскированием значений в логе. Единственное
 исключение в `.gitleaksignore` относится к конкретной исторической строке-заглушке;
