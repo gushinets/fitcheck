@@ -11,6 +11,7 @@ FROM node:22-bookworm-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
 # Refresh all installed packages from the configured Bookworm repositories.
+# This includes the zlib1g security update, along with libpam-modules/libzstd1.
 # Do not force-remove essential packages or mix Debian release repositories.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
