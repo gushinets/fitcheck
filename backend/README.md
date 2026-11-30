@@ -102,6 +102,31 @@ documented in OpenAPI. No LLM or provider credentials are needed.
 
 ## LLM gateway and application services (ANY-648)
 
+### SDK updates and filelock protection (ANY-810)
+
+The locked SDK is LiteLLM 1.111.0 with filelock 4.2.6. LiteLLM's published
+[`1.111.0` metadata](https://pypi.org/pypi/litellm/1.111.0/json) accepts
+`filelock>=3.16.1,<5`, so it supports our unchanged uv constraint
+`filelock>=4.2.1,<5`. The SDK minimum is 1.111.0 to avoid falling back to older
+branches with incompatible metadata.
+
+The earlier Dependabot failure for LiteLLM 1.106.6 was a resolver conflict:
+that release required `filelock<4.0`. It was not evidence of a new LiteLLM
+vulnerability. The filelock floor was introduced by commit `52a53fd` for the
+filelock security fixes, including
+[GHSA-69hj-f68j-2879](https://github.com/advisories/GHSA-69hj-f68j-2879), fixed in
+4.2.1. Do not lower it or force an incompatible version through an override.
+
+For future upgrades, inspect PyPI's `requires_dist`, release age and advisories,
+then run `uv lock --upgrade-package litellm`, `uv sync --locked`,
+`uv pip check`, and the backend unit and disposable-PostgreSQL integration tests.
+Provider transport, structured-output and worker tests must pass before accepting
+the new lockfile. Audit the resolved dependencies as well. If a later release
+again excludes protected filelock versions, keep the last verified lockfile and
+recheck when upstream publishes metadata that admits `filelock>=4.2.1,<5`.
+
+### Runtime and provider policy
+
 `fitcheck_backend.llm.runtime.LlmRuntime(settings, engine)` owns a cached LiteLLM
 adapter/gateway and PydanticAI structured executors. Use it as an async context
 manager or call `aclose()` at shutdown; the injected PostgreSQL engine remains
