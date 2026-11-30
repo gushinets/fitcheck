@@ -1,10 +1,8 @@
 FROM ghcr.io/astral-sh/uv:0.12.7 AS uv
-FROM python:3.12-slim
+FROM python:3.12-slim-trixie
 
-# Apply available Debian security fixes before dropping root privileges.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 zlib1g \
-    && rm -rf /var/lib/apt/lists/*
+COPY runtime-system.sh /usr/local/lib/fitcheck-runtime-system.sh
+RUN sh /usr/local/lib/fitcheck-runtime-system.sh
 
 COPY --from=uv /uv /usr/local/bin/uv
 ENV PYTHONUNBUFFERED=1 \

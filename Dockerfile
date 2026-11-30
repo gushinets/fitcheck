@@ -10,11 +10,16 @@ RUN pnpm build:web
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 WORKDIR /app
-# Apply available Debian security fixes before dropping root privileges.
+# Refresh all installed packages from the configured Bookworm repositories.
+# This includes the zlib1g security update, along with libpam-modules/libzstd1.
+# Do not force-remove essential packages or mix Debian release repositories.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libpam-modules libzstd1 zlib1g \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get purge -y --auto-remove mount \
+    && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
-    && npm uninstall --global npm
+    && npm uninstall --global npm \
+    && find /usr /bin /sbin -xdev -type f -perm /6000 -exec chmod a-s {} +
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
