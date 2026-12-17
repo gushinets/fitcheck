@@ -1,5 +1,7 @@
 "use client"
 
+import { LoadingState } from "./loading-state"
+
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import type { AnalysisFeedback, FreelancerProfile, Locale } from "@/lib/types"
@@ -507,7 +509,7 @@ export function WebsiteApp({
 
   function content() {
     if (view === "profile") {
-      return <div className="space-y-6"><ProfileEditor key={JSON.stringify(snapshot.profile)} profile={snapshot.profile} locale={locale} copy={copy} onSave={value => guarded(() => saveProfile(value))} onSuggestSkills={suggestProfileSkills} onSkillsAccepted={(count) => observe("skills_accepted", { locale, count })} />{server ? <ServerAccountTools server={server} locale={locale} refresh={refresh} /> : null}<section className="mx-auto max-w-3xl rounded-3xl border border-danger/20 bg-card p-6 sm:p-8"><h2 className="text-lg font-semibold">{copy.localDataTitle}</h2><p className="mt-2 text-sm text-muted-foreground">{copy.localDataDescription}</p><p className="mt-3 text-sm font-medium">{snapshot.user?.email}</p><Button type="button" variant="destructive" className="mt-5" onClick={() => guarded(deleteAccount)}>{copy.deleteAccount}</Button></section></div>
+      return <div className="space-y-6"><ProfileEditor key={JSON.stringify(snapshot.profile)} profile={snapshot.profile} locale={locale} copy={copy} onSave={value => guarded(() => saveProfile(value))} onSuggestSkills={suggestProfileSkills} onSkillsAccepted={(count) => observe("skills_accepted", { locale, count })} />{server ? <ServerAccountTools server={server} locale={locale} refresh={refresh} /> : null}<section className="mx-auto max-w-3xl glass-panel rounded-3xl border-danger/20 p-5 sm:p-8"><h2 className="text-lg font-semibold">{copy.localDataTitle}</h2><p className="mt-2 text-sm text-muted-foreground">{copy.localDataDescription}</p><p className="mt-3 text-sm font-medium">{snapshot.user?.email}</p><Button type="button" variant="destructive" className="mt-5" onClick={() => guarded(deleteAccount)}>{copy.deleteAccount}</Button></section></div>
     }
     if (view === "history") {
       return <HistoryView entries={snapshot.history} locale={locale} copy={copy} filters={historyFilters} busy={historyBusy} onOpen={openHistory} onClear={() => guarded(clearHistory)}
@@ -520,7 +522,7 @@ export function WebsiteApp({
       return <div className="space-y-4">{analysisError ? <div role="alert" className="mx-auto max-w-4xl rounded-xl bg-danger-muted p-4 text-sm text-danger">{analysisError}</div> : null}<VacancyReview draft={draft} copy={copy} onBack={value => guarded(() => backToSource(value))} onAnalyze={value => guarded(() => startAnalysis(value))} /></div>
     }
     if (analysisStep === "analyzing") {
-      return <section className="grid min-h-96 place-items-center rounded-3xl border border-border bg-card"><p role="status" className="text-lg font-medium text-primary">{copy.analyzingVacancy}</p></section>
+      return <LoadingState label={copy.analyzingVacancy} />
     }
     if (analysisStep === "result" && activeEntry) {
       return <div className="space-y-4">{server ? <Button onClick={() => guarded(() => reanalyze(activeEntry))}>{copy.reanalyzeCurrentProfile}</Button> : null}<AnalysisResult key={activeEntry.id} entry={activeEntry} copy={copy} onBack={() => setAnalysisStep("source")} onAnalyzeAnother={() => guarded(analyzeAnother)} onSaveFeedback={value => guarded(() => saveFeedback(value))} /></div>
@@ -529,7 +531,7 @@ export function WebsiteApp({
   }
 
   if (!initialized) {
-    return <main className="grid min-h-svh place-items-center bg-secondary"><p role="status" className="text-sm text-muted-foreground">{copy.loading}</p></main>
+    return <main className="grid min-h-svh place-items-center p-4"><LoadingState label={copy.loading} /></main>
   }
 
   if (!snapshot.user) {

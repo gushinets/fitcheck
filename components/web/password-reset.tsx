@@ -33,12 +33,12 @@ export function PasswordReset() {
       else { await server.requestPasswordReset(email); setStatus(ru ? "Письмо запрошено. Проверьте почту." : "Email requested. Check your inbox.") }
     } catch (error) { setStatus(serverErrorMessage(error, locale)) } finally { setBusy(false) }
   }
-  return <main className="mx-auto grid min-h-svh max-w-lg content-center gap-5 p-6">
-    <h1 className="text-2xl font-semibold">{ru ? "Восстановление пароля" : "Reset password"}</h1>
+  return <main className="grid min-h-svh place-items-center p-4">
+    <section className="glass-panel grid w-full max-w-md gap-5 rounded-3xl p-5 sm:p-8"><h1 className="text-2xl font-semibold">{ru ? "Восстановление пароля" : "Reset password"}</h1>
     <form onSubmit={submit} className="grid gap-4">
       {token ? <Input aria-label={ru ? "Новый пароль" : "New password"} type="password" autoComplete="new-password" minLength={15} maxLength={128} required value={password} onChange={event => setPassword(event.target.value)} /> : <Input aria-label="Email" type="email" required value={email} onChange={event => setEmail(event.target.value)} />}
       <Button type="submit" disabled={busy}>{token ? (ru ? "Сохранить пароль" : "Save password") : (ru ? "Запросить письмо" : "Request email")}</Button>
     </form>
     {status ? <p role="status">{status}</p> : null}<Link className="text-primary underline" href="/">{ru ? "Войти в FitCheck" : "Sign in to FitCheck"}</Link>
-  </main>
+  </section></main>
 }

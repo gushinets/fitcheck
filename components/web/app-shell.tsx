@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { BriefcaseBusiness, History, LogOut, UserRound } from "lucide-react"
+import { BriefcaseBusiness, History, LogOut, Target, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import type { Locale } from "@/lib/types"
 import type { LocalUser } from "@/lib/web/types"
@@ -36,30 +36,30 @@ export function AppShell({
   ]
 
   return (
-    <div className="min-h-svh bg-secondary/60">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-          <button type="button" onClick={() => onNavigate("analyze")} className="mr-auto text-lg font-bold tracking-tight text-primary">
-            {copy.productName}
+    <div className="mx-auto min-h-svh max-w-[1160px] px-3 pt-3 sm:px-5">
+      <header className="glass-panel sticky top-3 z-20 rounded-2xl">
+        <div className="flex min-h-16 items-center gap-2 px-2 sm:gap-4 sm:px-4">
+          <button type="button" onClick={() => onNavigate("analyze")} className="mr-auto flex min-w-0 items-center gap-2 text-lg font-bold tracking-tight">
+            <span className="brand-tile"><Target className="size-5" aria-hidden="true" /></span><span>{copy.productName}</span>
           </button>
           <nav aria-label={copy.primaryNavigation} className="hidden items-center gap-1 md:flex">
             {navigation.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" onClick={() => onNavigate(id)} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${activeView === id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}>
+              <button key={id} type="button" onClick={() => onNavigate(id)} aria-current={activeView === id ? "page" : undefined} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${activeView === id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}>
                 <Icon className="size-4" aria-hidden="true" />{label}
               </button>
             ))}
           </nav>
           <LanguageSwitch locale={locale} label={copy.language} onChange={onLocaleChange} />
-          <div className="hidden text-sm font-medium sm:block">{user.name}</div>
+          <div className="hidden max-w-28 truncate text-sm font-medium lg:block">{user.name}</div>
           <Button variant="ghost" size="icon" aria-label={copy.signOut} onClick={onSignOut}>
             <LogOut className="size-4" aria-hidden="true" />
           </Button>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:py-10">{children}</main>
-      <nav aria-label={copy.primaryNavigation} className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-border bg-background/95 p-2 backdrop-blur md:hidden">
+      <main className="mx-auto w-full min-w-0 py-7 pb-28 lg:py-10">{children}</main>
+      <nav aria-label={copy.primaryNavigation} className="glass-panel fixed inset-x-3 bottom-3 z-20 grid grid-cols-3 rounded-2xl p-1.5 md:hidden">
         {navigation.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" onClick={() => onNavigate(id)} className={`flex flex-col items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-medium ${activeView === id ? "text-primary" : "text-muted-foreground"}`}>
+          <button key={id} type="button" onClick={() => onNavigate(id)} aria-current={activeView === id ? "page" : undefined} className={`flex flex-col items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-medium ${activeView === id ? "bg-secondary text-primary" : "text-muted-foreground"}`}>
             <Icon className="size-4" aria-hidden="true" />{label}
           </button>
         ))}

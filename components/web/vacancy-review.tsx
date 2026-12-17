@@ -47,7 +47,7 @@ export function VacancyReview({
   }
 
   return (
-    <section className="mx-auto max-w-4xl rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-10">
+    <section className="mx-auto max-w-4xl glass-panel rounded-3xl p-4 sm:p-8">
       <button type="button" onClick={() => onBack(currentDraft())} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">
         <ArrowLeft className="size-4" aria-hidden="true" />{copy.backToSelection}
       </button>
@@ -55,11 +55,11 @@ export function VacancyReview({
       <p className="mt-2 text-muted-foreground">{copy.reviewDescription}</p>
       <form onSubmit={(event) => { event.preventDefault(); onAnalyze(currentDraft()) }} className="mt-8 space-y-5">
         <div className="space-y-1.5"><Label htmlFor="review-title">{copy.vacancyTitle}</Label><Input id="review-title" value={title} onChange={(event) => setTitle(event.target.value)} /></div>
-        <div className="space-y-1.5"><Label htmlFor="review-description">{copy.vacancyDescription}</Label><textarea id="review-description" value={description} onChange={(event) => setDescription(event.target.value)} className="min-h-64 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></div>
+        <div className="space-y-1.5"><Label htmlFor="review-description">{copy.vacancyDescription}</Label><textarea id="review-description" value={description} onChange={(event) => setDescription(event.target.value)} className="min-h-64 w-full field-surface rounded-xl px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></div>
         <div className="space-y-1.5"><Label htmlFor="review-skills">{copy.vacancySkills}</Label><Input id="review-skills" value={skills} onChange={(event) => setSkills(event.target.value)} /></div>
         <div className="space-y-1.5">
           <Label htmlFor="review-currency">{copy.budgetCurrency}</Label>
-          <select id="review-currency" value={budgetCurrency} onChange={(event) => setBudgetCurrency(event.target.value as Currency | "")} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">
+          <select id="review-currency" value={budgetCurrency} onChange={(event) => setBudgetCurrency(event.target.value as Currency | "")} className="h-10 w-full field-surface rounded-lg px-3 text-sm">
             <option value="">{copy.currencyUnspecified}</option>
             {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
           </select>

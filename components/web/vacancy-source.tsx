@@ -74,21 +74,21 @@ export function VacancySource({
   return (
     <section className="mx-auto max-w-4xl">
       <div className="text-center">
-        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">{copy.newAnalysis}</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">{copy.newAnalysis}</p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{copy.chooseVacancyTitle}</h1>
         <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">{copy.chooseVacancyDescription}</p>
       </div>
-      <div className="mt-8 grid grid-cols-2 rounded-2xl border border-border bg-card p-1.5">
+      <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {([
           { id: "url" as const, label: copy.fromUrl, icon: Link2 },
           { id: "text" as const, label: copy.pasteText, icon: FileText },
         ]).map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" onClick={() => { setMode(id); setError(null) }} className={`flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold ${mode === id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-secondary"}`}>
-            <Icon className="size-4" aria-hidden="true" />{label}
+          <button key={id} type="button" onClick={() => { setMode(id); setError(null) }} aria-pressed={mode === id} className={`glass-panel flex items-center gap-3 rounded-2xl p-4 text-left text-[17px] font-semibold sm:flex-col sm:items-start sm:p-6 ${mode === id ? "ring-2 ring-primary" : "hover:ring-1 hover:ring-primary/40"}`}>
+            <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${mode === id ? "primary-fill" : "bg-secondary text-primary"}`}><Icon className="size-6" aria-hidden="true" /></span>{label}
           </button>
         ))}
       </div>
-      <div onChangeCapture={inputStarted} className="mt-4 rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8">
+      <div onChangeCapture={inputStarted} className="mt-4 glass-panel rounded-3xl p-4 sm:p-8">
         {mode === "url" ? (
           <form onSubmit={loadUrl} className="space-y-5">
             <div className="space-y-1.5">
@@ -104,7 +104,7 @@ export function VacancySource({
         ) : (
           <form onSubmit={reviewText} className="space-y-5">
             <div className="space-y-1.5"><Label htmlFor="manual-title">{copy.vacancyTitle}</Label><Input id="manual-title" required value={title} onChange={(event) => setTitle(event.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="manual-description">{copy.vacancyDescription}</Label><textarea id="manual-description" required value={description} onChange={(event) => setDescription(event.target.value)} className="min-h-56 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></div>
+            <div className="space-y-1.5"><Label htmlFor="manual-description">{copy.vacancyDescription}</Label><textarea id="manual-description" required value={description} onChange={(event) => setDescription(event.target.value)} className="min-h-56 w-full field-surface rounded-xl px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></div>
             <div className="space-y-1.5"><Label htmlFor="manual-skills">{copy.vacancySkills}</Label><Input id="manual-skills" value={skills} onChange={(event) => setSkills(event.target.value)} /></div>
             <Button type="submit" disabled={!title.trim() || !description.trim()} className="h-11 sm:min-w-44">{copy.reviewVacancy}</Button>
           </form>

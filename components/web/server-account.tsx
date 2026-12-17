@@ -23,8 +23,8 @@ export function VerifyAccount({ server, email, locale, onVerified, onSignOut }: 
     setBusy(true); setStatus("")
     try { await action() } catch (e) { setStatus(serverErrorMessage(e, locale)) } finally { setBusy(false) }
   }
-  return <main className="mx-auto grid min-h-svh max-w-lg content-center gap-5 p-6">
-    <h1 className="text-2xl font-semibold">{ru ? "Подтвердите email" : "Verify your email"}</h1>
+  return <main className="grid min-h-svh place-items-center p-4">
+    <section className="glass-panel grid w-full max-w-md gap-5 rounded-3xl p-5 sm:p-8"><h1 className="text-2xl font-semibold">{ru ? "Подтвердите email" : "Verify your email"}</h1>
     <p>{email}</p><p>{ru ? "Запросите письмо и вставьте код подтверждения из него." : "Request an email and paste its verification code."}</p>
     <Button disabled={busy} onClick={() => run(async () => { await server.requestVerification(email); setStatus(ru ? "Письмо запрошено. Проверьте почту." : "Email requested. Check your inbox.") })}>{ru ? "Отправить письмо" : "Send verification email"}</Button>
     <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void run(async () => { await server.verifyEmail(token); await onVerified() }) }}>
@@ -33,7 +33,7 @@ export function VerifyAccount({ server, email, locale, onVerified, onSignOut }: 
     </form>
     {status ? <p role="status">{status}</p> : null}
     <Button variant="outline" disabled={busy} onClick={() => run(onSignOut)}>{ru ? "Выйти" : "Sign out"}</Button>
-  </main>
+  </section></main>
 }
 
 export function ServerAccountTools({ server, locale, refresh }: { server: ServerWebsite; locale: Locale; refresh: () => Promise<void> }) {
@@ -53,7 +53,7 @@ export function ServerAccountTools({ server, locale, refresh }: { server: Server
       setStatus(message)
     } catch (e) { setStatus(serverErrorMessage(e, locale)) } finally { setBusy(false) }
   }
-  return <section className="mx-auto grid max-w-3xl gap-4 rounded-3xl border border-border bg-card p-6">
+  return <section className="mx-auto grid max-w-3xl gap-4 glass-panel rounded-3xl p-6">
     {server.hasGuestClaim() ? <Button disabled={busy || pendingRefresh !== null} onClick={() => run(async () => { await server.claimGuest(); return ru ? "Демо перенесено в аккаунт." : "Demo saved to your account." })}>{ru ? "Сохранить демо в аккаунт" : "Save demo to account"}</Button> : null}
     {pendingRefresh !== null ? <Button disabled={busy} variant="outline" onClick={() => run(async () => pendingRefresh)}>{ru ? "Обновить данные аккаунта" : "Reload account data"}</Button> : null}
     <h2 className="text-lg font-semibold">{ru ? "Перенести данные из этого браузера" : "Import data from this browser"}</h2>
