@@ -519,7 +519,7 @@ export function WebsiteApp({
         onStatus={server ? (entry, status) => guarded(() => updateHistory(async () => { await server.setApplicationStatus(entry.id, status); return server.loadHistory(null, historyFilters) }, historyFilters)) : undefined} />
     }
     if (analysisStep === "review" && draft) {
-      return <div className="space-y-4">{analysisError ? <div role="alert" className="mx-auto max-w-4xl rounded-xl bg-danger-muted p-4 text-sm text-danger">{analysisError}</div> : null}<VacancyReview draft={draft} copy={copy} onBack={value => guarded(() => backToSource(value))} onAnalyze={value => guarded(() => startAnalysis(value))} /></div>
+      return <div className="space-y-4">{analysisError ? <div role="alert" className="error-notice mx-auto max-w-4xl text-sm">{analysisError}</div> : null}<VacancyReview draft={draft} copy={copy} onBack={value => guarded(() => backToSource(value))} onAnalyze={value => guarded(() => startAnalysis(value))} /></div>
     }
     if (analysisStep === "analyzing") {
       return <LoadingState label={copy.analyzingVacancy} />
@@ -548,7 +548,7 @@ export function WebsiteApp({
 
   return (
     <AppShell user={snapshot.user} locale={locale} copy={copy} activeView={view} onNavigate={navigate} onLocaleChange={value => guarded(() => changeLocale(value))} onSignOut={() => guarded(signOut)}>
-      {globalError ? <div role="alert" className="mb-4 rounded-xl bg-danger-muted p-4">{globalError}<Button variant="outline" onClick={() => guarded(async () => { await refresh(); if (server?.hasPendingAnalysis()) { const result = await server.resumeAnalysis(); if (result) { setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze") } } })}>{copy.retry}</Button>{server?.hasPendingAnalysis() ? <Button variant="outline" onClick={() => { server.forgetPendingAnalysis(); setGlobalError(null) }}>{locale === "ru" ? "Начать новый анализ" : "Start a new analysis"}</Button> : null}</div> : null}
+      {globalError ? <div role="alert" className="error-notice mb-4 space-y-3 text-sm">{globalError}<Button variant="outline" onClick={() => guarded(async () => { await refresh(); if (server?.hasPendingAnalysis()) { const result = await server.resumeAnalysis(); if (result) { setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze") } } })}>{copy.retry}</Button>{server?.hasPendingAnalysis() ? <Button variant="outline" onClick={() => { server.forgetPendingAnalysis(); setGlobalError(null) }}>{locale === "ru" ? "Начать новый анализ" : "Start a new analysis"}</Button> : null}</div> : null}
       {content()}
     </AppShell>
   )

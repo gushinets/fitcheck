@@ -36,8 +36,8 @@ export function AppShell({
   ]
 
   return (
-    <div className="mx-auto min-h-svh max-w-[1160px] px-3 pt-3 sm:px-5">
-      <header className="glass-panel sticky top-3 z-20 rounded-2xl">
+    <div className="mx-auto grid h-dvh max-w-[1160px] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-3 sm:px-5 md:grid-rows-[auto_minmax(0,1fr)]">
+      <header className="glass-panel shell-surface rounded-2xl">
         <div className="flex min-h-16 flex-wrap items-center gap-2 px-2 py-2 sm:gap-4 sm:px-4">
           <button type="button" onClick={() => onNavigate("analyze")} className="mr-auto flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight">
             <span className="brand-tile"><Target className="size-5" aria-hidden="true" /></span><span>{copy.productName}</span>
@@ -56,8 +56,8 @@ export function AppShell({
           </Button>
         </div>
       </header>
-      <main className="mx-auto w-full min-w-0 py-7 pb-28 lg:py-10">{children}</main>
-      <nav aria-label={copy.primaryNavigation} className="glass-panel fixed inset-x-3 bottom-3 z-20 grid grid-cols-3 rounded-2xl p-1.5 md:hidden">
+      <main className="shell-content -mx-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain px-1 py-4 lg:py-7">{children}</main>
+      <nav aria-label={copy.primaryNavigation} className="glass-panel shell-surface grid grid-cols-3 rounded-2xl p-1.5 md:hidden">
         {navigation.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" onClick={() => onNavigate(id)} aria-current={activeView === id ? "page" : undefined} className={`flex flex-col items-center gap-1 rounded-lg px-2 py-2 text-[11px] font-medium ${activeView === id ? "bg-secondary text-primary" : "text-muted-foreground"}`}>
             <Icon className="size-4" aria-hidden="true" />{label}

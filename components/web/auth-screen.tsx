@@ -99,7 +99,7 @@ export function AuthScreen({
               <Label htmlFor="auth-password">{copy.password}</Label>
               <Input id="auth-password" type="password" autoComplete={mode === "create" ? "new-password" : "current-password"} minLength={serverAccount && mode === "create" ? 15 : serverAccount ? 1 : 8} maxLength={serverAccount ? 128 : 200} required value={password} onChange={(event) => setPassword(event.target.value)} />
             </div>
-            {error ? <div role="alert" className="space-y-3 text-sm text-danger"><p>{error}</p>{onRetry ? <Button type="button" variant="outline" onClick={onRetry}>{copy.retry}</Button> : null}</div> : null}
+            {error ? <div role="alert" className="error-notice space-y-3 text-sm"><p>{error}</p>{onRetry ? <Button type="button" variant="outline" onClick={onRetry}>{copy.retry}</Button> : null}</div> : null}
             <Button type="submit" disabled={busy} className="h-11 w-full font-semibold">
               {mode === "create" ? copy.createAccount : copy.signIn}
             </Button>

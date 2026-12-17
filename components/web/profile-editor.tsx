@@ -226,7 +226,7 @@ export function ProfileEditor({
           ) : suggestions ? (
             <p className="text-sm text-muted-foreground">{copy.noSkillSuggestions}</p>
           ) : null}
-          {suggestionError ? <p role="alert" className="text-sm text-danger">{suggestionError}</p> : null}
+          {suggestionError ? <p role="alert" className="error-notice text-sm">{suggestionError}</p> : null}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="profile-experience">{copy.experience}</Label>

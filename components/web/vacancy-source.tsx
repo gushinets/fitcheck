@@ -95,7 +95,7 @@ export function VacancySource({
               <Label htmlFor="vacancy-url">{copy.vacancyUrl}</Label>
               <Input id="vacancy-url" type="url" required value={url} placeholder={copy.vacancyUrlPlaceholder} onChange={(event) => setUrl(event.target.value)} />
             </div>
-            {error ? <div role="alert" className="rounded-xl bg-danger-muted p-4 text-sm text-danger">{error}</div> : null}
+            {error ? <div role="alert" className="error-notice text-sm">{error}</div> : null}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button type="submit" disabled={busy || !url.trim()} className="h-11 sm:min-w-44">{busy ? copy.loadingVacancy : copy.loadVacancy}</Button>
               {error ? <Button type="button" variant="outline" onClick={() => setMode("text")}>{copy.pasteInstead}</Button> : null}

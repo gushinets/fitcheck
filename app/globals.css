@@ -123,7 +123,7 @@
     @apply border-border;
   }
   body {
-    min-height: 100vh;
+    min-height: 100dvh;
     background: var(--ambient), var(--bg);
     background-attachment: fixed;
     color: var(--text);
@@ -144,6 +144,22 @@
     border: 1px solid var(--glass-stroke);
     box-shadow: var(--glass-rim), var(--shadow-m);
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
+  .shell-surface {
+    background: var(--bg-elevated);
+    backdrop-filter: none;
+  }
+  .shell-content {
+    scroll-padding-block: 1rem;
+  }
+  .shell-content :focus-visible {
+    scroll-margin-block: .5rem;
+  }
+  .error-notice {
+    border-radius: var(--r-m);
+    background: var(--button-danger-bg);
+    color: var(--negative-text);
+    padding: var(--s-4);
   }
   .brand-tile {
     display: inline-grid;
