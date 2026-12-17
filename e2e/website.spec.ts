@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page } from "@playwright/test"
 import { derivePassword } from "../lib/web/password"
 import { defaultProfile, detectedJob, goAnalysis } from "../lib/mock-data"
 import { webMessages } from "../lib/i18n/web-messages"
@@ -147,11 +147,50 @@ async function checkLayout(page: Page, locale: Locale, screen: string) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
     for (const width of [320, 360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 })
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       const clippedButtons = await page.locator("button:visible").evaluateAll(buttons =>
-        buttons.filter(button => button.scrollWidth > button.clientWidth + 1 || button.scrollHeight > button.clientHeight + 1)
-          .map(button => button.textContent?.trim()))
+        buttons.filter(button => {
+          if (button.scrollWidth > button.clientWidth + 1 || button.scrollHeight > button.clientHeight + 1) return true
+          const bounds = button.getBoundingClientRect()
+          const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+          while (walker.nextNode()) {
+            if (!walker.currentNode.textContent?.trim()) continue
+            const range = document.createRange()
+            range.selectNodeContents(walker.currentNode)
+            for (const rect of range.getClientRects()) {
+              if (rect.left < bounds.left - 1 || rect.right > bounds.right + 1 || rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1) return true
+            }
+          }
+          return false
+        }).map(button => button.textContent?.trim()))
       expect(clippedButtons, `${screen}, ${colorScheme}, ${width}px`).toEqual([])
+      if (width === 1280 && (screen === "result" || screen === "demo-result")) {
+        const copy = webMessages[locale]
+        const hero = (await page.getByRole("group", { name: copy.fitScore }).locator("..").boundingBox())!
+        const strengths = (await page.getByRole("heading", { name: copy.strengths }).locator("..").boundingBox())!
+        const risks = (await page.getByRole("heading", { name: copy.risks }).locator("..").boundingBox())!
+        const breakdown = (await page.getByRole("heading", { name: copy.fitBreakdown }).locator("..").boundingBox())!
+        expect(strengths.y).toBeGreaterThanOrEqual(hero.y + hero.height)
+        expect(risks.y).toBeCloseTo(strengths.y, 0)
+        expect(risks.x).toBeGreaterThan(strengths.x)
+        expect(breakdown.y).toBeGreaterThanOrEqual(strengths.y + strengths.height)
+        await expect.poll(async () => {
+          const currentHero = (await page.getByRole("group", { name: copy.fitScore }).locator("..").boundingBox())!
+          const currentBreakdown = (await page.getByRole("heading", { name: copy.fitBreakdown }).locator("..").boundingBox())!
+          return Math.abs(currentHero.width - currentBreakdown.width)
+        }).toBeLessThan(1)
+      }
+      if (width === 1280 && screen === "history") {
+        const rows = page.locator("article > button")
+        const first = (await rows.first().boundingBox())!
+        const second = (await rows.nth(1).boundingBox())!
+        const score = (await rows.first().locator(":scope > span").boundingBox())!
+        const title = (await rows.first().getByRole("heading").boundingBox())!
+        expect(second.x).toBeCloseTo(first.x, 0)
+        expect(second.y).toBeGreaterThan(first.y + first.height)
+        expect(score.x + score.width).toBeLessThan(title.x)
+      }
       if (width === 390 || width === 1280) {
         await page.screenshot({ path: test.info().outputPath(`${screen}-${locale}-${colorScheme}-${width}.png`), fullPage: true })
       }
@@ -159,6 +198,67 @@ async function checkLayout(page: Page, locale: Locale, screen: string) {
   }
   if (viewport) await page.setViewportSize(viewport)
   await page.emulateMedia({ colorScheme: null, reducedMotion: null })
+}
+
+async function checkOpaqueButtonContrast(button: Locator) {
+  await expect.poll(() => button.evaluate(element => {
+    const styles = getComputedStyle(element)
+    const canvas = document.createElement("canvas")
+    canvas.width = canvas.height = 1
+    const context = canvas.getContext("2d")!
+    function luminance(color: string) {
+      context.clearRect(0, 0, 1, 1)
+      context.fillStyle = color
+      context.fillRect(0, 0, 1, 1)
+      const pixels = Array.from(context.getImageData(0, 0, 1, 1).data)
+      if (pixels[3] !== 255) return NaN
+      const channels = pixels.slice(0, 3).map(channel => {
+        const value = channel / 255
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+      })
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+    }
+    if (styles.opacity !== "1" || styles.filter !== "none" || styles.backgroundImage !== "none") return 0
+    const [dark, light] = [luminance(styles.color), luminance(styles.backgroundColor)].sort((a, b) => a - b)
+    return (light + 0.05) / (dark + 0.05)
+  })).toBeGreaterThanOrEqual(4.5)
+}
+
+async function checkProfileControls(page: Page, locale: Locale, email: string) {
+  const copy = webMessages[locale]
+  const suggest = page.getByRole("button", { name: copy.suggestSkills, exact: true })
+  const destructive = page.getByRole("button", { name: copy.deleteAccount, exact: true })
+  const originalViewport = page.viewportSize()!
+  await expect(suggest).toBeDisabled()
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
+    await checkOpaqueButtonContrast(suggest)
+    await destructive.scrollIntoViewIfNeeded()
+    await checkOpaqueButtonContrast(destructive)
+    const defaultBackground = await destructive.evaluate(element => getComputedStyle(element).backgroundColor)
+    await destructive.hover()
+    await expect.poll(() => destructive.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(defaultBackground)
+    await checkOpaqueButtonContrast(destructive)
+    await page.mouse.move(0, 0)
+  }
+  const name = page.locator("header").getByText(email.split("@")[0], { exact: true })
+  for (const width of [640, 768, 1023, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(name).toBeVisible()
+    expect(await name.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize(originalViewport)
+  await page.emulateMedia({ colorScheme: null, reducedMotion: null })
+  await page.getByLabel(copy.specialization, { exact: true }).fill("Accessibility Engineer")
+  await suggest.click()
+  const longSkill = page.getByRole("button", { name: "CrossBrowserAccessibilityEngineeringAndComplexInteractiveInterfaceDevelopment", exact: true })
+  await expect(longSkill).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("button", { name: "Интеграция и автоматизация сложных пользовательских интерфейсов", exact: true })).toBeVisible()
+  await checkLayout(page, locale, "long-skill-suggestions")
+  await page.setViewportSize({ width: 320, height: 900 })
+  expect((await longSkill.boundingBox())!.height).toBeGreaterThan(28)
+  await page.setViewportSize(originalViewport)
 }
 
 for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → second browser profile/history (${locale})`, async ({ page, browser }) => {
@@ -200,9 +300,10 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
   const quota = await (await page.request.get("/api/backend/v1/quota?mode=guest")).json()
   expect(quota).toMatchObject({ remaining: 0, registrationRequired: true, operations: { analysis: { limit: 1, consumed: 1 } } })
   await page.getByRole("button", { name: ru ? "Создать аккаунт / войти" : "Create account / sign in" }).click()
-  const email = `e2e-${locale}-${Date.now()}@example.com`
+  const email = `e2e-${locale}-long-account-name-for-header-${Date.now()}@example.com`
   await register(page, email, locale, () => screenshot("verification"))
   await screenshot("profile")
+  await checkProfileControls(page, locale, email)
   const keys: (string | undefined)[] = []
   let failRefresh = false
   await page.route("**/api/backend/v1/guest-claims", async route => {
@@ -279,7 +380,8 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
   await strangerContext.close()
   }
   await other.getByRole("button", { name: new RegExp(persistedTitle) }).click()
-  await expect(other.getByText(persistedTitle, { exact: true })).toBeVisible()
+  await expect(other.getByRole("heading", { name: copy.fitBreakdown, exact: true })).toBeVisible()
+  await expect(other.getByRole("heading", { name: persistedTitle, exact: true })).toBeVisible()
   await otherDevice.close()
   expect(errors).toEqual([])
 })

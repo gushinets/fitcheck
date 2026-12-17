@@ -38,11 +38,11 @@ export function AppShell({
   return (
     <div className="mx-auto min-h-svh max-w-[1160px] px-3 pt-3 sm:px-5">
       <header className="glass-panel sticky top-3 z-20 rounded-2xl">
-        <div className="flex min-h-16 items-center gap-2 px-2 sm:gap-4 sm:px-4">
-          <button type="button" onClick={() => onNavigate("analyze")} className="mr-auto flex min-w-0 items-center gap-2 text-lg font-bold tracking-tight">
+        <div className="flex min-h-16 flex-wrap items-center gap-2 px-2 py-2 sm:gap-4 sm:px-4">
+          <button type="button" onClick={() => onNavigate("analyze")} className="mr-auto flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight">
             <span className="brand-tile"><Target className="size-5" aria-hidden="true" /></span><span>{copy.productName}</span>
           </button>
-          <nav aria-label={copy.primaryNavigation} className="hidden items-center gap-1 md:flex">
+          <nav aria-label={copy.primaryNavigation} className="order-last hidden w-full flex-wrap items-center justify-center gap-1 md:flex lg:order-0 lg:w-auto">
             {navigation.map(({ id, label, icon: Icon }) => (
               <button key={id} type="button" onClick={() => onNavigate(id)} aria-current={activeView === id ? "page" : undefined} className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${activeView === id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary hover:text-foreground"}`}>
                 <Icon className="size-4" aria-hidden="true" />{label}
@@ -50,8 +50,8 @@ export function AppShell({
             ))}
           </nav>
           <LanguageSwitch locale={locale} label={copy.language} onChange={onLocaleChange} />
-          <div className="hidden max-w-28 truncate text-sm font-medium lg:block">{user.name}</div>
-          <Button variant="ghost" size="icon" aria-label={copy.signOut} onClick={onSignOut}>
+          <div className="hidden min-w-0 max-w-full wrap-anywhere text-sm font-medium sm:block lg:max-w-48">{user.name}</div>
+          <Button variant="ghost" size="icon" className="shrink-0" aria-label={copy.signOut} onClick={onSignOut}>
             <LogOut className="size-4" aria-hidden="true" />
           </Button>
         </div>

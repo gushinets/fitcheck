@@ -44,23 +44,50 @@ export function HistoryView({
         {filtered ? <Button variant="outline" disabled={busy} onClick={() => onFilter({ applicationStatus: "", verdict: "" })}>{copy.historyResetFilters}</Button> : null}
       </div> : null}
       {busy ? <p role="status" className="mt-3 text-sm text-muted-foreground">{copy.loading}</p> : null}
-      {!entries.length ? <div className="glass-panel mt-8 rounded-3xl p-8 sm:p-12 text-center text-muted-foreground">{filtered ? copy.historyNoMatches : copy.noHistory}</div> : <div className="mt-8 grid gap-4 md:grid-cols-2">{entries.map((entry) => (
-        <div key={entry.id} className="glass-panel rounded-2xl">
-        <button key={entry.id} type="button" onClick={() => onOpen(entry)} className="group w-full min-w-0 rounded-2xl p-4 sm:p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md" aria-label={`${entry.job.title}, ${entry.analysis.score} ${copy.outOf100}`}>
-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="min-w-0 font-semibold">{entry.job.title}</h2><p className="mt-1 text-xs text-muted-foreground">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.createdAt))}</p></div><div className={`shrink-0 rounded-xl px-3 py-2 text-lg font-bold ${entry.analysis.status === "GO" ? "bg-success-muted text-success" : "bg-danger-muted text-danger"}`}>{entry.analysis.score}</div></div>
-          <p className="mt-4 line-clamp-2 text-sm leading-6 text-muted-foreground">{entry.analysis.summary}</p><span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary">{entry.analysis.status === "GO" ? copy.go : copy.noGo}<ArrowRight className="size-4 transition group-hover:translate-x-1" aria-hidden="true" /></span>
-        </button>
-        {entry.job.url && /^https?:\/\//i.test(entry.job.url) ? <a className="mx-5 block text-sm text-primary underline" href={entry.job.url} target="_blank" rel="noopener noreferrer">{copy.vacancyUrl}</a> : null}
-        <div className="mx-5 my-3 space-y-2">
-          <p className="text-sm text-muted-foreground">{entry.profileRevision ? `${copy.profileVersion}: v${entry.profileRevision}` : copy.profileVersionUnknown}</p>
-          {entry.profileChanged === true ? <>
-            <p className="w-fit rounded-lg bg-warning-muted px-2 py-1 text-sm text-warning-foreground">{copy.profileChanged}</p>
-            {onReanalyze ? <Button type="button" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal py-2 text-left" onClick={() => onReanalyze(entry)}>{copy.reanalyzeCurrentProfile}</Button> : null}
-          </> : null}
+      {!entries.length ? (
+        <div className="glass-panel mt-8 rounded-3xl p-8 text-center text-muted-foreground sm:p-12">
+          {filtered ? copy.historyNoMatches : copy.noHistory}
         </div>
-        {onStatus ? <select disabled={busy} className="m-5 max-w-[calc(100%-2.5rem)] field-surface p-2 text-sm" aria-label={`${locale === "ru" ? "Статус отклика" : "Application status"}: ${entry.job.title}`} value={entry.applicationStatus ?? "not_applied"} onChange={event => onStatus(entry, event.target.value as NonNullable<WebHistoryEntry["applicationStatus"]>)}>{applicationStatuses.map(status => <option key={status} value={status}>{statusLabel(status, locale)}</option>)}</select> : null}
+      ) : (
+        <div className="glass-panel mt-8 divide-y divide-border rounded-3xl p-2 sm:p-4">
+          {entries.map((entry) => (
+            <article key={entry.id} className="grid min-w-0 gap-3 py-3 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_minmax(0,15rem)] md:items-start lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
+              <button
+                type="button"
+                onClick={() => onOpen(entry)}
+                aria-label={`${entry.job.title}, ${entry.analysis.score} ${copy.outOf100}`}
+                className="group flex w-full min-w-0 items-start gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-secondary sm:gap-4 sm:p-4"
+              >
+                <span className={`grid size-14 shrink-0 place-items-center rounded-xl text-xl font-bold tabular-nums ${entry.analysis.status === "GO" ? "bg-success-muted text-success" : "bg-danger-muted text-danger"}`}>{entry.analysis.score}</span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold">{entry.job.title}</h2>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.createdAt))}</span>
+                    <span className={entry.analysis.status === "GO" ? "font-semibold text-success" : "font-semibold text-danger"}>{entry.analysis.status === "GO" ? copy.go : copy.noGo}</span>
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{entry.analysis.summary}</p>
+                </div>
+                <ArrowRight className="mt-2 size-4 shrink-0 text-primary transition group-hover:translate-x-1" aria-hidden="true" />
+              </button>
+              <div className="min-w-0 space-y-3 px-3 pb-3 sm:px-4 md:py-4">
+                {entry.job.url && /^https?:\/\//i.test(entry.job.url) ? (
+                  <a className="block text-sm text-primary underline" href={entry.job.url} target="_blank" rel="noopener noreferrer">{copy.vacancyUrl}</a>
+                ) : null}
+                <p className="text-sm text-muted-foreground">{entry.profileRevision ? `${copy.profileVersion}: v${entry.profileRevision}` : copy.profileVersionUnknown}</p>
+                {entry.profileChanged === true ? <>
+                  <p className="w-fit rounded-lg bg-warning-muted px-2 py-1 text-sm text-warning-foreground">{copy.profileChanged}</p>
+                  {onReanalyze ? <Button type="button" variant="outline" className="h-auto min-h-9 w-full text-left" onClick={() => onReanalyze(entry)}>{copy.reanalyzeCurrentProfile}</Button> : null}
+                </> : null}
+                {onStatus ? (
+                  <select disabled={busy} className="field-surface w-full min-w-0 p-2 text-sm" aria-label={`${locale === "ru" ? "Статус отклика" : "Application status"}: ${entry.job.title}`} value={entry.applicationStatus ?? "not_applied"} onChange={event => onStatus(entry, event.target.value as NonNullable<WebHistoryEntry["applicationStatus"]>)}>
+                    {applicationStatuses.map(status => <option key={status} value={status}>{statusLabel(status, locale)}</option>)}
+                  </select>
+                ) : null}
+              </div>
+            </article>
+          ))}
         </div>
-      ))}</div>}
+      )}
       {onMore ? <Button className="mt-5" variant="outline" disabled={busy} onClick={onMore}>{locale === "ru" ? "Загрузить ещё" : "Load more"}</Button> : null}
     </section>
   )

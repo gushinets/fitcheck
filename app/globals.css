@@ -176,6 +176,13 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--r-m);
   }
+  .destructive-fill {
+    background: var(--button-danger-bg);
+    color: var(--negative-text);
+  }
+  .destructive-fill:hover {
+    background: var(--button-danger-hover);
+  }
   .score-gauge {
     position: relative;
     width: min(200px, 100%);
@@ -207,12 +214,6 @@
 }
 
 @layer components {
-  [data-slot="button"]:disabled, [data-slot="button"][data-disabled] {
-    opacity: 1;
-    background: var(--muted);
-    color: var(--text-secondary);
-    box-shadow: none;
-  }
   [role="alert"] {
     color: var(--negative-text);
   }
@@ -220,6 +221,16 @@
     background-color: var(--bg-elevated);
     color: var(--text);
   }
+}
+
+/* Apply disabled colors after utility variants, on an opaque surface. */
+[data-slot="button"]:disabled, [data-slot="button"][data-disabled] {
+  opacity: 1;
+  background: var(--button-disabled-bg);
+  color: var(--text-secondary);
+  box-shadow: none;
+  filter: none;
+  cursor: not-allowed;
 }
 
 /* Keep the keyboard outline visible even on legacy controls with outline utilities. */

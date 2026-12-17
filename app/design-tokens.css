@@ -64,6 +64,9 @@
   --negative:       var(--red-500);
   --negative-soft:  var(--red-50);
   --negative-text:  #b52930;   /* red for text: 4.5:1+ on light surfaces */
+  --button-danger-bg: #fdecec;
+  --button-danger-hover: #f8d7da;
+  --button-disabled-bg: #eff1f6;
 
   /* ---- Liquid glass ---- */
   --glass-fill:        linear-gradient(140deg, rgba(255,255,255,.78), rgba(255,255,255,.42));
@@ -149,6 +152,9 @@
     --on-accent-fill: #555acb;
     --negative-soft:  rgba(229,72,77,.16);
     --negative-text:  #ffb4b6;
+    --button-danger-bg: #3a223a;
+    --button-danger-hover: #542c48;
+    --button-disabled-bg: #302e56;
 
     --glass-fill:        linear-gradient(140deg, rgba(255,255,255,.08), rgba(255,255,255,.05));
     --glass-fill-strong: linear-gradient(140deg, rgba(255,255,255,.10), rgba(255,255,255,.06));

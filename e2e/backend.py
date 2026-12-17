@@ -94,7 +94,11 @@ def worker():
             analysis = {**domain['analysis'], 'score': 40, 'status': 'NO_GO'} if e.vacancy.title == 'Persisted React task' else domain['analysis']
             publication.succeed_analysis(lease, AnalysisResult(FitAnalysis.model_validate(analysis), snapshot))
         elif lease.type == 'skill_suggestions':
-            publication.succeed_suggestions(lease, ['React', 'TypeScript'])
+            publication.succeed_suggestions(lease, [
+                'React', 'TypeScript',
+                'CrossBrowserAccessibilityEngineeringAndComplexInteractiveInterfaceDevelopment',
+                'Интеграция и автоматизация сложных пользовательских интерфейсов',
+            ])
         else:
             report = asyncio.run(ImportExecutor(runtime.engine).execute(lease))
             publication.succeed_import(lease, report)
