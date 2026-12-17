@@ -152,7 +152,7 @@
   .shell-content {
     scroll-padding-block: 1rem;
   }
-  .shell-content :focus-visible {
+  .app-shell :focus-visible {
     scroll-margin-block: .5rem;
   }
   .error-notice {
@@ -219,6 +219,25 @@
     animation: loading-progress 1.4s var(--ease-in-out) infinite;
   }
   @keyframes loading-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+}
+
+/* In a short or heavily zoomed viewport, keeping both panels in view can consume
+   the space needed for a usable scrollport. Let the document scroll instead. */
+@media (max-height: 480px) {
+  html:has(.app-shell) {
+    scroll-padding-block: 1rem;
+  }
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    overflow: visible;
+  }
+  .app-shell .shell-content {
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

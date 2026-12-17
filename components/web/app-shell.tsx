@@ -36,7 +36,17 @@ export function AppShell({
   ]
 
   return (
-    <div className="mx-auto grid h-dvh max-w-[1160px] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-3 sm:px-5 md:grid-rows-[auto_minmax(0,1fr)]">
+    <div
+      className="app-shell mx-auto grid h-dvh max-w-[1160px] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-3 sm:px-5 md:grid-rows-[auto_minmax(0,1fr)]"
+      onFocusCapture={event => {
+        const target = event.target
+        requestAnimationFrame(() => {
+          if (document.activeElement === target && target.matches(":focus-visible")) {
+            target.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+          }
+        })
+      }}
+    >
       <header className="glass-panel shell-surface rounded-2xl">
         <div className="flex min-h-16 flex-wrap items-center gap-2 px-2 py-2 sm:gap-4 sm:px-4">
           <button type="button" onClick={() => onNavigate("analyze")} className="mr-auto flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight">

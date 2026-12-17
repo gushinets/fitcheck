@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { derivePassword } from "../lib/web/password"
 import { defaultProfile, detectedJob, goAnalysis } from "../lib/mock-data"
 import { webMessages } from "../lib/i18n/web-messages"
@@ -72,11 +72,35 @@ async function task(page: Page, title: string, locale: Locale = "en", descriptio
   await onScreen?.("manual-input")
   await page.getByRole("button", { name: copy.reviewVacancy, exact: true }).click()
   await onScreen?.("review")
-  const [admission] = await Promise.all([
-    page.waitForResponse(response => response.url().endsWith("/v1/analysis-jobs") && response.request().method() === "POST"),
-    page.getByRole("button", { name: copy.analyzeVacancy, exact: true }).click(),
-  ])
-  return admission.json() as Promise<{ jobId: string }>
+  // Hold the real admission request at the browser boundary while capturing the waiting UI.
+  // Release it before the recovery/reload assertions, which still exercise the real server.
+  const admissionPath = "**/api/backend/v1/analysis-jobs"
+  let releaseAdmission!: () => void
+  const admissionGate = new Promise<void>(resolve => { releaseAdmission = resolve })
+  const holdAdmission = async (route: Route) => {
+    if (route.request().method() === "POST") await admissionGate
+    await route.continue()
+  }
+  if (onScreen) await page.route(admissionPath, holdAdmission)
+  try {
+    const [admission] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/v1/analysis-jobs") && response.request().method() === "POST"),
+      (async () => {
+        try {
+          await page.getByRole("button", { name: copy.analyzeVacancy, exact: true }).click()
+          if (onScreen) {
+            await expect(page.getByRole("status")).toHaveText(copy.analyzingVacancy)
+            await onScreen("analyzing")
+            await expect(page.getByRole("status")).toHaveText(copy.analyzingVacancy)
+          }
+        } finally { releaseAdmission() }
+      })(),
+    ])
+    return admission.json() as Promise<{ jobId: string }>
+  } finally {
+    releaseAdmission()
+    if (onScreen) await page.unroute(admissionPath, holdAdmission)
+  }
 }
 async function login(page: Page, email: string, locale: Locale = "en") {
   const copy = webMessages[locale]
@@ -287,6 +311,55 @@ async function checkMobileFocus(page: Page, locale: Locale, screen: string, prev
   await page.emulateMedia({ colorScheme: null, reducedMotion: null })
 }
 
+async function checkShortViewport(page: Page, locale: Locale) {
+  const copy = webMessages[locale]
+  const viewport = page.viewportSize()!
+  const specialization = page.getByLabel(copy.specialization, { exact: true })
+  const skills = page.getByPlaceholder(copy.skillsPlaceholder)
+  const lastAction = page.getByRole("button", { name: copy.deleteAccount, exact: true })
+
+  async function checkReachable(control: Locator) {
+    await expect(control).toBeFocused()
+    await expect.poll(() => control.evaluate(element => {
+      const rect = element.getBoundingClientRect()
+      const styles = getComputedStyle(element)
+      const outline = parseFloat(styles.outlineWidth) + parseFloat(styles.outlineOffset)
+      const center = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      return element.matches(":focus-visible") && styles.outlineStyle !== "none" && outline > 0 &&
+        rect.top - outline >= 0 && rect.bottom + outline <= innerHeight &&
+        rect.left - outline >= 0 && rect.right + outline <= innerWidth &&
+        center !== null && element.contains(center)
+    })).toBe(true)
+  }
+
+  // 320x225 CSS px equals the viewport of a 1280x900 window at 400% zoom.
+  for (const size of [{ width: 320, height: 225 }, { width: 390, height: 160 }, { width: 768, height: 225 }]) {
+    await page.setViewportSize(size)
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" })
+      await expect.poll(() => page.evaluate(() => {
+        const main = document.querySelector("main.shell-content")!
+        return document.scrollingElement!.scrollHeight > innerHeight && main.scrollHeight <= main.clientHeight + 1
+      })).toBe(true)
+      await specialization.focus()
+      // Suggest skills is disabled on the empty profile; Tab reaches the next input.
+      await page.keyboard.press("Tab")
+      await checkReachable(skills)
+      if (size.width === 320) {
+        await page.screenshot({ path: test.info().outputPath(`short-viewport-skills-${locale}-${colorScheme}-320x225.png`) })
+      }
+      await lastAction.focus()
+      await checkReachable(lastAction)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width)
+      if (size.width === 320) {
+        await page.screenshot({ path: test.info().outputPath(`short-viewport-${locale}-${colorScheme}-320x225.png`) })
+      }
+    }
+  }
+  await page.setViewportSize(viewport)
+  await page.emulateMedia({ colorScheme: null, reducedMotion: null })
+}
+
 async function checkProfileControls(page: Page, locale: Locale, email: string) {
   const copy = webMessages[locale]
   const suggest = page.getByRole("button", { name: copy.suggestSkills, exact: true })
@@ -381,7 +454,9 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
   await screenshot("demo-profile")
   await profile(page, locale)
   await screenshot("demo-source")
-  const demo = await task(page, demoTitle, locale)
+  const demo = await task(page, demoTitle, locale, undefined, async screen => {
+    if (screen === "analyzing") await screenshot("demo-analyzing")
+  })
   await expect(page.getByText(demoTitle, { exact: true })).toBeVisible({ timeout: 15_000 })
   await screenshot("demo-result")
   const demoResource = (await (await page.request.get(`/api/backend/v1/jobs/${demo.jobId}`)).json()).result
@@ -404,6 +479,7 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
     await screenshot("verification-error")
   })
   await screenshot("profile")
+  await checkShortViewport(page, locale)
   for (const [id, label, value] of [
     ["import-email", ru ? "Email локального аккаунта" : "Local account email", "legacy-visual@example.com"],
     ["import-password", ru ? "Пароль локального аккаунта" : "Local account password", password],
