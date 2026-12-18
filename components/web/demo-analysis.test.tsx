@@ -37,7 +37,7 @@ describe('demo observations', () => {
     const view = render(<StrictMode><DemoAnalysis server={server as unknown as ServerWebsite} locale={locale} onAccount={() => {}} observe={observe} /></StrictMode>)
     await analyze('text')
     await screen.findByText('displayed result')
-    expect(observe.mock.calls.map(c => c[0])).toEqual(['vacancy_input_started', 'analysis_requested', 'analysis_result_viewed'])
+    await waitFor(() => expect(observe.mock.calls.map(c => c[0])).toEqual(['vacancy_input_started', 'analysis_requested', 'analysis_result_viewed']))
     expect(observe).toHaveBeenCalledWith('analysis_requested', { flow: 'demo', locale, inputMode: 'text', requestId })
     expect(observe).toHaveBeenCalledWith('analysis_result_viewed', expect.objectContaining({ flow: 'demo', locale, resultId }), { operationId: jobId })
     view.rerender(<StrictMode><DemoAnalysis server={server as unknown as ServerWebsite} locale={locale} onAccount={() => {}} observe={observe} /></StrictMode>)

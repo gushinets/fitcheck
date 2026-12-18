@@ -164,8 +164,8 @@ export function ProfileEditor({
   }
 
   return (
-    <section className="mx-auto max-w-3xl rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-10">
-      <p className="text-sm font-semibold uppercase tracking-[0.16em] text-primary">{copy.profile}</p>
+    <section className="mx-auto max-w-3xl glass-panel rounded-3xl p-4 sm:p-8">
+      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">{copy.profile}</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">{copy.completeProfileTitle}</h1>
       <p className="mt-3 text-muted-foreground">{copy.completeProfileDescription}</p>
       <form onSubmit={submit} className="mt-8 grid gap-5 sm:grid-cols-2">
@@ -173,7 +173,7 @@ export function ProfileEditor({
           <Label htmlFor="profile-specialization">{copy.specialization}</Label>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Input id="profile-specialization" value={specialization} placeholder={copy.specializationPlaceholder} onChange={(event) => changeSpecialization(event.target.value)} />
-            <Button type="button" variant="outline" disabled={!specialization.trim() || suggesting} onClick={suggestSkills} className="h-8 sm:min-w-36">
+            <Button type="button" variant="outline" disabled={!specialization.trim() || suggesting} onClick={suggestSkills} className="min-h-11 sm:min-w-36">
               {suggesting ? copy.suggestingSkills : copy.suggestSkills}
             </Button>
           </div>
@@ -201,7 +201,7 @@ export function ProfileEditor({
                       setSkillLevels((current) => level
                         ? { ...current, [key]: level }
                         : Object.fromEntries(Object.entries(current).filter(([name]) => name !== key)))
-                    }} className="h-9 min-w-0 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                    }} className="h-9 min-w-0 w-full field-surface rounded-lg px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                       <option value="">{copy.skillLevelUnspecified}</option>
                       <option value="primary">{copy.skillLevelPrimary}</option>
                       <option value="confident">{copy.skillLevelConfident}</option>
@@ -226,7 +226,7 @@ export function ProfileEditor({
           ) : suggestions ? (
             <p className="text-sm text-muted-foreground">{copy.noSkillSuggestions}</p>
           ) : null}
-          {suggestionError ? <p role="alert" className="text-sm text-danger">{suggestionError}</p> : null}
+          {suggestionError ? <p role="alert" className="error-notice text-sm">{suggestionError}</p> : null}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="profile-experience">{copy.experience}</Label>
@@ -239,7 +239,7 @@ export function ProfileEditor({
             <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">{rateCurrency}{copy.perHour}</span>
           </div>
           <Label htmlFor="profile-rate-currency">{copy.rateCurrency}</Label>
-          <select id="profile-rate-currency" value={rateCurrency} onChange={(event) => setRateCurrency(event.target.value as Currency | "")} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm">
+          <select id="profile-rate-currency" value={rateCurrency} onChange={(event) => setRateCurrency(event.target.value as Currency | "")} className="h-10 w-full field-surface rounded-lg px-3 text-sm">
             <option value="">{copy.currencyUnspecified}</option>
             {currencies.map((currency) => <option key={currency} value={currency}>{currency}</option>)}
           </select>
@@ -257,7 +257,7 @@ export function ProfileEditor({
         </fieldset>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="profile-english">{copy.englishLevel}</Label>
-          <select id="profile-english" value={englishLevel} onChange={(event) => setEnglishLevel(event.target.value as EnglishLevel)} className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <select id="profile-english" value={englishLevel} onChange={(event) => setEnglishLevel(event.target.value as EnglishLevel)} className="h-10 w-full field-surface rounded-lg px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
             {englishLevels.map(({ value, label }) => <option key={value} value={value}>{copy[label]}</option>)}
           </select>
         </div>

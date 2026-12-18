@@ -78,6 +78,13 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec next build --webpack
       - run: pnpm test:e2e
+      - name: Retain website screenshots for design review
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-e2e-screenshots
+          path: test-results/**/*.png
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
