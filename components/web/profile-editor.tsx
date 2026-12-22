@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { currencies } from "@/lib/currency"
-import { freelancerProfileSchema } from "@/lib/analysis/schema"
+import { analysisReadyProfileSchema } from "@/lib/analysis/schema"
 import type { WebMessages } from "@/lib/i18n/web-messages"
 import type { SkillSuggestionRequest } from "@/lib/skill-suggestions/schema"
 import type {
@@ -63,13 +63,13 @@ export function ProfileEditor({
   const [skills, setSkills] = useState<string[]>(() => mergeSkills([], profile?.skills ?? []))
   const [skillInput, setSkillInput] = useState("")
   const [skillLevels, setSkillLevels] = useState<Record<string, SkillLevel>>(profile?.skillLevels ?? {})
-  const [experience, setExperience] = useState(String(profile?.experienceYears ?? 0))
+  const [experience, setExperience] = useState(profile?.experienceYears == null ? "" : String(profile.experienceYears))
   const [rate, setRate] = useState(String(profile?.preferredRate ?? 0))
   const [rateCurrency, setRateCurrency] = useState<Currency | "">(profile?.rateCurrency ?? "")
   const [workFormats, setWorkFormats] = useState<WorkFormat[]>(
     profile?.workFormats ?? [],
   )
-  const [englishLevel, setEnglishLevel] = useState<EnglishLevel>(profile?.englishLevel ?? "Intermediate")
+  const [englishLevel, setEnglishLevel] = useState<EnglishLevel | "">(profile?.englishLevel ?? "")
   const [suggestions, setSuggestions] = useState<string[] | null>(null)
   const [suggestionError, setSuggestionError] = useState<string | null>(null)
   const [suggesting, setSuggesting] = useState(false)
@@ -87,13 +87,20 @@ export function ProfileEditor({
     ...(Object.keys(skillLevels).length ? {
       skillLevels: Object.fromEntries(Object.entries(skillLevels).filter(([key]) => normalizedSkills.has(key))),
     } : {}),
-    experienceYears: Number(experience),
+    experienceYears: experience.trim() ? Number(experience) : null,
     preferredRate: Number(rate),
     ...(rateCurrency ? { rateCurrency } : {}),
     workFormats,
-    englishLevel,
+    englishLevel: englishLevel || null,
   }
-  const enabled = freelancerProfileSchema.safeParse(profileCandidate).success
+  const validation = analysisReadyProfileSchema.safeParse(profileCandidate)
+  const enabled = validation.success
+  const errors = validation.success ? [] : validation.error.issues.map(issue => {
+    const field = issue.path[0]
+    return field === "skills" ? copy.profileSkillsRequired
+      : field === "preferredRate" ? copy.profileRateRequired
+        : field === "specialization" ? copy.profileSpecializationRequired : copy.profileInvalidValue
+  })
 
   function changeSpecialization(value: string) {
     suggestionRequestId.current += 1
@@ -159,7 +166,7 @@ export function ProfileEditor({
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    const parsed = freelancerProfileSchema.safeParse(profileCandidate)
+    const parsed = analysisReadyProfileSchema.safeParse(profileCandidate)
     if (parsed.success) onSave(parsed.data)
   }
 
@@ -168,6 +175,8 @@ export function ProfileEditor({
       <p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">{copy.profile}</p>
       <h1 className="mt-3 text-3xl font-semibold tracking-tight">{copy.completeProfileTitle}</h1>
       <p className="mt-3 text-muted-foreground">{copy.completeProfileDescription}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{copy.profileRequiredHint}</p>
+      {profile && !enabled ? <p className="mt-3 text-sm text-warning-foreground">{copy.profileNeedsUpdate}</p> : null}
       <form onSubmit={submit} className="mt-8 grid gap-5 sm:grid-cols-2">
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="profile-specialization">{copy.specialization}</Label>
@@ -230,6 +239,7 @@ export function ProfileEditor({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="profile-experience">{copy.experience}</Label>
+          <p className="text-xs text-muted-foreground">{copy.profileOptionalHint}</p>
           <Input id="profile-experience" type="number" min={0} max={60} value={experience} onChange={(event) => setExperience(event.target.value)} />
         </div>
         <div className="space-y-1.5">
@@ -246,6 +256,7 @@ export function ProfileEditor({
         </div>
         <fieldset className="space-y-2 sm:col-span-2">
           <legend className="text-sm font-medium">{copy.workFormats}</legend>
+          <p className="text-xs text-muted-foreground">{copy.profileOptionalHint}</p>
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             {workFormatOptions.map(({ value, label }) => (
               <label key={value} className="flex items-center gap-2 text-sm">
@@ -257,11 +268,14 @@ export function ProfileEditor({
         </fieldset>
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor="profile-english">{copy.englishLevel}</Label>
-          <select id="profile-english" value={englishLevel} onChange={(event) => setEnglishLevel(event.target.value as EnglishLevel)} className="h-10 w-full field-surface rounded-lg px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <p className="text-xs text-muted-foreground">{copy.profileOptionalHint}</p>
+          <select id="profile-english" value={englishLevel} onChange={(event) => setEnglishLevel(event.target.value as EnglishLevel | "")} className="h-10 w-full field-surface rounded-lg px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <option value="">{copy.skillLevelUnspecified}</option>
             {englishLevels.map(({ value, label }) => <option key={value} value={value}>{copy[label]}</option>)}
           </select>
         </div>
         <div className="sm:col-span-2">
+          {errors.length ? <ul aria-live="polite" className="mb-3 space-y-1 text-sm text-muted-foreground">{[...new Set(errors)].map(error => <li key={error}>{error}</li>)}</ul> : null}
           <Button type="submit" disabled={!enabled} className="h-11 w-full sm:w-auto sm:min-w-48">
             {profile ? copy.saveChanges : copy.saveProfile}
           </Button>

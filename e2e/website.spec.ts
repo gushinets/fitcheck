@@ -57,7 +57,7 @@ async function register(page: Page, email: string, locale: Locale = "en", onVeri
 async function profile(page: Page, locale: Locale = "en") {
   const copy = webMessages[locale]
   await page.getByLabel(copy.specialization, { exact: true }).fill("Frontend Developer")
-  await page.getByPlaceholder(copy.skillsPlaceholder).fill("React")
+  await page.getByPlaceholder(copy.skillsPlaceholder).fill("React, TypeScript, Docker")
   await page.getByPlaceholder(copy.skillsPlaceholder).press("Enter")
   await page.getByLabel(copy.preferredRate, { exact: true }).fill("65")
   await page.getByRole("checkbox", { name: copy.workRemote, exact: true }).check()
@@ -683,3 +683,48 @@ test("URL and manual analysis leave clipboard untouched; source survives publica
   await expectClipboardUntouched(page)
   expect(errors).toEqual([])
 })
+
+for (const locale of ["en", "ru"] as const) {
+  for (const flow of ["demo", "account"] as const) {
+    test(`minimal profile, unknown requirements and persistence (${flow}, ${locale})`, async ({ page }) => {
+      const copy = webMessages[locale]
+      if (flow === "account") {
+        await register(page, `optional-${locale}-${Date.now()}@example.com`, locale)
+      } else {
+        await page.goto("/")
+        if (locale === "ru") await page.getByRole("button", { name: "RU", exact: true }).click()
+        await page.getByRole("button", { name: copy.tryDemo }).click()
+      }
+      await page.getByLabel(copy.specialization, { exact: true }).fill("Frontend Developer")
+      await page.getByLabel(copy.skills, { exact: true }).fill("React, TypeScript")
+      await page.getByLabel(copy.preferredRate, { exact: true }).fill("25")
+      await expect(page.getByRole("button", { name: copy.saveProfile, exact: true })).toBeDisabled()
+      await expect(page.getByText(copy.profileSkillsRequired)).toBeVisible()
+      await page.getByLabel(copy.skills, { exact: true }).fill("React, TypeScript, Docker")
+      await page.getByLabel(copy.preferredRate, { exact: true }).fill("0")
+      await expect(page.getByRole("button", { name: copy.saveProfile, exact: true })).toBeDisabled()
+      await expect(page.getByText(copy.profileRateRequired)).toBeVisible()
+      await page.getByLabel(copy.preferredRate, { exact: true }).fill("25")
+      await page.getByRole("button", { name: copy.saveProfile, exact: true }).click()
+      await expect(page.getByRole("heading", { name: copy.chooseVacancyTitle })).toBeVisible()
+      if (flow === "account") {
+        await page.getByRole("button", { name: copy.profile, exact: true }).first().click()
+        await page.reload()
+        await page.getByRole("button", { name: copy.profile, exact: true }).first().click()
+        await expect(page.getByLabel(copy.experience, { exact: true })).toHaveValue("")
+        await expect(page.getByLabel(copy.englishLevel, { exact: true })).toHaveValue("")
+        for (const checkbox of await page.getByRole("checkbox").all()) await expect(checkbox).not.toBeChecked()
+        await page.getByRole("button", { name: copy.newAnalysis, exact: true }).first().click()
+      }
+      await task(page, "English B2 profile check", locale, "Build a React app. English B2 is required for client calls.")
+      await expect(page.getByRole("heading", { name: copy.unverifiedRequirements })).toBeVisible()
+      await expect(page.getByRole("note", { name: copy.fitCondition })).toContainText("B2")
+      if (flow === "account") {
+        await page.reload()
+        await page.getByRole("button", { name: copy.history, exact: true }).first().click()
+        await page.getByRole("button", { name: /English B2 profile check, 85/ }).click()
+        await expect(page.getByRole("heading", { name: copy.unverifiedRequirements })).toBeVisible()
+      }
+    })
+  }
+}

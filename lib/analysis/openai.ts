@@ -22,6 +22,18 @@ const fitAnalysisJsonSchema = {
       maxItems: 3,
       items: { type: "string", minLength: 1, maxLength: 120 },
     },
+    fitCondition: { type: ["string", "null"], maxLength: 300 },
+    unverifiedRequirements: {
+      type: "array", maxItems: 10,
+      items: { type: "object", additionalProperties: false,
+        properties: {
+          field: { type: "string", enum: ["experienceYears", "englishLevel", "workFormats"] },
+          requirement: { type: "string", minLength: 1, maxLength: 240 },
+          taskQuote: { type: "string", minLength: 1, maxLength: 500 },
+          important: { type: "boolean" },
+        }, required: ["field", "requirement", "taskQuote", "important"],
+      },
+    },
     risks: {
       type: "array",
       maxItems: 3,
@@ -48,6 +60,8 @@ const fitAnalysisJsonSchema = {
     "strengths",
     "risks",
     "breakdown",
+    "fitCondition",
+    "unverifiedRequirements",
   ],
 } as const
 
@@ -139,9 +153,10 @@ export function createOpenAITransport(options: {
             "Check task requirements precisely: AI-generated or translated product titles (EN/CZ, CZ required) concern output-content language, not a requirement to speak Czech. Do not infer human language proficiency requirements from content-language codes, AI generation or translation requirements. Apply this distinction to all languages.",
             "A warning that an unlisted skill needs verification is supported; asserting experience in that unlisted skill is unsupported. Profile-derived strengths merely listing a skill do not assert independent proficiency.",
             "Only reject concrete factual contradictions or invented credentials/requirements. Statements such as 'no evidence in the profile', 'unconfirmed', 'not established' and 'needs verification' correctly describe missing information and must not be rejected merely because the user might possess that skill. Evaluative fit judgments and cautious capability assessments are allowed. Advanced English supporting communication is a reasonable assessment, not an invented credential. A fixed budget cannot be compared to an hourly rate without an effort estimate; explaining that rate fit is unknown or neutral is correct.",
+            "Verify unverifiedRequirements against explicit task requirements and unknown profile fields. Do not invent requirements or omit explicit requirements for unknown fields. Unknown profile values cannot be confirmed matches or mismatches. Missing optional data alone must not reduce the score. For GO with important unverified requirements fitCondition must cover those requirements as prospective verification; reject conditions that invent facts or omit important unknowns.",
             "Assess factual grounding, not whether you agree with the numeric score or GO verdict. Return JSON only: {\"supported\": boolean, \"unsupportedClaims\": string[]}. supported can be true only when every factual assertion is supported; otherwise quote each unsupported claim in unsupportedClaims.",
           ].join(" ") },
-          { role: "user", content: JSON.stringify({ profile: request.profile, task: request.job, report: { label: analysis.label, summary: analysis.summary, risks: analysis.risks } }) },
+          { role: "user", content: JSON.stringify({ profile: request.profile, task: request.job, report: { score: analysis.score, status: analysis.status, label: analysis.label, summary: analysis.summary, risks: analysis.risks, fitCondition: analysis.fitCondition, unverifiedRequirements: analysis.unverifiedRequirements ?? [] } }) },
         ],
         response_format: { type: "json_object" }, reasoning_effort: "none",
       } satisfies OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming

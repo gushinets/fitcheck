@@ -5,8 +5,8 @@ from .grounding import build_strength_evidence
 from .currency import compare_hourly_rate
 from .competition import assess_competition
 
-PROMPT_VERSION = 'fitcheck.analysis.prompt.v3'
-AUDIT_PROMPT_VERSION = 'fitcheck.analysis.audit.v3'
+PROMPT_VERSION = 'fitcheck.analysis.prompt.v4'
+AUDIT_PROMPT_VERSION = 'fitcheck.analysis.audit.v4'
 
 ANALYSIS_INSTRUCTIONS = ' '.join([
     'You assess whether a freelance task fits one freelancer profile.',
@@ -15,6 +15,12 @@ ANALYSIS_INSTRUCTIONS = ' '.join([
     'Basic familiarity is not evidence of independent delivery of a task requiring that skill. Do not count a basic skill as an established professional strength.',
     "Reflect proficiency gaps in both the skills breakdown and the overall score, in proportion to the skill's importance and the task's required expertise.",
     'Explain relevant proficiency levels in strengths or risks. An unspecified level is unknown; do not invent proficiency.',
+    'Missing profile experienceYears, englishLevel, or an empty workFormats list mean unknown, never zero experience, Basic English, or a work-mode mismatch. Never fill them in.',
+    'Keep the existing Fit Score model. Exclude unavailable optional-field comparisons from scoring: missing data itself gives neither a deduction nor a confirmed-match bonus. Assess only the remaining available evidence. Do not introduce fixed category weights or a confidence percentage.',
+    'If the task has no explicit human-language, experience, or work-format requirement for an unknown profile field, ignore that field without warnings or unverified requirements.',
+    'Return unverifiedRequirements for every explicit task requirement that cannot be checked because experienceYears or englishLevel is unknown or workFormats is empty. Each item has field (experienceYears, englishLevel, workFormats), requirement (a concrete localized requirement), taskQuote (an exact verbatim substring of task title, description or experienceLevel), and important (whether it materially affects delivery). Return [] if none apply. Do not treat unknown requirements as confirmed strengths or mismatches.',
+    'Compare supplied English levels with the actual requirement: Basic corresponds to A1/A2, Intermediate B1, Upper Intermediate B2, Advanced C1, Fluent C2. For English B2, missing is unverified with no missing-data score penalty, Basic is a real mismatch, Advanced meets the requirement. Apply real mismatches and confirmed matches to the existing scoring model.',
+    'For GO with an important unverified requirement, fitCondition is mandatory and must name the concrete requirement to verify before accepting the task. This is a prospective verification condition, not a claim of inability. Include the uncertainty in a linked risk. Cover all important unverified requirements concisely in the condition.',
     'Missing task budget or work-mode evidence must not be treated as a mismatch.',
     'Use explicit ISO currency codes in money-related explanations, regardless of the output language. Never infer currency from language or locale.',
     'Use the supplied rate comparison: compare hourly amounts directly only in the same known currency. Never invent an exchange rate.',
@@ -34,7 +40,7 @@ ANALYSIS_INSTRUCTIONS = ' '.join([
     'Return no more than three risks, grounded in actual task requirements and supplied profile data.',
     'For a GO score (70 or higher), provide fitCondition only when a significant, explicitly grounded risk can be resolved by a concrete feasible prerequisite. Otherwise return null; always return null for a NO_GO score. A condition never changes the score or verdict.',
     'fitCondition is an object with clause (at most 270 characters) and riskIndex (the zero-based index of its risk in your risks array). Keep that risk in the array. Return only the prerequisite clause in the report language, without a Suitable if / Подходит, если prefix; the server adds that prefix.',
-    'The clause must directly resolve the linked risk and remain prospective, such as the client agreeing to a supported communication language. Never imply that an agreement already exists or that the freelancer has unlisted credentials. Unknown or missing data alone is not a confirmed mismatch or a reason to invent a prerequisite. High competition alone, winning the task, generic diligence and minor caveats do not qualify as a significant remediable risk.',
+    'The clause must directly resolve the linked risk and remain prospective, such as the client agreeing to a supported communication language. Never imply that an agreement already exists or that the freelancer has unlisted credentials. Unknown data alone is not a confirmed mismatch. An explicit task requirement with missing optional profile data can justify a prospective verification prerequisite. High competition alone, winning the task, generic diligence and minor caveats do not qualify as a significant remediable risk.',
     'Keep the report concise: label at most 80 characters, summary at most 800 characters (aim for 500), each risk at most 240 characters. Character limits include spaces.',
     'A score of 70 or higher means GO; every lower score means NO_GO.',
     "Use memory only to calibrate this user's preferences; do not treat prior tasks as facts about the current task.",
@@ -51,6 +57,7 @@ AUDIT_INSTRUCTIONS = ' '.join([
     'Set fitConditionSupported to true only when a supplied fitCondition is justified by a significant, explicitly grounded and realistically remediable fitConditionRisk that remains in report.risks, directly resolves that risk, and is consistent with the GO verdict and the rest of the report. Otherwise set it to false. Review the whole condition, including any implied facts, against the current profile and task; calibration memory is not current-task evidence.',
     'A prospective request for client agreement is not a claim that agreement already exists, but its need and feasibility must follow from the supplied evidence. Missing skills or unspecified proficiency alone do not prove inability. Do not approve invented human-language requirements derived from output-content language, fabricated credentials, generic diligence, minor caveats or a condition to beat competition. Conditions cannot accompany NO_GO or promise that an irreversible blocker is resolved.',
     "Only reject concrete factual contradictions or invented credentials/requirements. Statements such as 'no evidence in the profile', 'unconfirmed', 'not established' and 'needs verification' correctly describe missing information and must not be rejected merely because the user might possess that skill. Evaluative fit judgments and cautious capability assessments are allowed. Advanced English supporting communication is a reasonable assessment, not an invented credential. A fixed budget cannot be compared to an hourly rate without an effort estimate; explaining that rate fit is unknown or neutral is correct.",
+    'Check unverifiedRequirements for completeness against the task: only explicit requirements for unknown optional profile fields belong there; taskQuote must establish that requirement, not merely mention a topic. Missing optional fields without task requirements need no warning. Unknown values cannot establish a match or mismatch. Important unverified requirements in a GO report must be covered by fitCondition and its linked risk; a condition to verify the explicit requirement is supported. Reject omissions, invented requirements, and conditions that do not cover the important unknowns.',
     'Assess factual grounding, not whether you agree with the numeric score or GO verdict. supported can be true only when every factual assertion is supported; otherwise quote each unsupported claim in unsupportedClaims.',
 ])
 

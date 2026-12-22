@@ -16,11 +16,11 @@ export interface FreelancerProfile {
   skills: string[]
   /** Proficiency keyed by the trimmed, lower-case skill name. Omitted for legacy profiles. */
   skillLevels?: Record<string, SkillLevel>
-  experienceYears: number
+  experienceYears?: number | null
   preferredRate: number
   rateCurrency?: Currency
   workFormats: WorkFormat[]
-  englishLevel: EnglishLevel
+  englishLevel?: EnglishLevel | null
 }
 
 export interface Job {
@@ -65,6 +65,7 @@ export interface FitAnalysis {
   strengths: string[]
   /** Server-verified profile and task sources, aligned with strengths. Absent in legacy reports. */
   strengthEvidence?: { id: string; profileFields: string[]; taskFields: string[] }[]
+  unverifiedRequirements?: { field: "experienceYears" | "englishLevel" | "workFormats"; requirement: string; taskQuote: string; important: boolean }[]
   risks: string[]
   breakdown: FitBreakdown
 }

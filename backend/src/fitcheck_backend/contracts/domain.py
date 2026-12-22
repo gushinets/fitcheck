@@ -1,7 +1,7 @@
 from typing import Annotated, Literal, get_args
 from types import NoneType
 from urllib.parse import urlsplit
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, StrictFloat, StrictInt, field_validator, model_validator, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, StrictFloat, StrictInt, StrictBool, field_validator, model_validator, model_serializer
 from pydantic.alias_generators import to_camel
 
 
@@ -46,11 +46,11 @@ class FreelancerProfile(DTO):
     specialization: text(120)
     skills: Annotated[list[Skill], Field(min_length=1, max_length=50)]
     skill_levels: dict[Skill, Literal["primary", "confident", "basic"]] = None
-    experience_years: number(60)
+    experience_years: number(60) | None = None
     preferred_rate: number(100_000_000)
     rate_currency: Currency = None
-    work_formats: Annotated[list[Literal["remote", "office", "hybrid"]], Field(min_length=1, max_length=3)]
-    english_level: Literal["Basic", "Intermediate", "Upper Intermediate", "Advanced", "Fluent"]
+    work_formats: Annotated[list[Literal["remote", "office", "hybrid"]], Field(max_length=3)] = Field(default_factory=list)
+    english_level: Literal["Basic", "Intermediate", "Upper Intermediate", "Advanced", "Fluent"] | None = None
 
     @model_validator(mode="after")
     def profile_consistency(self):
@@ -64,6 +64,19 @@ class FreelancerProfile(DTO):
         for skill in self.skills:
             unique.setdefault(skill.lower(), skill)
         self.skills = list(unique.values())
+        return self
+
+
+class AnalysisReadyProfile(FreelancerProfile):
+    skills: Annotated[list[Skill], Field(min_length=3, max_length=50)]
+    preferred_rate: Annotated[StrictFloat, Field(gt=0, le=100_000_000, allow_inf_nan=False)]
+
+    @model_validator(mode="after")
+    def ready_for_analysis(self):
+        if len(self.skills) < 3:
+            raise ValueError("Add at least three different skills")
+        if self.preferred_rate <= 0:
+            raise ValueError("Enter an hourly rate greater than zero")
         return self
 
 
@@ -112,6 +125,13 @@ class FitBreakdown(DTO):
     requirements: Score
 
 
+class UnverifiedRequirement(DTO):
+    field: Literal["experienceYears", "englishLevel", "workFormats"]
+    requirement: text(240)
+    task_quote: text(500)
+    important: StrictBool
+
+
 class FitAnalysis(DTO):
     score: Score
     status: Literal["GO", "NO_GO"]
@@ -121,5 +141,6 @@ class FitAnalysis(DTO):
     strength_evidence: Annotated[list[StrengthEvidence], Field(max_length=3)] = None
     risks: Annotated[list[text(240)], Field(max_length=3)]
     breakdown: FitBreakdown
+    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=10)] = None
     verdict_threshold: Score = None
     fit_condition: text(300) | None = Field(default=None, exclude_if=lambda value: value is None)

@@ -1,6 +1,6 @@
 import type { AnalysisRequest, FitAnalysis } from "@/lib/types"
 import { analysisRequestSchema, fitAnalysisSchema } from "./schema"
-import { normalizeAnalysis } from "./normalize"
+import { normalizeAnalysis, AnalysisNormalizationError } from "./normalize"
 import { buildAnalysisPrompt, type AnalysisPrompt } from "./prompt"
 import { buildStrengthEvidence } from "./grounding"
 
@@ -47,7 +47,7 @@ export async function analyzeJob(
             ...parsed.data,
             strengths: selected.map((fact) => fact!.text),
             strengthEvidence: selected.map((fact) => ({ id: fact!.id, profileFields: fact!.profileFields, taskFields: fact!.taskFields })),
-          })
+          }, request)
           if (!transport.verifyGrounding) return grounded
           const audit = await transport.verifyGrounding(request, grounded)
           if (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0)) return grounded
@@ -62,6 +62,11 @@ export async function analyzeJob(
       }
       prompt = { ...prompt, instructions: `${prompt.instructions} Your previous response failed validation. Correct these issues: ${correction}` }
     } catch (error) {
+      if (error instanceof AnalysisNormalizationError) {
+        if (attempt === 1) throw new AnalysisServiceError("invalid_output", error.message)
+        prompt = { ...prompt, instructions: `${prompt.instructions} Correct the previous response: ${error.message}` }
+        continue
+      }
       const retryable =
         error instanceof AnalysisServiceError && error.code === "invalid_output"
       if (!retryable || attempt === 1) throw error

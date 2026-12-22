@@ -49,6 +49,11 @@ class Mailbox:
     def send(self, message): self.messages.append(message)
 
 
+# The suite creates independent accounts through one loopback IP. Keep the
+# real limiter and storage, with enough registration capacity for the full suite.
+from fitcheck_backend.auth.rate_limit import POLICIES
+POLICIES['register'] = [('ip', 100, 3600)]
+
 mailbox = Mailbox()
 runtime = AuthRuntime(settings, mailer=mailbox)
 with runtime.engine.begin() as connection:
@@ -92,6 +97,14 @@ def worker():
                 policyVersion=e.versions.policy_version)
             # Captured fixture outcomes exercise both history verdicts without a paid model.
             analysis = {**domain['analysis'], 'score': 40, 'status': 'NO_GO'} if e.vacancy.title == 'Persisted React task' else domain['analysis']
+            if e.vacancy.title == 'English B2 profile check':
+                ru = e.locale == 'ru'
+                requirement = 'Английский B2 для звонков с клиентом' if ru else 'English B2 for client calls'
+                analysis = {**domain['analysis'], 'strengths': [], 'verdictThreshold': 70,
+                    'risks': [requirement + (' — уровень не указан.' if ru else ' — level not specified.')],
+                    'unverifiedRequirements': [{'field': 'englishLevel', 'requirement': requirement,
+                        'taskQuote': 'English B2 is required for client calls.', 'important': True}],
+                    'fitCondition': 'Подходит, если вы подтвердите английский B2 для звонков с клиентом' if ru else 'Suitable if you confirm English B2 for client calls'}
             publication.succeed_analysis(lease, AnalysisResult(FitAnalysis.model_validate(analysis), snapshot))
         elif lease.type == 'skill_suggestions':
             publication.succeed_suggestions(lease, [

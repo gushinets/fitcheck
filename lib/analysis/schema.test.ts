@@ -8,7 +8,7 @@ import { normalizeAnalysis } from "./normalize"
 
 const profile = {
   specialization: "Backend Developer",
-  skills: ["Python", "Django"],
+  skills: ["Python", "Django", "SQL"],
   experienceYears: 5,
   preferredRate: 35,
   desiredMonthlyIncome: 5_000,
@@ -111,10 +111,10 @@ describe("analysis contracts", () => {
     ).toBe(false)
   })
 
-  it("requires at least one unique valid work format", () => {
+  it("allows unknown work format and rejects invalid or duplicate formats", () => {
     expect(
       freelancerProfileSchema.safeParse({ ...profile, workFormats: [] }).success,
-    ).toBe(false)
+    ).toBe(true)
     expect(
       freelancerProfileSchema.safeParse({
         ...profile,
@@ -162,4 +162,14 @@ describe("analysis contracts", () => {
       normalizeAnalysis({ ...analysis, score: 69, status: "GO" }).status,
     ).toBe("NO_GO")
   })
+})
+
+it("validates minimal analysis profiles while retaining incomplete historical profiles", () => {
+  const minimal = {specialization: "Developer", skills: ["Python", "SQL", "Docker"], preferredRate: 25}
+  expect(analysisRequestSchema.safeParse({profile: minimal, job, locale: "en", memory: []}).success).toBe(true)
+  for (const changes of [{skills: ["Python", "SQL"]}, {skills: ["Python", "python", "SQL"]}, {preferredRate: 0}]) {
+    const value = {...minimal, ...changes}
+    expect(freelancerProfileSchema.safeParse(value).success).toBe(true)
+    expect(analysisRequestSchema.safeParse({profile: value, job, locale: "ru", memory: []}).success).toBe(false)
+  }
 })

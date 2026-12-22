@@ -51,7 +51,7 @@ def normalize_profile(value):
     if isinstance(value, dict):
         value = value.copy()
         value.pop('desiredMonthlyIncome', None)
-        value.setdefault('workFormats',['remote'])
+        value.setdefault('workFormats',[])
     return value
 
 

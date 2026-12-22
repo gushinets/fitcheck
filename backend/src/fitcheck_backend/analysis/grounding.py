@@ -22,11 +22,16 @@ def build_strength_evidence(value: AnalysisInput) -> list[StrengthFact]:
         text = f'В профиле указан {skill}; этот навык упоминается в задаче. {proficiency}' if ru else f'Your profile lists {skill}; this skill appears in the task. {proficiency}'
         facts.append(StrengthFact(f'skill:{index}', text, [f'skills.{index}'] + ([f'skillLevels.{key}'] if level else []), fields))
     experience = matching(r'experienc|опыт')
-    if p.experience_years > 0 and (job.experience_level or experience):
+    if p.experience_years is not None and p.experience_years > 0 and (job.experience_level or experience):
         years = f'{p.experience_years:g}'
         facts.append(StrengthFact('experience', f'В профиле указан общий опыт: {years} лет. Опыт именно в этой задаче не подтверждён.' if ru else f'Your profile reports {years} years of overall experience; task-specific experience is not established.', ['experienceYears'], ['experienceLevel'] if job.experience_level else experience))
     english = matching(r'\bEnglish\b|английск')
-    if english:
+    ranks = {'Basic': 2, 'Intermediate': 3, 'Upper Intermediate': 4, 'Advanced': 5, 'Fluent': 6}
+    cefr = {'A1': 1, 'A2': 2, 'B1': 3, 'B2': 4, 'C1': 5, 'C2': 6}
+    # Never present a known insufficient level as a confirmed advantage.
+    levels = re.findall(r'(?i)\b([ABC][12])\b', '\n'.join(getattr(job, field) for field in english))
+    required = max((cefr[level.upper()] for level in levels), default=0)
+    if english and p.english_level and ranks[p.english_level] >= required:
         facts.append(StrengthFact('english', f'Указанный в профиле уровень английского: {p.english_level}.' if ru else f'Your reported English level is {p.english_level}.', ['englishLevel'], english))
     remote = matching(r'\b(?:work(?:ing)?\s+remotely|remote\s+(?:work|job|role|position)|work\s*(?:format|mode|location)\s*:\s*remote)\b|удал[её]нн[^\W_]*\s+(?:работ|формат)')
     if 'remote' in p.work_formats and remote:

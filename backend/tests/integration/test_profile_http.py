@@ -43,7 +43,7 @@ def save(client, headers, revision=None, **changes):
 def test_initial_profile_normalization_noop_and_immutable_history(profile_http):
     a, client, _, issued, headers = profile_http
     assert client.get('/v1/profile').status_code == 404
-    first = save(client, headers, skills=[' React ', 'react', 'TypeScript'])
+    first = save(client, headers, skills=[' React ', 'react', 'TypeScript', 'Docker'])
     assert first.status_code == 200, first.text
     assert first.json() == {'revision': '1', 'profile': DATA['profile']}
     assert first.headers['cache-control'] == 'no-store'
@@ -252,3 +252,21 @@ def test_analysis_keeps_the_used_revision_after_profile_update(profile_http):
         assert analysis.profile_revision == 1
         assert analysis.snapshot == snapshot
     assert client.get('/v1/profile/revisions/1/comparison').json()['changedFields'] == ['preferredRate']
+
+
+def test_minimal_profile_persists_unknowns_and_old_profile_remains_readable(profile_http):
+    from fitcheck_backend.contracts.domain import FreelancerProfile
+    from fitcheck_backend.storage.profile_repository import create_profile
+    a, client, _, issued, headers = profile_http
+    legacy = FreelancerProfile.model_validate({**DATA['profile'], 'skills': ['React'], 'preferredRate': 0})
+    with unit_of_work(a.engine) as session:
+        create_profile(session, issued.principal.owner_id, legacy)
+    assert client.get('/v1/profile').json()['profile']['preferredRate'] == 0
+    invalid = save(client, headers, '1', skills=['React', 'SQL'])
+    assert invalid.status_code == 400
+    saved = client.put('/v1/profile', headers=headers, json={'expectedRevision': '1', 'profile': {
+        'specialization': 'Developer', 'skills': ['React', 'SQL', 'Docker'], 'preferredRate': 25}})
+    assert saved.status_code == 200, saved.text
+    profile = client.get('/v1/profile').json()['profile']
+    assert profile['experienceYears'] is None and profile['englishLevel'] is None and profile['workFormats'] == []
+    assert client.get('/v1/profile/revisions/1').json()['profile']['skills'] == ['React']

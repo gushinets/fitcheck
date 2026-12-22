@@ -1,5 +1,5 @@
 import {
-  freelancerProfileSchema,
+  analysisReadyProfileSchema,
   normalizeFreelancerProfile,
 } from "@/lib/analysis/schema"
 import type {
@@ -261,7 +261,7 @@ export function createWebsiteRepository(
     },
 
     async saveProfile(userId: string, profile: FreelancerProfile) {
-      const validProfile = freelancerProfileSchema.parse(profile)
+      const validProfile = analysisReadyProfileSchema.parse(profile)
       const db = await database()
       const transaction = db.transaction("profiles", "readwrite")
       transaction.objectStore("profiles").put({

@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 from pydantic import Field, StrictBool, StrictInt
-from ..contracts.domain import DTO, Score, FitBreakdown, text
+from ..contracts.domain import DTO, Score, FitBreakdown, UnverifiedRequirement, text
 
 
 class RawFitCondition(DTO):
@@ -17,6 +17,7 @@ class RawFitAnalysis(DTO):
     risks: Annotated[list[text(240)], Field(max_length=3)]
     breakdown: FitBreakdown
     fit_condition: RawFitCondition | None = None
+    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=10)] = Field(default_factory=list)
 
 
 class GroundingAudit(DTO):

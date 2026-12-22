@@ -26,5 +26,5 @@ def test_expected_revision_is_a_canonical_database_counter(revision):
 
 def test_normalization_and_legacy_profile_use_same_storage_payload():
     legacy = LegacyProfile.model_validate({**DATA['profile'], 'desiredMonthlyIncome': 9000,
-        'skills': [' React ', 'react', ' TypeScript '], 'specialization': ' Frontend developer '})
+        'skills': [' React ', 'react', ' TypeScript ', 'Docker'], 'specialization': ' Frontend developer '})
     assert encode_profile(legacy) == DATA['profile']

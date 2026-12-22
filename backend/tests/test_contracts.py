@@ -106,7 +106,6 @@ def test_import_preserves_existing_feedback_timestamp():
     (FreelancerProfile,"profile","experienceYears",-1),
     (FreelancerProfile,"profile","skills",["x"*81]),
     (FreelancerProfile,"profile","specialization"," "),
-    (FreelancerProfile,"profile","workFormats",[]),
     (Vacancy,"vacancy","id","x"*201),
     (Vacancy,"vacancy","hourlyRateMin",-1),
     (Vacancy,"vacancy","fixedBudget",-1),

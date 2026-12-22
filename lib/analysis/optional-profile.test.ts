@@ -1,0 +1,44 @@
+import { expect, it, vi } from "vitest"
+import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
+import type { AnalysisRequest } from "@/lib/types"
+import { analyzeJob, type AnalysisTransport } from "./service"
+import { buildStrengthEvidence } from "./grounding"
+
+const request: AnalysisRequest = {
+  profile: {...defaultProfile, experienceYears: null, englishLevel: null, workFormats: []},
+  job: {...detectedJob, experienceLevel: undefined, description: "English B2 required for client calls."},
+  locale: "en", memory: [],
+}
+const requirement = {field: "englishLevel" as const, requirement: "English B2 for client calls", taskQuote: request.job.description, important: true}
+
+it.each([null, "Basic", "Advanced"] as const)("grounds B2 English strengths against the actual profile level (%s)", englishLevel => {
+  const facts = buildStrengthEvidence({...request, profile: {...request.profile, englishLevel}})
+  expect(facts.some(fact => fact.id === "english")).toBe(englishLevel === "Advanced")
+})
+
+it("retains score, concrete unverified requirements and a conditional GO", async () => {
+  const transport: AnalysisTransport = vi.fn(async () => ({...goAnalysis, strengths: [], risks: ["English B2 is unverified"], unverifiedRequirements: [requirement], fitCondition: "Suitable if you confirm English B2"}))
+  const result = await analyzeJob(request, transport)
+  expect(result.score).toBe(goAnalysis.score)
+  expect(result.strengths).toEqual([])
+  expect(result.unverifiedRequirements).toEqual([requirement])
+  expect(result.fitCondition).toContain("B2")
+})
+
+it.each([
+  {unverifiedRequirements: [requirement], fitCondition: null},
+  {unverifiedRequirements: [{...requirement, taskQuote: "English C2 required"}], fitCondition: "Suitable if you confirm English"},
+  {unverifiedRequirements: [requirement], fitCondition: "Suitable if you confirm English", risks: []},
+])("rejects unsafe model output before publication: %s", async changes => {
+  const transport: AnalysisTransport = vi.fn(async () => ({...goAnalysis, strengths: [], ...changes}))
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+  expect(transport).toHaveBeenCalledTimes(2)
+})
+
+it("returns no unknown-field warnings when the task has no such requirements", async () => {
+  const result = await analyzeJob({...request, job: {...detectedJob, description: "Build a Python API.", experienceLevel: undefined}}, async () => ({...goAnalysis, strengths: [], risks: [], unverifiedRequirements: [], fitCondition: null}))
+  expect(result.score).toBe(goAnalysis.score)
+  expect(result.risks).toEqual([])
+  expect(result.unverifiedRequirements).toEqual([])
+  expect(result.fitCondition).toBeNull()
+})

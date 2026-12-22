@@ -45,7 +45,7 @@ describe("POST /api/analyze", () => {
     })
     const response = await handler(request({
       ...validBody,
-      profile: { ...defaultProfile, skills: ["n8n"], skillLevels: { n8n: level } },
+      profile: { ...defaultProfile, skills: ["n8n", "SQL", "Docker"], skillLevels: { n8n: level } },
     }))
     expect(response.status).toBe(200)
     expect(modelLevel).toBe(level)

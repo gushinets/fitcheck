@@ -21,7 +21,7 @@ describe("IndexedDB website repository", () => {
 
   it("restores skill proficiency after reopening the repository", async () => {
     const user = await repository.createUser({ name: "Nikita", email: "me@example.com", password: "password-123" })
-    await repository.saveProfile(user.id, { ...defaultProfile, skills: ["Make.com", "n8n"], skillLevels: { "make.com": "primary", n8n: "basic" } })
+    await repository.saveProfile(user.id, { ...defaultProfile, skills: ["Make.com", "n8n", "SQL"], skillLevels: { "make.com": "primary", n8n: "basic" } })
     const snapshot = await createWebsiteRepository(databaseName).loadSnapshot()
     expect(snapshot.profile?.skillLevels).toEqual({ "make.com": "primary", n8n: "basic" })
   })
@@ -62,7 +62,7 @@ describe("IndexedDB website repository", () => {
     expect((await repository.loadSnapshot()).profile).toBeNull()
   })
 
-  it("loads legacy profiles with preference defaults", async () => {
+  it("loads legacy profiles without inventing preferences", async () => {
     const user = await repository.createUser({
       name: "Nikita",
       email: "me@example.com",
@@ -80,7 +80,7 @@ describe("IndexedDB website repository", () => {
 
     expect((await repository.loadSnapshot()).profile).toEqual({
       ...legacyProfile,
-      workFormats: ["remote"],
+      workFormats: [],
     })
   })
 
@@ -220,3 +220,12 @@ function writeStoredProfile(
     }
   })
 }
+
+it("preserves unknown optional fields after IndexedDB reopen", async () => {
+  const database = `optional-profile-${crypto.randomUUID()}`
+  const repo = createWebsiteRepository(database)
+  const user = await repo.createUser({name: "Tester", email: "tester@example.com", password: "password-123"})
+  await repo.saveProfile(user.id, {specialization: "Developer", skills: ["React", "SQL", "Docker"], preferredRate: 25, experienceYears: null, englishLevel: null, workFormats: []})
+  const restored = await createWebsiteRepository(database).loadSnapshot()
+  expect(restored.profile).toMatchObject({experienceYears: null, englishLevel: null, workFormats: []})
+})

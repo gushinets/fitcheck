@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 from pydantic import ValidationError
-from ..contracts.domain import FitAnalysis, Vacancy, Locale
+from ..contracts.domain import FitAnalysis, Vacancy, Locale, AnalysisReadyProfile
 from ..contracts.resources import AnalysisSnapshot
 from ..storage.database import unit_of_work
 from ..storage.profile_repository import get_profile
@@ -40,7 +40,8 @@ class AnalysisService:
                 memory = get_calibration(session,owner_id)
             except (ValidationError,ValueError):
                 raise ValueError('Invalid stored calibration context') from None
-        value = AnalysisInput(profile.profile,vacancy,locale,memory)
+        ready = AnalysisReadyProfile.model_validate(profile.profile.model_dump(mode='json', by_alias=True))
+        value = AnalysisInput(ready,vacancy,locale,memory)
         snapshot = AnalysisSnapshot.model_validate(dict(profileRevision=profile.revision,
             profile=profile.profile.model_dump(mode='json',by_alias=True),
             vacancy=vacancy.model_dump(mode='json',by_alias=True),locale=locale,

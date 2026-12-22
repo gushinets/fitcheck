@@ -43,10 +43,15 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
       profileFields: [`skills.${index}`, ...(level ? [`skillLevels.${key}`] : [])], taskFields,
     })
   })
-  if (profile.experienceYears > 0 && (job.experienceLevel || /experienc|опыт/i.test(taskText))) {
+  if (profile.experienceYears != null && profile.experienceYears > 0 && (job.experienceLevel || /experienc|опыт/i.test(taskText))) {
     facts.push({ id: "experience", text: ru ? `В профиле указан общий опыт: ${profile.experienceYears} лет. Опыт именно в этой задаче не подтверждён.` : `Your profile reports ${profile.experienceYears} years of overall experience; task-specific experience is not established.`, profileFields: ["experienceYears"], taskFields: job.experienceLevel ? ["experienceLevel"] : matchingFields(/experienc|опыт/i) })
   }
-  if (/\bEnglish\b|английск/i.test(taskText)) {
+  const englishFields = matchingFields(/\bEnglish\b|английск/i)
+  const englishText = englishFields.map(field => job[field as "title" | "description"]).join("\n")
+  const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
+  const cefr: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
+  const required = Math.max(0, ...[...englishText.matchAll(/\b([ABC][12])\b/gi)].map(match => cefr[match[1].toUpperCase()]))
+  if (englishFields.length && profile.englishLevel && ranks[profile.englishLevel] >= required) {
     facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: matchingFields(/\bEnglish\b|английск/i) })
   }
   const remoteFields = matchingFields(/\b(?:work(?:ing)?\s+remotely|remote\s+(?:work|job|role|position)|work\s*(?:format|mode|location)\s*:\s*remote)\b|удал[её]нн\p{L}*\s+(?:работ|формат)/iu)
