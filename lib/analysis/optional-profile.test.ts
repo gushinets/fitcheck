@@ -53,3 +53,22 @@ it.each([
   const value = {...request, profile: {...request.profile, englishLevel: "Upper Intermediate" as const}, job: {...request.job, description}}
   expect(buildStrengthEvidence(value).some(fact => fact.id === "english")).toBe(true)
 })
+
+it.each(["English level: B2", "Английский на уровне B2", "B2+ English"])("does not offer Basic English as a strength for %s", description => {
+  expect(buildStrengthEvidence({...request, profile: {...request.profile, englishLevel: "Basic"}, job: {...request.job, description}}).some(fact => fact.id === "english")).toBe(false)
+})
+it("uses required B2 instead of preferred C1 for an English strength", () => {
+  expect(buildStrengthEvidence({...request, profile: {...request.profile, englishLevel: "Upper Intermediate"}, job: {...request.job, description: "English B2 required, English C1 preferred"}}).some(fact => fact.id === "english")).toBe(true)
+})
+it("validates an unverified English requirement quoted only from task skills", async () => {
+  const task = {...request.job, title: "Build a dashboard", description: "Build a React app", skills: ["English B2"]}
+  const result = await analyzeJob({...request, job: task}, async () => ({...goAnalysis, strengths: [], risks: ["Verify English B2"], fitCondition: "Suitable if you confirm English B2", unverifiedRequirements: [{...requirement, taskQuote: "English B2"}]}))
+  expect(result.unverifiedRequirements?.[0].taskQuote).toBe("English B2")
+})
+
+it.each([[null, false], ["Basic", false], ["Advanced", true]] as const)("grounds English from a skill tag at profile level %s", (englishLevel, eligible) => {
+  const job = {...request.job, title: "Build a dashboard", description: "Build an app", skills: ["English level: B2"]}
+  const fact = buildStrengthEvidence({...request, job, profile: {...request.profile, englishLevel}}).find(item => item.id === "english")
+  expect(Boolean(fact)).toBe(eligible)
+  if (fact) expect(fact.taskFields).toEqual(["skills.0"])
+})

@@ -1,4 +1,5 @@
 import type { AnalysisRequest } from "@/lib/types"
+import { requiredEnglishRank } from "./english"
 import { compareHourlyRate } from "./currency"
 import { formatMoney } from "@/lib/currency"
 
@@ -19,9 +20,10 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
   const ru = locale === "ru"
   const facts: StrengthFact[] = []
   const taskText = `${job.title}\n${job.description}`
-  const matchingFields = (pattern: RegExp) => [
+  const matchingFields = (pattern: RegExp, includeSkills = false) => [
     ...(pattern.test(job.title) ? ["title"] : []),
     ...(pattern.test(job.description) ? ["description"] : []),
+    ...(includeSkills ? job.skills.flatMap((skill, index) => pattern.test(skill) ? [`skills.${index}`] : []) : []),
   ]
   profile.skills.forEach((skill, index) => {
     const key = skill.trim().toLowerCase()
@@ -46,17 +48,11 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
   if (profile.experienceYears != null && profile.experienceYears > 0 && (job.experienceLevel || /experienc|опыт/i.test(taskText))) {
     facts.push({ id: "experience", text: ru ? `В профиле указан общий опыт: ${profile.experienceYears} лет. Опыт именно в этой задаче не подтверждён.` : `Your profile reports ${profile.experienceYears} years of overall experience; task-specific experience is not established.`, profileFields: ["experienceYears"], taskFields: job.experienceLevel ? ["experienceLevel"] : matchingFields(/experienc|опыт/i) })
   }
-  const englishFields = matchingFields(/\bEnglish\b|английск/i)
-  const englishText = englishFields.map(field => job[field as "title" | "description"]).join("\n")
+  const englishFields = matchingFields(/\bEnglish\b|английск/i, true)
   const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
-  const cefr: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
-  // Bind the level to English rather than another language in the same field.
-  const after = /(?:\bEnglish\b|английск[а-яё]*)[\s:(=–—-]*(?:(?:level|proficiency|at least|minimum|required|of|is|уровень|уровня|не ниже)\s+){0,4}([ABC][12])\b/gi
-  const before = /\b([ABC][12])\s+(?:level\s+(?:of\s+)?)?(?:English\b|английск[а-яё]*)/gi
-  const levels = [...englishText.matchAll(after), ...englishText.matchAll(before)]
-  const required = Math.max(0, ...levels.map(match => cefr[match[1].toUpperCase()]))
+  const required = requiredEnglishRank([job.title, job.description, ...job.skills])
   if (englishFields.length && profile.englishLevel && ranks[profile.englishLevel] >= required) {
-    facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: matchingFields(/\bEnglish\b|английск/i) })
+    facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: englishFields })
   }
   const remoteFields = matchingFields(/\b(?:work(?:ing)?\s+remotely|remote\s+(?:work|job|role|position)|work\s*(?:format|mode|location)\s*:\s*remote)\b|удал[её]нн\p{L}*\s+(?:работ|формат)/iu)
   if (profile.workFormats.includes("remote") && remoteFields.length) {

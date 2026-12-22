@@ -26,5 +26,9 @@ class GroundingAudit(DTO):
     fit_condition_supported: StrictBool = False
 
 
+class AuditedRequirement(UnverifiedRequirement):
+    report_index: Annotated[StrictInt, Field(ge=0, le=9)] | None
+
+
 class RequirementGroundingAudit(GroundingAudit):
-    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=10)]
+    unverified_requirements: Annotated[list[AuditedRequirement], Field(max_length=10)]

@@ -6,7 +6,7 @@ export function normalizeAnalysis(analysis: FitAnalysis, request?: AnalysisReque
   const unverified = analysis.unverifiedRequirements ?? []
   for (const item of unverified) {
     const unknown = request && (item.field === "workFormats" ? !request.profile.workFormats.length : request.profile[item.field] == null)
-    if (!request || !unknown || ![request.job.title, request.job.description, request.job.experienceLevel ?? ""].some(source => source.includes(item.taskQuote))) {
+    if (!request || !unknown || ![request.job.title, request.job.description, request.job.experienceLevel ?? "", ...request.job.skills].some(source => source.includes(item.taskQuote))) {
       throw new AnalysisNormalizationError("Unverified requirements must quote the task and refer to an unknown profile field")
     }
   }

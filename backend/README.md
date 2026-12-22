@@ -752,6 +752,9 @@ New saves and analyses require specialization, three distinct skills and a posit
 rate. Experience and English may be null; an empty workFormats list is unknown.
 Generated unverified requirements are checked against an independent structured
 audit list, including explicit empty lists when optional profile fields are unknown.
+The audit assigns each independent requirement a unique reportIndex; the server
+requires a complete one-to-one semantic match rather than matching quote boundaries.
+Quotes may cite title, description, experienceLevel or individual skills.
 The server rejects omitted evidence, invalid quotes and importance disagreements;
 GO with important unverified requirements requires an audited fit condition.
 

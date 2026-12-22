@@ -1,4 +1,4 @@
-from ..contracts.domain import FitAnalysis, StrengthEvidence, Locale
+from ..contracts.domain import FitAnalysis, StrengthEvidence, Locale, UnverifiedRequirement
 from .schemas import RawFitAnalysis
 from .types import StrengthFact, AnalysisInput
 from .competition import Competition
@@ -13,7 +13,7 @@ def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
             raise ValueError('Unverified requirements require the original input')
         unknown = {'experienceYears': value.profile.experience_years is None,
             'englishLevel': value.profile.english_level is None, 'workFormats': not value.profile.work_formats}
-        sources = [value.vacancy.title, value.vacancy.description, value.vacancy.experience_level or '']
+        sources = [value.vacancy.title, value.vacancy.description, value.vacancy.experience_level or '', *value.vacancy.skills]
         for item in raw.unverified_requirements:
             if not unknown[item.field] or not any(item.task_quote in source for source in sources):
                 raise ValueError('Unverified requirements must quote the task and refer to an unknown profile field')
@@ -59,12 +59,17 @@ def validate_requirement_coverage(raw, audit, value: AnalysisInput, evidence: li
             raise ValueError('Independently enumerate unverifiedRequirements in the audit; use [] only when no explicit task requirement applies to unknown optional fields.')
         return
     # Audit evidence has the same source/unknown-field constraints as generation.
-    normalize_analysis(raw.model_copy(update={'unverified_requirements': checked}), evidence, value=value)
-
-    def covers(item, candidates):
-        return any(other.field == item.field and other.important == item.important and
-            (item.task_quote in other.task_quote or other.task_quote in item.task_quote) for other in candidates)
+    normalize_analysis(raw.model_copy(update={'unverified_requirements': [
+        UnverifiedRequirement.model_validate(item.model_dump(mode='json', exclude={'report_index'})) for item in checked
+    ]}), evidence, value=value)
 
     generated = raw.unverified_requirements
-    if any(not covers(item, generated) for item in checked) or any(not covers(item, checked) for item in generated):
-        raise ValueError('The independent requirement audit and report disagree; include every audited unverified requirement and qualify GO for important requirements.')
+    indices = [item.report_index for item in checked]
+    # The auditor performs semantic matching. The server requires a bijection:
+    # no omitted item, duplicate target or out-of-range match can be published.
+    if None in indices or len(set(indices)) != len(indices) or set(indices) != set(range(len(generated))):
+        raise ValueError('Match every independent audit requirement to exactly one distinct reportIndex; use null for omissions and regenerate the report.')
+    for item in checked:
+        target = generated[item.report_index]
+        if item.field != target.field or item.important != target.important:
+            raise ValueError('The requirement audit and report disagree on the field or importance; regenerate the report.')
