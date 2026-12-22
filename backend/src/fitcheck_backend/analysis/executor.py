@@ -28,6 +28,7 @@ class AnalysisExecutor:
                 raise ValueError(str(error)) from None
             audit = await self.structured.run(context=context, schema=audit_schema, operation='analysis.audit',
                 instructions=audit_instructions, input=json.dumps({
+                    'locale':value.locale,
                     'profile':value.profile.model_dump(mode='json',by_alias=True),
                     'task':value.vacancy.model_dump(mode='json',by_alias=True),
                     'competition':prompt.competition.context(),

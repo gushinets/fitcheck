@@ -258,3 +258,23 @@ def test_publication_uses_independent_audit_requirements_instead_of_generator_pa
     report = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert [item.requirement for item in report.unverified_requirements] == [b2['requirement'], c1['requirement']]
     assert 'reportIndex' not in json.dumps(report.model_dump(mode='json'))
+
+
+@pytest.mark.parametrize('locale,requirement', [('ru', 'Английский B2 для звонков'), ('en', 'English B2 for calls')])
+def test_auditor_receives_explicit_output_locale(locale, requirement):
+    import asyncio
+    import json
+    from llm_fakes import components
+    from fitcheck_backend.llm.types import ProviderReply
+    from fitcheck_backend.analysis.executor import AnalysisExecutor
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 required for calls.'}, locale=locale)
+    item = dict(field='englishLevel', requirement=requirement, taskQuote=value.vacancy.description, important=True)
+    raw = {**DATA['analysis'], 'strengths': [], 'risks': ['Verify B2'], 'fitCondition': {'clause': 'confirm B2', 'riskIndex': 0}, 'unverifiedRequirements': [item]}
+    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[{**item, 'reportIndex': 0}])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [raw, audit]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    audit_input = json.loads(adapter.calls[1]['messages'][-1]['content'])
+    assert audit_input['locale'] == locale
+    assert 'locale' in adapter.calls[1]['messages'][0]['content']
+    assert result.unverified_requirements[0].requirement == requirement
+    assert result.unverified_requirements[0].task_quote == value.vacancy.description
