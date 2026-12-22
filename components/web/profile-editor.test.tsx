@@ -321,3 +321,13 @@ it.each(["en", "ru"] as const)("saves and reopens a minimal profile with unknown
   expect(screen.getByLabelText(copy.englishLevel)).toHaveValue("")
   expect(screen.getAllByRole("checkbox").every(input => !(input as HTMLInputElement).checked)).toBe(true)
 })
+
+it.each(["en", "ru"] as const)("shows limit errors without asking for more skills or a positive rate (%s)", async locale => {
+  const copy = webMessages[locale]
+  const view = render(<ProfileEditor profile={{...defaultProfile, skills: ["x".repeat(81), "SQL", "Docker"]}} locale={locale} copy={copy} onSave={vi.fn()} onSuggestSkills={vi.fn()} />)
+  expect(screen.getByText(copy.profileInvalidValue)).toBeVisible()
+  expect(screen.queryByText(copy.profileSkillsRequired)).not.toBeInTheDocument()
+  view.rerender(<ProfileEditor key="rate" profile={{...defaultProfile, preferredRate: 100000001}} locale={locale} copy={copy} onSave={vi.fn()} onSuggestSkills={vi.fn()} />)
+  expect(screen.getByText(copy.profileInvalidValue)).toBeVisible()
+  expect(screen.queryByText(copy.profileRateRequired)).not.toBeInTheDocument()
+})

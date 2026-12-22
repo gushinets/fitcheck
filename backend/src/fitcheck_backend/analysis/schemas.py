@@ -24,3 +24,7 @@ class GroundingAudit(DTO):
     supported: StrictBool
     unsupported_claims: Annotated[list[text(500)], Field(max_length=10)]
     fit_condition_supported: StrictBool = False
+
+
+class RequirementGroundingAudit(GroundingAudit):
+    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=10)]

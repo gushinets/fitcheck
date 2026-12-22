@@ -49,3 +49,22 @@ def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
         'verdictThreshold': VERDICT_THRESHOLD, 'strengths': [fact.text for fact in selected],
         'strengthEvidence': [StrengthEvidence(id=fact.id, profileFields=fact.profile_fields,
             taskFields=fact.task_fields).model_dump(mode='json', by_alias=True) for fact in selected]})
+
+
+def validate_requirement_coverage(raw, audit, value: AnalysisInput, evidence: list[StrengthFact]):
+    unknown = value.profile.experience_years is None or value.profile.english_level is None or not value.profile.work_formats
+    checked = getattr(audit, 'unverified_requirements', None)
+    if checked is None:
+        if unknown:
+            raise ValueError('Independently enumerate unverifiedRequirements in the audit; use [] only when no explicit task requirement applies to unknown optional fields.')
+        return
+    # Audit evidence has the same source/unknown-field constraints as generation.
+    normalize_analysis(raw.model_copy(update={'unverified_requirements': checked}), evidence, value=value)
+
+    def covers(item, candidates):
+        return any(other.field == item.field and other.important == item.important and
+            (item.task_quote in other.task_quote or other.task_quote in item.task_quote) for other in candidates)
+
+    generated = raw.unverified_requirements
+    if any(not covers(item, generated) for item in checked) or any(not covers(item, checked) for item in generated):
+        raise ValueError('The independent requirement audit and report disagree; include every audited unverified requirement and qualify GO for important requirements.')

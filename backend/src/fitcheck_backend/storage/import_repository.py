@@ -64,11 +64,20 @@ class ImportRepository:
         job=self._job(lease)
         previous=self._existing(lease,index)
         if previous:return ImportItemOutcome.model_validate(previous.outcome)
-        digest=canonical_hash(row.model_dump(mode='json'))
+        payload=row.model_dump(mode='json')
+        digest=canonical_hash(payload)
         receipt=self.session.scalar(select(ImportEntry).where(ImportEntry.owner_id==lease.owner_id,
             ImportEntry.source=='local_v1',ImportEntry.source_user_id==lease.input['sourceUserId'],ImportEntry.external_id==row.id))
         if receipt:
-            outcome,reason=('skipped','identical') if receipt.content_hash==digest else ('conflict','source_changed')
+            identical = receipt.content_hash == digest
+            original_profile = lease.input['history'][index].get('profile')
+            # v1 readers defaulted only an omitted workFormats to remote. Compare
+            # that old canonical form solely for omitted source fields, retaining
+            # conflict detection for explicit [] or any other source edit.
+            if not identical and isinstance(original_profile, dict) and 'workFormats' not in original_profile and row.profile is not None:
+                legacy = {**payload, 'profile': {**payload['profile'], 'workFormats': ['remote']}}
+                identical = receipt.content_hash == canonical_hash(legacy)
+            outcome,reason=('skipped','identical') if identical else ('conflict','source_changed')
         else:
             vacancy=VacancyRecord(owner_id=lease.owner_id,vacancy=encode_vacancy(row.job),source_url=row.job.url,created_at=row.created_at)
             self.session.add(vacancy);self.session.flush()

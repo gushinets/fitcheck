@@ -29,7 +29,10 @@ def build_strength_evidence(value: AnalysisInput) -> list[StrengthFact]:
     ranks = {'Basic': 2, 'Intermediate': 3, 'Upper Intermediate': 4, 'Advanced': 5, 'Fluent': 6}
     cefr = {'A1': 1, 'A2': 2, 'B1': 3, 'B2': 4, 'C1': 5, 'C2': 6}
     # Never present a known insufficient level as a confirmed advantage.
-    levels = re.findall(r'(?i)\b([ABC][12])\b', '\n'.join(getattr(job, field) for field in english))
+    english_text = '\n'.join(getattr(job, field) for field in english)
+    after = r'(?:\bEnglish\b|английск[а-яё]*)[\s:(=–—-]*(?:(?:level|proficiency|at least|minimum|required|of|is|уровень|уровня|не ниже)\s+){0,4}([ABC][12])\b'
+    before = r'\b([ABC][12])\s+(?:level\s+(?:of\s+)?)?(?:English\b|английск[а-яё]*)'
+    levels = re.findall(after, english_text, re.I) + re.findall(before, english_text, re.I)
     required = max((cefr[level.upper()] for level in levels), default=0)
     if english and p.english_level and ranks[p.english_level] >= required:
         facts.append(StrengthFact('english', f'Указанный в профиле уровень английского: {p.english_level}.' if ru else f'Your reported English level is {p.english_level}.', ['englishLevel'], english))

@@ -50,7 +50,11 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
   const englishText = englishFields.map(field => job[field as "title" | "description"]).join("\n")
   const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
   const cefr: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
-  const required = Math.max(0, ...[...englishText.matchAll(/\b([ABC][12])\b/gi)].map(match => cefr[match[1].toUpperCase()]))
+  // Bind the level to English rather than another language in the same field.
+  const after = /(?:\bEnglish\b|английск[а-яё]*)[\s:(=–—-]*(?:(?:level|proficiency|at least|minimum|required|of|is|уровень|уровня|не ниже)\s+){0,4}([ABC][12])\b/gi
+  const before = /\b([ABC][12])\s+(?:level\s+(?:of\s+)?)?(?:English\b|английск[а-яё]*)/gi
+  const levels = [...englishText.matchAll(after), ...englishText.matchAll(before)]
+  const required = Math.max(0, ...levels.map(match => cefr[match[1].toUpperCase()]))
   if (englishFields.length && profile.englishLevel && ranks[profile.englishLevel] >= required) {
     facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: matchingFields(/\bEnglish\b|английск/i) })
   }

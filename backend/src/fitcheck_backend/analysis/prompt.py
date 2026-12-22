@@ -62,6 +62,13 @@ AUDIT_INSTRUCTIONS = ' '.join([
 ])
 
 
+REQUIREMENT_AUDIT_INSTRUCTIONS = (
+    ' Independently enumerate unverifiedRequirements from the original profile and task, even if the report list is empty. '
+    'Return field, localized requirement, verbatim taskQuote and important for each; return [] explicitly when none apply. '
+    'Check the original task, not just the report list.'
+)
+
+
 def build_analysis_prompt(value: AnalysisInput) -> AnalysisPrompt:
     facts = build_strength_evidence(value)
     competition = assess_competition(value.vacancy)

@@ -97,8 +97,8 @@ export function ProfileEditor({
   const enabled = validation.success
   const errors = validation.success ? [] : validation.error.issues.map(issue => {
     const field = issue.path[0]
-    return field === "skills" ? copy.profileSkillsRequired
-      : field === "preferredRate" ? copy.profileRateRequired
+    return field === "skills" && (issue.code === "custom" || (issue.code === "too_small" && issue.path.length === 1)) ? copy.profileSkillsRequired
+      : field === "preferredRate" && (issue.code === "custom" || issue.code === "too_small") ? copy.profileRateRequired
         : field === "specialization" ? copy.profileSpecializationRequired : copy.profileInvalidValue
   })
 

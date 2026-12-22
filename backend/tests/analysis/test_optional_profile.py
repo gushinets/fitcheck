@@ -67,7 +67,7 @@ def test_optional_unknowns_and_requirements_are_included_in_independent_audit():
     item = dict(field='englishLevel', requirement='English B2 for client calls', taskQuote=value.vacancy.description, important=True)
     payload = {**DATA['analysis'], 'strengths': [], 'risks': ['English B2 needs verification'],
         'unverifiedRequirements': [item], 'fitCondition': {'clause': 'you confirm English B2', 'riskIndex': 0}}
-    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True)
+    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[item])
     gateway, context, _, adapter = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [payload, audit]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert result.score == DATA['analysis']['score']
@@ -88,7 +88,50 @@ def test_no_optional_field_requirement_means_no_warning_or_score_adjustment():
 
     payload = {**DATA['analysis'], 'strengths': [], 'risks': [], 'unverifiedRequirements': [], 'fitCondition': None}
     gateway, context, _, _ = components([ProviderReply(json.dumps(output), 12, 4, None, None)
-        for output in [payload, dict(supported=True, unsupportedClaims=[])]])
+        for output in [payload, dict(supported=True, unsupportedClaims=[], unverifiedRequirements=[])]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert result.score == DATA['analysis']['score']
     assert result.risks == [] and result.unverified_requirements == [] and result.fit_condition is None
+
+
+@pytest.mark.parametrize('description', [
+    'English B2 and German C1 are required.',
+    'German C1 and English B2 are required.',
+    'English B2 is required. German C1 is a plus.',
+    'B2 English and C1 German required.',
+    'Английский B2, немецкий C1.',
+])
+def test_english_requirement_is_not_the_level_of_another_language(description):
+    value = input_value(profile={'englishLevel': 'Upper Intermediate'}, vacancy={'description': description})
+    assert 'english' in [fact.id for fact in build_strength_evidence(value)]
+
+
+def test_unknown_fields_require_an_explicit_independent_requirement_audit():
+    import asyncio
+    import json
+    from llm_fakes import components
+    from fitcheck_backend.llm.types import ProviderReply
+    from fitcheck_backend.llm.errors import LlmError
+    from fitcheck_backend.analysis.executor import AnalysisExecutor
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 required for client calls.'})
+    payload = {**DATA['analysis'], 'strengths': [], 'risks': [], 'unverifiedRequirements': []}
+    audit = dict(supported=True, unsupportedClaims=[])
+    gateway, context, _, _ = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [payload, audit] * 2])
+    with pytest.raises(LlmError) as error:
+        asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert error.value.code == 'invalid_output'
+
+
+def test_independent_audit_detects_omitted_requirement_and_importance_downgrade():
+    from fitcheck_backend.analysis.normalize import validate_requirement_coverage
+    from fitcheck_backend.analysis.schemas import RequirementGroundingAudit, RawFitAnalysis
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 required for client calls.'})
+    item = dict(field='englishLevel', requirement='English B2 for client calls', taskQuote=value.vacancy.description, important=True)
+    audit = RequirementGroundingAudit(supported=True, unsupportedClaims=[], unverifiedRequirements=[item])
+    base = {**DATA['analysis'], 'strengths': [], 'risks': ['English B2 is unverified'], 'fitCondition': {'clause': 'you confirm English B2', 'riskIndex': 0}}
+    for items in [[], [{**item, 'important': False}]]:
+        raw = RawFitAnalysis.model_validate({**base, 'unverifiedRequirements': items})
+        with pytest.raises(ValueError):
+            validate_requirement_coverage(raw, audit, value, [])
+    corrected = RawFitAnalysis.model_validate({**base, 'unverifiedRequirements': [item]})
+    validate_requirement_coverage(corrected, audit, value, [])

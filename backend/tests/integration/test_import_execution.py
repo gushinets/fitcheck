@@ -165,3 +165,27 @@ def test_shared_client_export_fixture_roundtrips_and_replays(profile_http):
     assert item['createdAt'].startswith('2025-01-01T00:00:00')
     assert run('second')['skippedCount']==1
     assert len(c.get('/v1/history').json()['items'])==1
+
+
+def test_legacy_receipt_without_work_formats_survives_normalization_change(engine):
+    from copy import deepcopy
+    from fitcheck_backend.contracts.imports import LocalImportRequest
+    from fitcheck_backend.imports.admission import sanitized_input
+    raw = raw_row()
+    raw['profile'].pop('workFormats')
+    old = deepcopy(raw)
+    old['profile']['workFormats'] = ['remote']
+    first = lease_for(engine, history=[old])
+    with unit_of_work(engine) as session:
+        ImportRepository(session).apply_row(first, 0, parse_import_row(old))
+    request = LocalImportRequest.model_validate({**first.input, 'history': [raw]})
+    safe = sanitized_input(request)
+    replay = lease_for(engine, owner=first.owner_id, history=safe['history'])
+    result = asyncio.run(executor(engine).execute(replay))
+    assert result.skipped_count == 1 and result.conflict_count == 0
+    for profile_change, expected in [({'preferredRate': 99}, 'conflict'), ({'workFormats': []}, 'conflict')]:
+        edited = deepcopy(raw)
+        edited['profile'].update(profile_change)
+        req = LocalImportRequest.model_validate({**request.model_dump(mode='json'), 'history': [edited]})
+        changed = lease_for(engine, owner=first.owner_id, history=sanitized_input(req)['history'])
+        assert asyncio.run(executor(engine).execute(changed)).items[0].outcome == expected

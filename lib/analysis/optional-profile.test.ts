@@ -42,3 +42,14 @@ it("returns no unknown-field warnings when the task has no such requirements", a
   expect(result.unverifiedRequirements).toEqual([])
   expect(result.fitCondition).toBeNull()
 })
+
+it.each([
+  "English B2 and German C1 are required.",
+  "German C1 and English B2 are required.",
+  "English B2 is required. German C1 is a plus.",
+  "B2 English and C1 German required.",
+  "Английский B2, немецкий C1.",
+])("associates CEFR with English in a multilingual task: %s", description => {
+  const value = {...request, profile: {...request.profile, englishLevel: "Upper Intermediate" as const}, job: {...request.job, description}}
+  expect(buildStrengthEvidence(value).some(fact => fact.id === "english")).toBe(true)
+})

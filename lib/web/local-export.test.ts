@@ -55,7 +55,7 @@ it("normalizes legacy profiles, preserves feedback and reports malformed rows wi
     {id:"ok",userId:"a",profile:legacy as never,job,analysis:goAnalysis,createdAt:"2025-01-01T00:00:00Z",feedback:{correctedScore:50,note:"old feedback",createdAt:"2025-01-02T00:00:00Z"}},
     {id:"bad",userId:"a",job:{password:"secret"} as never,analysis:goAnalysis,createdAt:"bad"} as never,
   ])
-  expect(value.profile).toMatchObject({workFormats:[]})
+  expect(value.profile).not.toHaveProperty("workFormats")
   expect(value.profile).not.toHaveProperty("desiredMonthlyIncome")
   expect(value.history[1]).toMatchObject({id:"ok",feedback:{correctedScore:50},job:{title:job.title}})
   expect(value.history[1].job).not.toHaveProperty("url")

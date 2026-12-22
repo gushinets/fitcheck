@@ -291,16 +291,16 @@ export function WebsiteApp({
 
   async function startAnalysis(nextDraft: VacancyDraft) {
     if (!snapshot.user || !snapshot.profile) return
-    if (!analysisReadyProfileSchema.safeParse(snapshot.profile).success) {
-      setView("profile")
-      return
-    }
     const generation = observationGeneration.current
     const task = taskGeneration.current
     await store.saveDraft(snapshot.user.id, nextDraft)
     if (generation !== observationGeneration.current || task !== taskGeneration.current) return
-    observe("analysis_requested", { flow: "account", locale, inputMode: nextDraft.sourceMode })
     setDraft(nextDraft)
+    if (!analysisReadyProfileSchema.safeParse(snapshot.profile).success) {
+      setView("profile")
+      return
+    }
+    observe("analysis_requested", { flow: "account", locale, inputMode: nextDraft.sourceMode })
     setAnalysisStep("analyzing")
     setAnalysisError(null)
     try {

@@ -174,3 +174,15 @@ it("keeps legacy history readable and explains missing profile data before reana
   await user.click(screen.getAllByRole("button", {name: "History"})[0])
   expect(screen.getByRole("button", {name: /Senior Python Backend Developer, 82/})).toBeVisible()
 })
+
+it("preserves review corrections before redirecting an incomplete profile", async () => {
+  const user = userEvent.setup()
+  const server = setupServer({text: true, profile: {...defaultProfile, skills: ["React"]}})
+  render(<WebsiteApp server={server} />)
+  await user.click(await screen.findByRole("button", {name: "Review task"}))
+  await user.clear(screen.getByLabelText("Task description"))
+  await user.type(screen.getByLabelText("Task description"), "Corrected requirements to keep after profile completion.")
+  await user.click(screen.getByRole("button", {name: "Analyze task"}))
+  await screen.findByRole("heading", {name: "Complete your freelancer profile"})
+  expect((await server.repository.loadSnapshot()).draft?.description).toBe("Corrected requirements to keep after profile completion.")
+})
