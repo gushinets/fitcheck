@@ -43,7 +43,10 @@ class ImportRepository:
                 current=get_profile(self.session,lease.owner_id)
                 if current is None:
                     create_profile(self.session,lease.owner_id,profile);outcome='imported'
-                elif current.profile!=profile:outcome='conflict'
+                elif current.profile != profile:
+                    legacy_omission = 'workFormats' not in request.profile and current.profile == profile.model_copy(update={'work_formats': ['remote']})
+                    if not legacy_omission:
+                        outcome = 'conflict'
         self._save(lease,-2,{'outcome':outcome})
         return outcome
 

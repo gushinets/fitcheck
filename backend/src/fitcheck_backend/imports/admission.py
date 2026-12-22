@@ -15,6 +15,8 @@ def sanitized_input(request):
         try:
             if not storage_safe(request.profile):raise ValueError('Invalid stored text')
             value['profile']=FreelancerProfile.model_validate(normalize_profile(request.profile)).model_dump(mode='json')
+            if 'workFormats' not in request.profile:
+                value['profile'].pop('workFormats', None)
         except (ValidationError,ValueError):value['profile']={}
     rows=[]
     for raw in request.history:

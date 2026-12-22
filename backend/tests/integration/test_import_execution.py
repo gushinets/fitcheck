@@ -189,3 +189,28 @@ def test_legacy_receipt_without_work_formats_survives_normalization_change(engin
         req = LocalImportRequest.model_validate({**request.model_dump(mode='json'), 'history': [edited]})
         changed = lease_for(engine, owner=first.owner_id, history=sanitized_input(req)['history'])
         assert asyncio.run(executor(engine).execute(changed)).items[0].outcome == expected
+
+
+def test_legacy_top_level_profile_reimport_preserves_omission_compatibility(engine):
+    from copy import deepcopy
+    from analysis_fixtures import DATA
+    from fitcheck_backend.contracts.imports import LocalImportRequest
+    from fitcheck_backend.imports.admission import sanitized_input
+    from fitcheck_backend.storage.profile_repository import get_profile
+    original = deepcopy(DATA['profile'])
+    first = lease_for(engine, history=[], profile=original)
+    assert asyncio.run(executor(engine).execute(first)).profile_outcome == 'imported'
+    omitted = {key: value for key, value in original.items() if key != 'workFormats'}
+    for change, expected in [({}, 'skipped'), ({'preferredRate': 99}, 'conflict'), ({'workFormats': []}, 'conflict')]:
+        request = LocalImportRequest.model_validate({**first.input, 'profile': {**omitted, **change}})
+        safe = sanitized_input(request)
+        replay = lease_for(engine, owner=first.owner_id, history=[], profile=safe['profile'])
+        assert asyncio.run(executor(engine).execute(replay)).profile_outcome == expected
+    with unit_of_work(engine) as session:
+        saved = get_profile(session, first.owner_id)
+        assert saved.revision == '1' and saved.profile.work_formats == ['remote']
+    # First-time omissions retain the new unknown value instead of inventing remote.
+    new = lease_for(engine, history=[], profile=omitted)
+    assert asyncio.run(executor(engine).execute(new)).profile_outcome == 'imported'
+    with unit_of_work(engine) as session:
+        assert get_profile(session, new.owner_id).profile.work_formats == []
