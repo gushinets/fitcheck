@@ -9,6 +9,9 @@ VERDICT_THRESHOLD = 70
 def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
         competition: Competition | None = None, locale: Locale = 'en', value: AnalysisInput | None = None) -> FitAnalysis:
     if raw.unverified_requirements:
+        identities = [(item.field, ' '.join(item.requirement.casefold().split())) for item in raw.unverified_requirements]
+        if len(set(identities)) != len(identities):
+            raise ValueError('Duplicate unverified requirements must be regenerated before publication.')
         if value is None:
             raise ValueError('Unverified requirements require the original input')
         unknown = {'experienceYears': value.profile.experience_years is None,
@@ -51,19 +54,23 @@ def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
             taskFields=fact.task_fields).model_dump(mode='json', by_alias=True) for fact in selected]})
 
 
-def validate_requirement_coverage(raw, audit, value: AnalysisInput, evidence: list[StrengthFact]):
+def validate_requirement_coverage(raw: RawFitAnalysis, audit, value: AnalysisInput, evidence: list[StrengthFact]) -> RawFitAnalysis:
     unknown = value.profile.experience_years is None or value.profile.english_level is None or not value.profile.work_formats
     checked = getattr(audit, 'unverified_requirements', None)
     if checked is None:
         if unknown:
             raise ValueError('Independently enumerate unverifiedRequirements in the audit; use [] only when no explicit task requirement applies to unknown optional fields.')
-        return
+        return raw
     # Audit evidence has the same source/unknown-field constraints as generation.
-    normalize_analysis(raw.model_copy(update={'unverified_requirements': [
+    verified = raw.model_copy(update={'unverified_requirements': [
         UnverifiedRequirement.model_validate(item.model_dump(mode='json', exclude={'report_index'})) for item in checked
-    ]}), evidence, value=value)
+    ]})
+    normalize_analysis(verified, evidence, value=value)
 
     generated = raw.unverified_requirements
+    identities = [(item.field, ' '.join(item.requirement.casefold().split())) for item in generated]
+    if len(set(identities)) != len(identities):
+        raise ValueError('Duplicate report requirements must be regenerated before publication.')
     indices = [item.report_index for item in checked]
     # The auditor performs semantic matching. The server requires a bijection:
     # no omitted item, duplicate target or out-of-range match can be published.
@@ -73,3 +80,6 @@ def validate_requirement_coverage(raw, audit, value: AnalysisInput, evidence: li
         target = generated[item.report_index]
         if item.field != target.field or item.important != target.important:
             raise ValueError('The requirement audit and report disagree on the field or importance; regenerate the report.')
+    # Publish the independently enumerated, source-checked requirements. A
+    # duplicate paraphrase in generation must never hide an audited requirement.
+    return verified

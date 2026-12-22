@@ -51,7 +51,7 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
   const englishFields = matchingFields(/\bEnglish\b|английск/i, true)
   const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
   const required = requiredEnglishRank([job.title, job.description, ...job.skills])
-  if (englishFields.length && profile.englishLevel && ranks[profile.englishLevel] >= required) {
+  if (englishFields.length && profile.englishLevel && required !== null && ranks[profile.englishLevel] >= required) {
     facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: englishFields })
   }
   const remoteFields = matchingFields(/\b(?:work(?:ing)?\s+remotely|remote\s+(?:work|job|role|position)|work\s*(?:format|mode|location)\s*:\s*remote)\b|удал[её]нн\p{L}*\s+(?:работ|формат)/iu)

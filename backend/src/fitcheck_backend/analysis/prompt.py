@@ -65,7 +65,7 @@ AUDIT_INSTRUCTIONS = ' '.join([
 REQUIREMENT_AUDIT_INSTRUCTIONS = (
     ' Independently enumerate unverifiedRequirements from the original profile and task, even if the report list is empty. '
     'Return field, localized requirement, verbatim taskQuote and important for each; return [] explicitly when none apply. '
-    'Check the original task, not just the report list. Then assign reportIndex: the zero-based index of exactly one semantically equivalent report item, or null if omitted. Match meaning, not quote boundaries. Never map two independent requirements to one report item. Check that the GO condition covers every important audited requirement.'
+    'Check the original task, not just the report list. Then assign reportIndex: the zero-based index of exactly one semantically equivalent report item, or null if omitted. Match meaning, not quote boundaries. Never map two independent requirements to one report item. Your independently enumerated list will be published after validation; do not copy duplicated or incomplete report wording. Check that the GO condition covers every important audited requirement.'
 )
 
 

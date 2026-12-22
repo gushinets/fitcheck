@@ -1,8 +1,11 @@
 // CEFR evidence is associated with English, with explicit requirements taking
 // precedence over preferences. The model still judges the full task semantics.
-const after = /(?:\bEnglish\b|английск[а-яё]*)[\s:(=–—-]*(?:(?:level|proficiency|at\s+least|minimum|required|of|is|на|уровне|уровень|уровня|не\s+ниже)[\s:(=–—-]*){0,6}([ABC][12])\b\+?/gi
-const before = /\b([ABC][12])\b\+?[\s:()=–—-]*(?:(?:level|proficiency|of|in|уровень|по)[\s:(=–—-]*){0,4}(?:English\b|английск[а-яё]*)/gi
-const soft = /\b(?:not\s+required|preferred|preferable|desired|optional|ideal(?:ly)?|nice[ -]to[ -]have)\b|желател|предпочт|не\s*обязател|будет\s+плюсом/gi
+const english = /\bEnglish\b|английск[а-яё]*/gi
+const level = /\b[ABC][12]\b\+?/gi
+const clauseBoundary = /[,;.!?\n]|\s+(?:and|but|or|и|но|или)\s+/i
+const bracket = /\([^()]*\)|\[[^\[\]]*\]/
+const annotation = /^\s*(?:(?:level|proficiency|уровень)\s*[:=]?\s*)?[ABC][12]\+?\s*$/i
+const soft = /\b(?:not\s+required|preferred|preferable|desired|optional|ideal(?:ly)?|nice[ -]to[ -]have)\b|желател[а-яё]*|предпочт[а-яё]*|не\s*обязател[а-яё]*|будет\s+плюсом/gi
 const hard = /\b(?:required|mandatory|must|essential)\b|обязател|необходим|требуется|нужен/gi
 const ranks: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
 
@@ -17,20 +20,42 @@ function qualifier(text: string, last = false): "soft" | "hard" | undefined {
   return (last ? found.at(-1) : found[0])?.kind
 }
 
-export function requiredEnglishRank(texts: string[]): number {
+function scopes(text: string): string[] {
+  // Bare CEFR annotations belong to the parent; other nested requirements
+  // have their own language and preference scope.
+  const nested: string[] = []
+  let match: RegExpExecArray | null
+  while ((match = bracket.exec(text))) {
+    const content = match[0].slice(1, -1)
+    const qualifierOnly = new RegExp(`^(?:${soft.source}|${hard.source})$`, "i").test(content.trim())
+    const replacement = annotation.test(content) || qualifierOnly ? content : " "
+    if (replacement === " ") nested.push(...scopes(content))
+    text = text.slice(0, match.index) + replacement + text.slice(match.index + match[0].length)
+  }
+  return [...text.split(clauseBoundary), ...nested]
+}
+
+export function requiredEnglishRank(texts: string[]): number | null {
   const required: number[] = []
   const preferred: number[] = []
-  for (const text of texts) for (const clause of text.split(/[,;.!?\n]/)) {
-    const matches = [...clause.matchAll(after), ...clause.matchAll(before)].sort((a, b) => a.index - b.index)
-    matches.forEach((match, index) => {
-      const end = match.index + match[0].length
-      const following = clause.slice(end, matches[index + 1]?.index ?? clause.length)
-      const previous = matches[index - 1]
-      const preceding = clause.slice(previous ? previous.index + previous[0].length : 0, match.index)
-      const kind = qualifier(following) ?? qualifier(preceding, true)
+  for (const text of texts) for (const clause of scopes(text)) {
+    const levels = [...clause.matchAll(level)]
+    for (const language of clause.matchAll(english)) {
+      if (!levels.length) continue
+      const distance = (match: RegExpMatchArray) => Math.max(language.index! - match.index! - match[0].length, match.index! - language.index! - language[0].length, 0)
+      const nearest = levels.reduce((best, candidate) => distance(candidate) < distance(best) ? candidate : best)
+      const index = levels.indexOf(nearest)
+      const start = Math.min(language.index, nearest.index)
+      const end = Math.max(language.index + language[0].length, nearest.index + nearest[0].length)
+      const following = clause.slice(end, levels[index + 1]?.index ?? clause.length)
+      const previous = levels[index - 1]
+      const preceding = clause.slice(previous ? previous.index + previous[0].length : 0, start)
+      const kind = qualifier(following) ?? qualifier(clause.slice(start, end)) ?? qualifier(preceding, true)
       const target = kind === "soft" ? preferred : required
-      target.push(ranks[match[1].toUpperCase()])
-    })
+      target.push(ranks[nearest[0].slice(0, 2).toUpperCase()])
+    }
   }
-  return Math.max(0, ...(required.length ? required : preferred))
+  if (required.length || preferred.length) return Math.max(...(required.length ? required : preferred))
+  // An unbound English/CEFR reference cannot grant a strength.
+  return texts.some(text => [...text.matchAll(english)].length) && texts.some(text => [...text.matchAll(level)].length) ? null : 0
 }

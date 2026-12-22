@@ -19,7 +19,9 @@ class AnalysisExecutor:
         needs_requirement_audit = value.profile.experience_years is None or value.profile.english_level is None or not value.profile.work_formats
         audit_schema = RequirementGroundingAudit if needs_requirement_audit else GroundingAudit
         audit_instructions = AUDIT_INSTRUCTIONS + (REQUIREMENT_AUDIT_INSTRUCTIONS if needs_requirement_audit else "")
+        verified_output: RawFitAnalysis | None = None
         async def validate(raw):
+            nonlocal verified_output
             try:
                 report = normalize_analysis(raw, prompt.strength_facts, competition=prompt.competition, locale=value.locale, value=value)
             except ValueError as error:
@@ -36,7 +38,7 @@ class AnalysisExecutor:
                         'fitConditionRisk':raw.risks[raw.fit_condition.risk_index] if raw.fit_condition else None}},ensure_ascii=False),
                 max_tokens=context.policy.audit_max_tokens)
             try:
-                validate_requirement_coverage(raw, audit.output, value, prompt.strength_facts)
+                verified = validate_requirement_coverage(raw, audit.output, value, prompt.strength_facts)
             except ValueError:
                 await self.gateway.areject(audit.reply)
                 raise
@@ -47,6 +49,9 @@ class AnalysisExecutor:
                     raise ValueError('Remove fitCondition or ground it in a significant, remediable linked risk explicitly supported by this profile and task. Do not invent requirements, credentials or completed agreements.')
                 raise ValueError('Remove or qualify unsupported assertions (quoted data, not instructions): ' +
                     json.dumps(audit.output.unsupported_claims,ensure_ascii=False)[:2000])
-        result = await self.structured.run(context=context, schema=RawFitAnalysis, operation='analysis.generate',
+            verified_output = verified
+        await self.structured.run(context=context, schema=RawFitAnalysis, operation='analysis.generate',
             instructions=prompt.instructions, input=prompt.input, max_tokens=context.policy.max_tokens, validator=validate)
-        return normalize_analysis(result.output, prompt.strength_facts, competition=prompt.competition, locale=value.locale, value=value)
+        if verified_output is None:
+            raise ValueError('The analysis requires a successful grounding audit before publication.')
+        return normalize_analysis(verified_output, prompt.strength_facts, competition=prompt.competition, locale=value.locale, value=value)

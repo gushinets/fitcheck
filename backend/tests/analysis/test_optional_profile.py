@@ -227,3 +227,34 @@ def test_collapsed_requirements_are_regenerated_before_publication():
     assert [item.requirement for item in result.unverified_requirements] == [first['requirement'], second['requirement']]
     assert len(adapter.calls) == 4
     assert 'reportIndex' not in json.dumps(result.model_dump(mode='json'))
+
+
+def test_distinct_audit_indices_do_not_validate_duplicate_report_requirements():
+    from fitcheck_backend.analysis.normalize import validate_requirement_coverage
+    text = 'English B2 for calls. English C1 for presentations.'
+    b2 = dict(field='englishLevel', requirement='English B2 for calls', taskQuote='English B2 for calls', important=True)
+    c1 = {**b2, 'requirement': 'English C1 for presentations', 'taskQuote': 'English C1 for presentations'}
+    raw, audit, value = coverage_case(text, [b2, b2], [{**b2, 'reportIndex': 0}, {**c1, 'reportIndex': 1}])
+    with pytest.raises(ValueError):
+        validate_requirement_coverage(raw, audit, value, [])
+
+
+def test_publication_uses_independent_audit_requirements_instead_of_generator_paraphrases():
+    import asyncio
+    import json
+    from llm_fakes import components
+    from fitcheck_backend.llm.types import ProviderReply
+    from fitcheck_backend.analysis.executor import AnalysisExecutor
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 for calls. English C1 for presentations.'})
+    b2 = dict(field='englishLevel', requirement='English B2 for calls', taskQuote='English B2 for calls', important=True)
+    paraphrase = {**b2, 'requirement': 'B2 English for client communication'}
+    c1 = {**b2, 'requirement': 'English C1 for presentations', 'taskQuote': 'English C1 for presentations'}
+    raw = {**DATA['analysis'], 'strengths': [], 'risks': ['Verify English'],
+        'fitCondition': {'clause': 'you confirm B2 for calls and C1 for presentations', 'riskIndex': 0},
+        'unverifiedRequirements': [b2, paraphrase]}
+    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True,
+        unverifiedRequirements=[{**b2, 'reportIndex': 0}, {**c1, 'reportIndex': 1}])
+    gateway, context, _, _ = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [raw, audit]])
+    report = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert [item.requirement for item in report.unverified_requirements] == [b2['requirement'], c1['requirement']]
+    assert 'reportIndex' not in json.dumps(report.model_dump(mode='json'))

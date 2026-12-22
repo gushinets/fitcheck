@@ -54,7 +54,7 @@ it.each([
   expect(buildStrengthEvidence(value).some(fact => fact.id === "english")).toBe(true)
 })
 
-it.each(["English level: B2", "Английский на уровне B2", "B2+ English"])("does not offer Basic English as a strength for %s", description => {
+it.each(["English level: B2", "Английский на уровне B2", "B2+ English", "English at B2 level", "English must be at least B2", "Английский язык не ниже B2", "English is required. The role also mentions level B2."])("does not offer Basic English as a strength for %s", description => {
   expect(buildStrengthEvidence({...request, profile: {...request.profile, englishLevel: "Basic"}, job: {...request.job, description}}).some(fact => fact.id === "english")).toBe(false)
 })
 it("uses required B2 instead of preferred C1 for an English strength", () => {
@@ -71,4 +71,15 @@ it.each([[null, false], ["Basic", false], ["Advanced", true]] as const)("grounds
   const fact = buildStrengthEvidence({...request, job, profile: {...request.profile, englishLevel}}).find(item => item.id === "english")
   expect(Boolean(fact)).toBe(eligible)
   if (fact) expect(fact.taskFields).toEqual(["skills.0"])
+})
+
+it("does not downgrade required English C1 because German B2 is preferred", () => {
+  const description = "Обязателен английский C1 (немецкий B2 желателен). Для чтения требуется английский B2."
+  const facts = buildStrengthEvidence({...request, profile: {...request.profile, englishLevel: "Upper Intermediate"}, job: {...request.job, description}})
+  expect(facts.some(fact => fact.id === "english")).toBe(false)
+})
+
+it("rejects duplicate unverified requirements before publication", async () => {
+  const transport: AnalysisTransport = vi.fn(async () => ({...goAnalysis, strengths: [], risks: ["Verify English"], unverifiedRequirements: [requirement, {...requirement}], fitCondition: "Suitable if you confirm English B2"}))
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
 })
