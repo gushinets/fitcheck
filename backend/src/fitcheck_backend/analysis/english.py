@@ -5,7 +5,7 @@ ENGLISH = re.compile(r'\bEnglish\b|английск[а-яё]*', re.I)
 LEVEL = re.compile(r'\b[ABC][12]\b\+?', re.I)
 CLAUSE = re.compile(r'[/|,;.!?\n]|\s+(?:and|but|or|и|но|или)\s+', re.I)
 BRACKET = re.compile(r'\([^()[\]]*\)|\[[^()[\]]*\]')
-ANNOTATION = re.compile(r'^\s*(?:(?:level|proficiency|minimum|required|at\s+least|не\s+ниже|уровень|уровне|минимум)\s*[:=–—-]?\s*)*[ABC][12]\b', re.I)
+ANNOTATION_WORDS = {'level', 'proficiency', 'minimum', 'required', 'уровень', 'уровне', 'минимум'}
 OTHER_LANGUAGE = re.compile(r'\b(?:German|French|Spanish|Italian|Portuguese|Dutch|Polish|Czech|Ukrainian|Russian|Arabic|Hindi|Chinese|Mandarin|Japanese|Korean|Turkish|Hebrew|Swedish|Danish|Norwegian|Finnish|Greek|Romanian|Hungarian|Thai|Vietnamese|Indonesian|Malay|Bengali|Urdu|Persian|Farsi|Swahili)\b|(?:немецк|французск|испанск|итальянск|португальск|нидерландск|голландск|польск|чешск|украинск|русск|арабск|китайск|японск|корейск|турецк|шведск|датск|норвежск|финск|греческ|румынск|венгерск|тайск|вьетнамск|индонезийск|малайск|бенгальск|персидск)[а-яё]*|хинди|иврит|урду|фарси|суахили', re.I)
 SOFT = re.compile(r'\b(?:not\s+required|preferred|preferable|desired|optional|ideal(?:ly)?|nice[ -]to[ -]have)\b|желател[а-яё]*|предпочт[а-яё]*|не\s*обязател[а-яё]*|будет\s+плюсом', re.I)
 HARD = re.compile(r'\b(?:required|mandatory|must|essential)\b|обязател|необходим|требуется|нужен', re.I)
@@ -21,6 +21,24 @@ def qualifier(text):
     return found[0][1] if found else None
 
 
+def is_annotation(content: str) -> bool:
+    # Tokenize the prefix once. Repeating groups containing optional whitespace
+    # can backtrack exponentially when a CEFR annotation does not match.
+    level = LEVEL.search(content)
+    if level is None:
+        return False
+    words = [word for word in re.split(r'[\s:=–—-]+', content[:level.start()].strip().casefold()) if word]
+    index = 0
+    while index < len(words):
+        if words[index] in ANNOTATION_WORDS:
+            index += 1
+        elif tuple(words[index:index + 2]) in {('at', 'least'), ('не', 'ниже')}:
+            index += 2
+        else:
+            return False
+    return True
+
+
 def scopes(text: str) -> tuple[list[str], bool]:
     """Preserve ownership of CEFR annotations; isolate independent subjects.
 
@@ -33,7 +51,7 @@ def scopes(text: str) -> tuple[list[str], bool]:
         content = match.group()[1:-1]
         levels = list(LEVEL.finditer(content))
         foreign = OTHER_LANGUAGE.search(content)
-        annotation = ANNOTATION.match(content) and not foreign and not ENGLISH.search(content)
+        annotation = is_annotation(content) and not foreign and not ENGLISH.search(content)
         qualifier_only = SOFT.fullmatch(content.strip()) or HARD.fullmatch(content.strip())
         if qualifier_only or (annotation and len(levels) == 1):
             # This is one owned annotation, including its suffix qualifiers.
