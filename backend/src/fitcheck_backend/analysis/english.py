@@ -83,13 +83,27 @@ def english_qualifier(text: str, language, level):
 def orphan_language_requirement(text: str, level) -> bool:
     # Only an unowned level/qualifier phrase is a linguistic uncertainty.
     # "Design an A2 poster" and "A2 poster required" are task context.
-    if not is_annotation(text):
+    prefix = text[:level.start()].strip()
+    prefix_qualifier = SOFT.match(prefix) or HARD.match(prefix)
+    annotation = is_annotation(text) or (prefix_qualifier and
+        is_annotation(prefix[prefix_qualifier.end():] + level.group()))
+    if not annotation:
         return False
     suffix = text[level.end():].strip()
-    return not suffix or bool(SOFT.match(suffix) or HARD.match(suffix))
+    purpose = suffix.split()[0].casefold() in {'for', 'для'} if suffix else False
+    return bool(prefix.strip(':=–—-')) or not suffix or purpose or bool(SOFT.match(suffix) or HARD.match(suffix))
 
 
-def scopes(text: str) -> tuple[list[str], bool]:
+def coordinated_clauses(text: str):
+    start, coordinated = 0, False
+    for boundary in CLAUSE.finditer(text):
+        yield text[start:boundary.start()], coordinated
+        coordinated = boundary.group().strip().casefold() in {'and', 'but', 'и', 'но'}
+        start = boundary.end()
+    yield text[start:], coordinated
+
+
+def scopes(text: str) -> tuple[list[tuple[str, bool]], bool]:
     """Preserve ownership of CEFR annotations; isolate independent subjects.
 
     Positive annotation syntax inherits the parent language. Explicit English
@@ -113,7 +127,7 @@ def scopes(text: str) -> tuple[list[str], bool]:
             ambiguous |= uncertain or bool(levels and not independent)
             replacement = ' '
         text = text[:match.start()] + replacement + text[match.end():]
-    return [*CLAUSE.split(text), *nested], ambiguous
+    return [*coordinated_clauses(text), *nested], ambiguous
 
 
 def required_english_rank(texts: list[str]) -> int | None:
@@ -122,9 +136,20 @@ def required_english_rank(texts: list[str]) -> int | None:
     for statement in (part for text in texts for part in statements(text)):
         clauses, uncertain = scopes(statement)
         ambiguous |= uncertain and bool(ENGLISH.search(statement))
-        for clause in clauses:
+        english_context = False
+        for clause, coordinated in clauses:
+            if not coordinated:
+                english_context = False
             languages, levels = list(ENGLISH.finditer(clause)), list(LEVEL.finditer(clause))
             if not languages or not levels:
+                if english_context and len(levels) == 1 and orphan_language_requirement(clause, levels[0]) and not foreign_owns_level(clause, levels[0]):
+                    # A coordinated level phrase inherits the established
+                    # English subject, including its own required/preferred role.
+                    inherited = 'English ' + clause
+                    kind = english_qualifier(inherited, ENGLISH.search(inherited), LEVEL.search(inherited))
+                    (preferred if kind == 'soft' else required).append(RANKS[levels[0].group()[:2].upper()])
+                    continue
+                english_context = False
                 # An unowned CEFR must not silently disappear behind a weaker
                 # English requirement (for example an elliptical 'but C1').
                 uncertain_levels.extend(RANKS[level.group()[:2].upper()] for level in levels
@@ -135,7 +160,9 @@ def required_english_rank(texts: list[str]) -> int | None:
             # level. Conflicting/unsplit units cannot establish a strength.
             if len(languages) != 1 or len(levels) != 1 or foreign_owns_level(clause, levels[0]):
                 ambiguous = True
+                english_context = False
                 continue
+            english_context = True
             kind = english_qualifier(clause, languages[0], levels[0])
             (preferred if kind == 'soft' else required).append(RANKS[levels[0].group()[:2].upper()])
     # An unowned lower grade cannot invalidate a proven English minimum. A

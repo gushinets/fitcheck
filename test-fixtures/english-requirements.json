@@ -359,13 +359,13 @@
     "texts": [
       "English B2 preferred but C1 required"
     ],
-    "rank": null
+    "rank": 5
   },
   {
     "texts": [
       "English B2 required and C1 preferred"
     ],
-    "rank": null
+    "rank": 4
   },
   {
     "texts": [
@@ -551,7 +551,7 @@
     "texts": [
       "English B2 preferred but C1 required for calls."
     ],
-    "rank": null
+    "rank": 5
   },
   {
     "texts": [
@@ -600,5 +600,143 @@
       "English[C1(required)]. English B2 for reading."
     ],
     "rank": 5
+  },
+  {
+    "texts": [
+      "Английский A2 для чтения и не ниже B2 для звонков."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "Английский A2 для чтения и B2 для звонков."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and at least B2 for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and minimum B2 for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and B2 for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and B2 required for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 required for reading and B2 preferred for calls."
+    ],
+    "rank": 2
+  },
+  {
+    "texts": [
+      "English A2 for reading and B2 for calls and C1 for negotiations."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English C1 required for calls and B2 for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English A2 for reading and German B2 required."
+    ],
+    "rank": 2
+  },
+  {
+    "texts": [
+      "English A2 for reading. At least B2 for calls."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "English A2 for reading, minimum B2 for calls."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "English A2 for reading and design a B2 poster."
+    ],
+    "rank": 2
+  },
+  {
+    "texts": [
+      "English B2 required and A2 poster required."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and remote work optional and minimum B2 for calls."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "English B2 required and C1 preferred for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English C1 preferred and B2 required for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "Английский A2 для чтения и не ниже B2 для звонков с немецкими клиентами."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and preferred B2 for calls."
+    ],
+    "rank": 2
+  },
+  {
+    "texts": [
+      "English A2 preferred for reading and preferred B2 for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and required B2 for calls."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 for reading and German B1 required and minimum B2 for calls."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "English A2 for reading or B2 for calls."
+    ],
+    "rank": null
   }
 ]

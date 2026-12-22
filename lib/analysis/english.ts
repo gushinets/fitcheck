@@ -82,16 +82,35 @@ function englishQualifier(text: string, language: RegExpExecArray, cefr: RegExpE
 }
 
 function orphanLanguageRequirement(text: string, cefr: RegExpExecArray): boolean {
-  if (!isAnnotation(text)) return false
+  const prefix = text.slice(0, cefr.index).trim()
+  const prefixQualifier = new RegExp(`^(?:${soft.source}|${hard.source})`, "i").exec(prefix)
+  const annotation = isAnnotation(text) || (prefixQualifier &&
+    isAnnotation(prefix.slice(prefixQualifier[0].length) + cefr[0]))
+  if (!annotation) return false
   const suffix = text.slice(cefr.index + cefr[0].length).trim()
-  // A level/qualifier phrase is uncertain; a poster's size is separate context.
-  return !suffix || new RegExp(`^(?:${soft.source}|${hard.source})`, "i").test(suffix)
+  const purpose = ["for", "для"].includes(suffix.split(/\s+/)[0].toLowerCase())
+  return !!prefix.replace(/[:=–—-]/g, "").trim() || !suffix || purpose ||
+    new RegExp(`^(?:${soft.source}|${hard.source})`, "i").test(suffix)
 }
 
-function scopes(text: string): {clauses: string[]; ambiguous: boolean} {
+type Clause = {text: string; coordinated: boolean}
+
+function coordinatedClauses(text: string): Clause[] {
+  const clauses: Clause[] = []
+  let start = 0
+  let coordinated = false
+  for (const boundary of text.matchAll(new RegExp(clauseBoundary.source, "gi"))) {
+    clauses.push({text: text.slice(start, boundary.index), coordinated})
+    coordinated = ["and", "but", "и", "но"].includes(boundary[0].trim().toLowerCase())
+    start = boundary.index + boundary[0].length
+  }
+  return [...clauses, {text: text.slice(start), coordinated}]
+}
+
+function scopes(text: string): {clauses: Clause[]; ambiguous: boolean} {
   // Only positive CEFR annotations inherit the parent language. Explicit
   // language subjects stay independent; uncertain CEFR scopes cannot vanish.
-  const nested: string[] = []
+  const nested: Clause[] = []
   let ambiguous = false
   let match: RegExpExecArray | null
   while ((match = bracket.exec(text))) {
@@ -111,7 +130,7 @@ function scopes(text: string): {clauses: string[]; ambiguous: boolean} {
     }
     text = text.slice(0, match.index) + replacement + text.slice(match.index + match[0].length)
   }
-  return {clauses: [...text.split(clauseBoundary), ...nested], ambiguous}
+  return {clauses: [...coordinatedClauses(text), ...nested], ambiguous}
 }
 
 export function requiredEnglishRank(texts: string[]): number | null {
@@ -122,10 +141,22 @@ export function requiredEnglishRank(texts: string[]): number | null {
   for (const statement of texts.flatMap(statements)) {
     const scope = scopes(statement)
     ambiguous ||= scope.ambiguous && [...statement.matchAll(english)].length > 0
-    for (const clause of scope.clauses) {
+    let englishContext = false
+    for (const {text: clause, coordinated} of scope.clauses) {
+      if (!coordinated) englishContext = false
       const languages = [...clause.matchAll(english)]
       const levels = [...clause.matchAll(level)]
       if (!languages.length || !levels.length) {
+        if (englishContext && levels.length === 1 && orphanLanguageRequirement(clause, levels[0]) && !foreignOwnsLevel(clause, levels[0])) {
+          // Inherit the established subject only for a coordinated level phrase.
+          const inherited = "English " + clause
+          const language = [...inherited.matchAll(english)][0]
+          const cefr = [...inherited.matchAll(level)][0]
+          const target = englishQualifier(inherited, language, cefr) === "soft" ? preferred : required
+          target.push(ranks[cefr[0].slice(0, 2).toUpperCase()])
+          continue
+        }
+        englishContext = false
         // Unowned CEFR evidence cannot vanish behind a weaker requirement.
         for (const cefr of levels) {
           if (orphanLanguageRequirement(clause, cefr) && !foreignOwnsLevel(clause, cefr)) {
@@ -138,8 +169,10 @@ export function requiredEnglishRank(texts: string[]): number | null {
       // ownership, and an ambiguous unit cannot establish a strength.
       if (languages.length !== 1 || levels.length !== 1 || foreignOwnsLevel(clause, levels[0])) {
         ambiguous = true
+        englishContext = false
         continue
       }
+      englishContext = true
       const target = englishQualifier(clause, languages[0], levels[0]) === "soft" ? preferred : required
       target.push(ranks[levels[0][0].slice(0, 2).toUpperCase()])
     }
