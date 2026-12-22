@@ -12,13 +12,13 @@ HARD = re.compile(r'\b(?:required|mandatory|must|essential)\b|обязател|�
 RANKS = {'A1': 1, 'A2': 2, 'B1': 3, 'B2': 4, 'C1': 5, 'C2': 6}
 
 
-def qualifier(text):
+def qualifier(text, *, last=False):
     preferences = list(SOFT.finditer(text))
     requirements = [match for match in HARD.finditer(text) if not any(
         match.start() >= preference.start() and match.end() <= preference.end() for preference in preferences)]
     found = sorted([(match.start(), 'soft') for match in preferences] +
         [(match.start(), 'hard') for match in requirements])
-    return found[0][1] if found else None
+    return found[-1 if last else 0][1] if found else None
 
 
 def is_annotation(content: str) -> bool:
@@ -39,6 +39,56 @@ def is_annotation(content: str) -> bool:
     return True
 
 
+def statements(text: str):
+    # Sentence boundaries outside brackets separate independent task context.
+    start, stack = 0, []
+    for index, char in enumerate(text):
+        if char in '([':
+            stack.append(char)
+        elif stack and ((char == ')' and stack[-1] == '(') or (char == ']' and stack[-1] == '[')):
+            stack.pop()
+        if not stack and char in '.;!?\n':
+            yield text[start:index]
+            start = index + 1
+    yield text[start:]
+
+
+def foreign_owns_level(text: str, level) -> bool:
+    # A language name is not a requirement by itself ("German customers").
+    # Ownership requires a level phrase between that language and its CEFR.
+    before, after = None, None
+    for language in OTHER_LANGUAGE.finditer(text):
+        if language.end() <= level.start():
+            before = language
+        elif language.start() >= level.end():
+            after = language
+            break
+    for language in (before, after):
+        if language is not None:
+            bridge = text[language.end():level.start()] if language.end() <= level.start() else text[level.end():language.start()]
+            if is_annotation(bridge + level.group()):
+                return True
+    return False
+
+
+def english_qualifier(text: str, language, level):
+    start, end = min(language.start(), level.start()), max(language.end(), level.end())
+    # Independent predicates separated by dashes cannot lend their optionality
+    # to the English phrase. Prefer its own suffix over preceding context.
+    before = re.split(r'[–—]| - ', text[:start])[-1]
+    after = re.split(r'[–—]| - ', text[end:])[0]
+    return qualifier(after) or qualifier(text[start:end]) or qualifier(before, last=True)
+
+
+def orphan_language_requirement(text: str, level) -> bool:
+    # Only an unowned level/qualifier phrase is a linguistic uncertainty.
+    # "Design an A2 poster" and "A2 poster required" are task context.
+    if not is_annotation(text):
+        return False
+    suffix = text[level.end():].strip()
+    return not suffix or bool(SOFT.match(suffix) or HARD.match(suffix))
+
+
 def scopes(text: str) -> tuple[list[str], bool]:
     """Preserve ownership of CEFR annotations; isolate independent subjects.
 
@@ -50,17 +100,15 @@ def scopes(text: str) -> tuple[list[str], bool]:
     while match := BRACKET.search(text):
         content = match.group()[1:-1]
         levels = list(LEVEL.finditer(content))
-        foreign = OTHER_LANGUAGE.search(content)
-        annotation = is_annotation(content) and not foreign and not ENGLISH.search(content)
+        foreign_owner = len(levels) == 1 and foreign_owns_level(content, levels[0])
+        annotation = is_annotation(content) and not foreign_owner and not ENGLISH.search(content)
         qualifier_only = SOFT.fullmatch(content.strip()) or HARD.fullmatch(content.strip())
         if qualifier_only or (annotation and len(levels) == 1):
             # This is one owned annotation, including its suffix qualifiers.
-            replacement = ' '.join(CLAUSE.split(content))
+            replacement = ' ' + ' '.join(CLAUSE.split(content)) + ' '
         else:
             child, uncertain = scopes(content)
             nested.extend(child)
-            foreign_owner = foreign and len(levels) == 1 and (foreign.start() < levels[0].start() or
-                not content[levels[0].end():foreign.start()].strip())
             independent = ENGLISH.search(content) or foreign_owner
             ambiguous |= uncertain or bool(levels and not independent)
             replacement = ' '
@@ -69,27 +117,31 @@ def scopes(text: str) -> tuple[list[str], bool]:
 
 
 def required_english_rank(texts: list[str]) -> int | None:
-    required, preferred = [], []
+    required, preferred, uncertain_levels = [], [], []
     ambiguous = False
-    for text in texts:
-        clauses, uncertain = scopes(text)
-        ambiguous |= uncertain
+    for statement in (part for text in texts for part in statements(text)):
+        clauses, uncertain = scopes(statement)
+        ambiguous |= uncertain and bool(ENGLISH.search(statement))
         for clause in clauses:
             languages, levels = list(ENGLISH.finditer(clause)), list(LEVEL.finditer(clause))
             if not languages or not levels:
                 # An unowned CEFR must not silently disappear behind a weaker
                 # English requirement (for example an elliptical 'but C1').
-                ambiguous |= bool(levels and not OTHER_LANGUAGE.search(clause))
+                uncertain_levels.extend(RANKS[level.group()[:2].upper()] for level in levels
+                    if orphan_language_requirement(clause, level) and not foreign_owns_level(clause, level))
                 continue
             # A structural unit must have one English subject and one CEFR.
             # Never choose by character distance or borrow another language's
             # level. Conflicting/unsplit units cannot establish a strength.
-            if len(languages) != 1 or len(levels) != 1 or OTHER_LANGUAGE.search(clause):
+            if len(languages) != 1 or len(levels) != 1 or foreign_owns_level(clause, levels[0]):
                 ambiguous = True
                 continue
-            kind = qualifier(clause)
+            kind = english_qualifier(clause, languages[0], levels[0])
             (preferred if kind == 'soft' else required).append(RANKS[levels[0].group()[:2].upper()])
-    if ambiguous:
+    # An unowned lower grade cannot invalidate a proven English minimum. A
+    # higher linguistic hint can hide an unmet requirement and stays uncertain.
+    minimum = max(required or preferred, default=0)
+    if ambiguous or any(rank > minimum for rank in uncertain_levels):
         return None
     if required or preferred:
         return max(required or preferred)

@@ -383,7 +383,7 @@
     "texts": [
       "English (C1 required for calls in German). English B2 for reading."
     ],
-    "rank": null
+    "rank": 5
   },
   {
     "texts": [
@@ -426,5 +426,179 @@
       "English is required. The role also mentions level B2."
     ],
     "rank": null
+  },
+  {
+    "texts": [
+      "English C1(required)"
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English C1(required). English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English(B2 required)"
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English C1[required]"
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English C1(preferred). English B2 required."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "Remote work optional – English C1 required for calls. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "Remote work optional — English C1 for calls. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "Remote work optional - English C1 for calls. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "Remote work optional English C1 required for calls. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English C1 required for calls – remote work optional. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English B2 required for calls with German customers."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required for calls with French customers."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required for German-speaking customers."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. Design a double-sided A2 poster."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. A2 poster required."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. Design a poster (print size A2)."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "Design a double-sided A2 poster. English B2 required."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. German clients prefer an A2 poster."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. Minimum German proficiency: C1."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. C1 required."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "English B2 preferred but C1 required for calls."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "Remote work optional – English C1 required for German customers. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "Удалённая работа необязательна — английский C1 обязателен для звонков. Английский B2 для чтения."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "Английский B2 обязателен для общения с немецкими клиентами."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. A2 required for a poster."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required, design a double-sided A2 poster."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required. C1 required for calls."
+    ],
+    "rank": null
+  },
+  {
+    "texts": [
+      "English C1 for calls — remote work optional. English B2 required for reading."
+    ],
+    "rank": 5
+  },
+  {
+    "texts": [
+      "English[C1(required)]. English B2 for reading."
+    ],
+    "rank": 5
   }
 ]

@@ -10,7 +10,7 @@ const soft = /\b(?:not\s+required|preferred|preferable|desired|optional|ideal(?:
 const hard = /\b(?:required|mandatory|must|essential)\b|обязател|необходим|требуется|нужен/gi
 const ranks: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
 
-function qualifier(text: string): "soft" | "hard" | undefined {
+function qualifier(text: string, last = false): "soft" | "hard" | undefined {
   const preferences = [...text.matchAll(soft)]
   const requirements = [...text.matchAll(hard)].filter(match => !preferences.some(preference =>
     match.index >= preference.index && match.index + match[0].length <= preference.index + preference[0].length))
@@ -18,7 +18,7 @@ function qualifier(text: string): "soft" | "hard" | undefined {
     ...preferences.map(match => ({index: match.index, kind: "soft" as const})),
     ...requirements.map(match => ({index: match.index, kind: "hard" as const})),
   ].sort((a, b) => a.index - b.index)
-  return found[0]?.kind
+  return (last ? found.at(-1) : found[0])?.kind
 }
 
 function isAnnotation(content: string): boolean {
@@ -37,6 +37,57 @@ function isAnnotation(content: string): boolean {
   return true
 }
 
+function statements(text: string): string[] {
+  const parts: string[] = []
+  const stack: string[] = []
+  let start = 0
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === "(" || char === "[") stack.push(char)
+    else if ((char === ")" && stack.at(-1) === "(") || (char === "]" && stack.at(-1) === "[")) stack.pop()
+    if (!stack.length && ".;!?\n".includes(char)) {
+      parts.push(text.slice(start, index))
+      start = index + 1
+    }
+  }
+  return [...parts, text.slice(start)]
+}
+
+function foreignOwnsLevel(text: string, cefr: RegExpExecArray): boolean {
+  // Mere mention of German customers does not establish German proficiency.
+  let before: RegExpExecArray | undefined
+  let after: RegExpExecArray | undefined
+  for (const language of text.matchAll(new RegExp(otherLanguage.source, "gi"))) {
+    if (language.index + language[0].length <= cefr.index) before = language
+    else if (language.index >= cefr.index + cefr[0].length) {
+      after = language
+      break
+    }
+  }
+  return [before, after].some(language => {
+    if (!language) return false
+    const bridge = language.index + language[0].length <= cefr.index
+      ? text.slice(language.index + language[0].length, cefr.index)
+      : text.slice(cefr.index + cefr[0].length, language.index)
+    return isAnnotation(bridge + cefr[0])
+  })
+}
+
+function englishQualifier(text: string, language: RegExpExecArray, cefr: RegExpExecArray) {
+  const start = Math.min(language.index, cefr.index)
+  const end = Math.max(language.index + language[0].length, cefr.index + cefr[0].length)
+  const before = text.slice(0, start).split(/[–—]| - /).at(-1) ?? ""
+  const after = text.slice(end).split(/[–—]| - /)[0]
+  return qualifier(after) ?? qualifier(text.slice(start, end)) ?? qualifier(before, true)
+}
+
+function orphanLanguageRequirement(text: string, cefr: RegExpExecArray): boolean {
+  if (!isAnnotation(text)) return false
+  const suffix = text.slice(cefr.index + cefr[0].length).trim()
+  // A level/qualifier phrase is uncertain; a poster's size is separate context.
+  return !suffix || new RegExp(`^(?:${soft.source}|${hard.source})`, "i").test(suffix)
+}
+
 function scopes(text: string): {clauses: string[]; ambiguous: boolean} {
   // Only positive CEFR annotations inherit the parent language. Explicit
   // language subjects stay independent; uncertain CEFR scopes cannot vanish.
@@ -46,17 +97,15 @@ function scopes(text: string): {clauses: string[]; ambiguous: boolean} {
   while ((match = bracket.exec(text))) {
     const content = match[0].slice(1, -1)
     const levels = [...content.matchAll(level)]
-    const foreign = otherLanguage.exec(content)
-    const ownsAnnotation = isAnnotation(content) && !foreign && ![...content.matchAll(english)].length
+    const foreignOwner = levels.length === 1 && foreignOwnsLevel(content, levels[0])
+    const ownsAnnotation = isAnnotation(content) && !foreignOwner && ![...content.matchAll(english)].length
     const qualifierOnly = new RegExp(`^(?:${soft.source}|${hard.source})$`, "i").test(content.trim())
     let replacement = " "
     if (qualifierOnly || (ownsAnnotation && levels.length === 1)) {
-      replacement = content.split(clauseBoundary).join(" ")
+      replacement = " " + content.split(clauseBoundary).join(" ") + " "
     } else {
       const child = scopes(content)
       nested.push(...child.clauses)
-      const foreignOwner = foreign && levels.length === 1 && (foreign.index < levels[0].index ||
-        !content.slice(levels[0].index + levels[0][0].length, foreign.index).trim())
       const independent = [...content.matchAll(english)].length > 0 || foreignOwner
       ambiguous ||= child.ambiguous || (levels.length > 0 && !independent)
     }
@@ -68,29 +117,37 @@ function scopes(text: string): {clauses: string[]; ambiguous: boolean} {
 export function requiredEnglishRank(texts: string[]): number | null {
   const required: number[] = []
   const preferred: number[] = []
+  const uncertainLevels: number[] = []
   let ambiguous = false
-  for (const text of texts) {
-    const scope = scopes(text)
-    ambiguous ||= scope.ambiguous
+  for (const statement of texts.flatMap(statements)) {
+    const scope = scopes(statement)
+    ambiguous ||= scope.ambiguous && [...statement.matchAll(english)].length > 0
     for (const clause of scope.clauses) {
       const languages = [...clause.matchAll(english)]
       const levels = [...clause.matchAll(level)]
       if (!languages.length || !levels.length) {
         // Unowned CEFR evidence cannot vanish behind a weaker requirement.
-        ambiguous ||= levels.length > 0 && !otherLanguage.test(clause)
+        for (const cefr of levels) {
+          if (orphanLanguageRequirement(clause, cefr) && !foreignOwnsLevel(clause, cefr)) {
+            uncertainLevels.push(ranks[cefr[0].slice(0, 2).toUpperCase()])
+          }
+        }
         continue
       }
       // One subject and one CEFR per structural unit. Distance cannot assign
       // ownership, and an ambiguous unit cannot establish a strength.
-      if (languages.length !== 1 || levels.length !== 1 || otherLanguage.test(clause)) {
+      if (languages.length !== 1 || levels.length !== 1 || foreignOwnsLevel(clause, levels[0])) {
         ambiguous = true
         continue
       }
-      const target = qualifier(clause) === "soft" ? preferred : required
+      const target = englishQualifier(clause, languages[0], levels[0]) === "soft" ? preferred : required
       target.push(ranks[levels[0][0].slice(0, 2).toUpperCase()])
     }
   }
-  if (ambiguous) return null
+  // A lower unowned label cannot change a proven English minimum. Higher
+  // linguistic hints remain uncertain instead of disappearing from the guard.
+  const minimum = Math.max(0, ...(required.length ? required : preferred))
+  if (ambiguous || uncertainLevels.some(rank => rank > minimum)) return null
   if (required.length || preferred.length) return Math.max(...(required.length ? required : preferred))
   return texts.some(text => [...text.matchAll(english)].length) && texts.some(text => [...text.matchAll(level)].length) ? null : 0
 }
