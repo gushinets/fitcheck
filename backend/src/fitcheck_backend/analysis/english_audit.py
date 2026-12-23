@@ -51,14 +51,15 @@ def _source_level_index(source):
         if index + 1 < len(anchors) and anchors[index + 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index + 1]
             if bridge(source[cefr.end():subject.start()], LEVEL_SUFFIX_WORDS):
-                english = english or shared_english(index + 1, 1)
                 end = anchors[index + 2].start() if index + 2 < len(anchors) else len(source)
                 tail = _words(re.split(r'[.;!?\n]', source[subject.end():end], maxsplit=1)[0])
                 while tail and tail[0] in LANGUAGE_LABEL_WORDS:
                     tail = tail[1:]
                 # Consume the noun phrase: "German-language school clients"
                 # has a client head, while "German language required" does not.
-                foreign = foreign or not tail or tail[0] in LANGUAGE_PREDICATES
+                if not tail or tail[0] in LANGUAGE_PREDICATES:
+                    english = english or shared_english(index + 1, 1)
+                    foreign = True
         owner = 'english' if english else 'foreign' if foreign else 'unbound'
         result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner))
     return result

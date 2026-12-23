@@ -41,11 +41,13 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
       foreign = !english
     }
     if (isSubject(index + 1) && bridge(source.slice(end(index), anchors[index + 1].index), levelSuffixWords)) {
-      english = english || sharedEnglish(index + 1, 1)
       const tail = words(source.slice(end(index + 1), anchors[index + 2]?.index ?? source.length).split(/[.;!?\n]/, 1)[0])
       while (tail.length && languageLabelWords.has(tail[0])) tail.shift()
       // Inspect the noun phrase after "language", not just that first word.
-      foreign = foreign || !tail.length || languagePredicates.has(tail[0])
+      if (!tail.length || languagePredicates.has(tail[0])) {
+        english = english || sharedEnglish(index + 1, 1)
+        foreign = true
+      }
     }
     result.push({start: cefr.index, end: end(index), level: cefr[0].toUpperCase(), owner: english ? "english" : foreign ? "foreign" : "unbound"})
   }

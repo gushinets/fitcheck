@@ -259,6 +259,8 @@ it.each([
   {description: "German (CEFR A2) required", taskQuote: "CEFR A2", allowed: false},
   {description: "Немецкий на уровне A2", taskQuote: "на уровне A2", allowed: false},
   {description: "A2 for German", taskQuote: "A2", allowed: false},
+  {description: "German A2 for English-speaking clients.", taskQuote: "A2", allowed: false},
+  {description: "German A2 for English-language school clients.", taskQuote: "A2", allowed: false},
   {description: "B2 for German-language school clients.", taskQuote: "B2", allowed: true},
 ])("checks CEFR source context beyond quote boundaries: $description", ({description, taskQuote, allowed}) => {
   const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: allowed ? "Advanced" : "Basic"}, job: {...detectedJob, title: "English for customer communications", description}, locale: "en", memory: []}
@@ -285,6 +287,8 @@ it.each([
 it.each([
   {description: "English and German B2 required.", taskQuote: "B2 required."},
   {description: "Английский и немецкий B2 обязательны.", taskQuote: "B2 обязательны."},
+  {description: "B2 English required.", taskQuote: "B2"},
+  {description: "B2 German and English required.", taskQuote: "B2"},
   {description: "German B2 required. Required CEFR level B2 for calls.", taskQuote: "Required CEFR level B2 for calls."},
   {description: "B2 for German-language school clients.", taskQuote: "B2"},
 ])("publishes supported English source contexts: $description", async ({description, taskQuote}) => {

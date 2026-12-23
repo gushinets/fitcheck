@@ -350,6 +350,8 @@ def test_false_foreign_link_recovers_to_actual_english_mismatch():
     ('German (CEFR A2) required', 'CEFR A2'),
     ('Немецкий на уровне A2', 'на уровне A2'),
     ('A2 for German', 'A2'),
+    ('German A2 for English-speaking clients.', 'A2'),
+    ('German A2 for English-language school clients.', 'A2'),
     ('B2 for German-language school clients.', 'B2'),
 ])
 def test_cefr_ownership_uses_original_source_outside_quote(description, quote):
@@ -392,6 +394,8 @@ def test_source_cefr_occurrences_are_complete_and_unambiguous(description, quote
 @pytest.mark.parametrize('description,quote', [
     ('English and German B2 required.', 'B2 required.'),
     ('Английский и немецкий B2 обязательны.', 'B2 обязательны.'),
+    ('B2 English required.', 'B2'),
+    ('B2 German and English required.', 'B2'),
     ('German B2 required. Required CEFR level B2 for calls.', 'Required CEFR level B2 for calls.'),
     ('B2 for German-language school clients.', 'B2'),
 ])
