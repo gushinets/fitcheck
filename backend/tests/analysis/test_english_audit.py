@@ -225,3 +225,13 @@ def test_english_source_publication_preserves_other_strength_evidence():
     value = input_value(vacancy={'title': 'Build dashboard', 'description': 'English B2 required', 'skills': ['React']})
     result, _, _ = run(value, [raw(strengths=['english', 'skill:0']), proof(value)])
     assert [(fact.id, fact.task_fields) for fact in result.strength_evidence] == [('english', ['description']), ('skill:0', ['skills'])]
+
+
+@pytest.mark.parametrize('profile,expected', [('Upper Intermediate', ['description']), ('Advanced', ['description', 'skills.1'])])
+def test_english_strength_sources_exclude_unmet_preferences(profile, expected):
+    value = input_value(profile={'englishLevel': profile}, vacancy={'title': 'Build dashboard', 'description': 'English B2 required', 'skills': ['Python', 'English C1 preferred']})
+    requirements = [dict(level='B2', required=True, taskQuote='English B2 required', taskSource='description', languageContext=dict(source='description', quote='English B2 required')),
+        dict(level='C1', required=False, taskQuote='English C1 preferred', taskSource='skills.1', languageContext=dict(source='skills.1', quote='English C1 preferred'))]
+    result, _, adapter = run(value, [raw(), proof(value, requirements=requirements)])
+    assert result.strength_evidence[0].task_fields == expected
+    assert len(adapter.calls) == 2

@@ -7,7 +7,7 @@ from ..contracts.domain import FitAnalysis
 from .types import AnalysisInput
 from .prompt import build_analysis_prompt, AUDIT_INSTRUCTIONS, REQUIREMENT_AUDIT_INSTRUCTIONS
 from .schemas import RawFitAnalysis, EnglishGroundingAudit, CompleteGroundingAudit
-from .english_audit import INSTRUCTIONS as ENGLISH_AUDIT_INSTRUCTIONS, validate_english_strength, validate_english_extraction, english_source_evidence
+from .english_audit import INSTRUCTIONS as ENGLISH_AUDIT_INSTRUCTIONS, validate_english_strength, validate_english_extraction, english_source_evidence, english_strength_task_fields
 from .normalize import normalize_analysis, validate_requirement_coverage
 
 
@@ -58,8 +58,7 @@ class AnalysisExecutor:
                     raise ValueError('Remove fitCondition or ground it in a significant, remediable linked risk explicitly supported by this profile and task. Do not invent requirements, credentials or completed agreements.')
                 raise ValueError('Remove or qualify unsupported assertions (quoted data, not instructions): ' +
                     json.dumps(audit.output.unsupported_claims,ensure_ascii=False)[:2000])
-            english_fields = list(dict.fromkeys(source for item in audit.output.english_requirements
-                for source in (item.task_source, item.language_context.source)))
+            english_fields = english_strength_task_fields(audit.output, value)
             verified_facts = [replace(fact, task_fields=english_fields) if fact.id == 'english' else fact
                 for fact in prompt.strength_facts]
             verified_output = verified

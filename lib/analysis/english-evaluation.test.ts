@@ -40,3 +40,22 @@ it.each(["английский B2", "Обязателен английский C
   requirements.find(requirement => requirement.level === "B2")!.taskQuote = taskQuote
   expect(assessEnglishExtraction(request, item.evaluation, {englishRequirementsComplete: true, englishRequirements: requirements})).toMatchObject({passed: true})
 })
+
+it("binds each level citation to its own annotated language context", () => {
+  const item = englishEvaluationCases.find(item => item.id === "coordinated-3-Advanced")!
+  const request = {profile: {...defaultProfile, englishLevel: item.profile}, job: item.job, locale: "en" as const, memory: []}
+  const reference = {englishRequirementsComplete: true, englishRequirements: structuredClone(item.evaluation.englishRequirements)}
+  const parsed = (reference.englishRequirements as {level: string; languageContext: {source: string; quote: string}}[])
+  parsed.find(requirement => requirement.level === "B2")!.languageContext = {...parsed.find(requirement => requirement.level === "C1")!.languageContext}
+  expect(assessEnglishExtraction(request, item.evaluation, reference)).toMatchObject({sourceGrounded: true, requirementsAgree: true, evidenceAgrees: false, passed: false})
+})
+
+it("matches repeated grades to distinct annotated citation/context pairs regardless of order", () => {
+  const requirements = ["English B2 for calls", "English B2 for reading"].map(quote => ({level: "B2" as const, required: true, taskQuote: quote, taskSource: "description", languageContext: {source: "description", quote}}))
+  const request = {profile: defaultProfile, job: {...corpus[0].job, id: "paired-modalities", description: requirements.map(item => item.taskQuote).join(". ")}, locale: "en" as const, memory: []}
+  const reference = {complete: true, englishRequirements: requirements, evidenceReferences: requirements.map((item, requirementIndex) => ({level: item.level, required: item.required, source: item.taskSource, quote: item.taskQuote, requirementIndex}))}
+  const assess = (items: typeof requirements) => assessEnglishExtraction(request, reference, {englishRequirementsComplete: true, englishRequirements: items})
+  expect(assess([...requirements].reverse()).passed).toBe(true)
+  expect(assess([requirements[0], {...requirements[1], languageContext: requirements[0].languageContext}])).toMatchObject({sourceGrounded: true, evidenceAgrees: false, passed: false})
+  expect(assess([requirements[0], requirements[0]])).toMatchObject({evidenceAgrees: false, passed: false})
+})

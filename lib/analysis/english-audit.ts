@@ -93,7 +93,9 @@ export function englishAuditAllowsReport(request: AnalysisRequest, report: FitAn
 }
 
 /** Publish provenance from the validated audit, never the provisional fact. */
-export function englishAuditTaskFields(proof: unknown): string[] {
+export function englishAuditTaskFields(request: AnalysisRequest, proof: unknown): string[] {
   const audit = englishAuditSchema.parse(proof)
-  return [...new Set(audit.englishRequirements.flatMap(item => [item.taskSource, item.languageContext.source]))]
+  const rank = request.profile.englishLevel ? profileRanks[request.profile.englishLevel] : undefined
+  if (rank == null) return []
+  return [...new Set(audit.englishRequirements.filter(item => ranks[item.level] <= rank).flatMap(item => [item.taskSource, item.languageContext.source]))]
 }

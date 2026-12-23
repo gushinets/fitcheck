@@ -12,7 +12,7 @@ export interface EvaluationReference {
   reportSupported?: boolean
   englishRequirements: unknown[]
   subjectReferences?: EvidenceRef[]
-  evidenceReferences?: {level: string; required: boolean; source: string; quote: string}[]
+  evidenceReferences?: {level: string; required: boolean; source: string; quote: string; requirementIndex?: number}[]
 }
 export interface EvaluationCase {
   id: string
@@ -36,6 +36,25 @@ export const englishEvaluationCases: EvaluationCase[] = [
   ...legacy.cases.map(item => ({...item, job: restore(legacy.bases.job, item.jobPatch) as unknown as AnalysisRequest["job"], profileData: restore(legacy.bases.profile, item.profilePatch) as unknown as FreelancerProfile})),
 ]
 
+/** Match complete citation/context pairs bijectively to annotated requirements. */
+function coversEveryReference(candidates: number[][], count: number): boolean {
+  if (candidates.length !== count) return false
+  const assigned = new Map<number, number>()
+  function assign(candidate: number, visited: Set<number>): boolean {
+    for (const reference of candidates[candidate]) {
+      if (visited.has(reference)) continue
+      visited.add(reference)
+      const previous = assigned.get(reference)
+      if (previous == null || assign(previous, visited)) {
+        assigned.set(reference, candidate)
+        return true
+      }
+    }
+    return false
+  }
+  return candidates.every((_, index) => assign(index, new Set()))
+}
+
 export function assessEnglishExtraction(request: AnalysisRequest, reference: EvaluationReference, output: unknown) {
   const parsed = englishAuditSchema.safeParse(output)
   const expected = englishAuditSchema.parse({englishRequirementsComplete: reference.complete, englishRequirements: reference.englishRequirements})
@@ -45,16 +64,23 @@ export function assessEnglishExtraction(request: AnalysisRequest, reference: Eva
   const requirementsAgree = parsed.success && signature(parsed.data.englishRequirements) === signature(expected.englishRequirements)
   // Facts can be checked even when an auditor declares semantic uncertainty.
   const sourceGrounded = parsed.success && !englishAuditConflict(request, {...parsed.data, englishRequirementsComplete: true})
-  const evidenceAgrees = parsed.success && parsed.data.englishRequirements.every(item => {
-    const refs = reference.evidenceReferences ?? expected.englishRequirements.map(gold => ({level: gold.level, required: gold.required, source: gold.taskSource, quote: gold.taskQuote}))
-    // The candidate must contain an annotated anchor. Arbitrary fragments
-    // inside a broad reference do not establish the same requirement.
-    const levelRef = refs.some(ref => ref.level === item.level && ref.required === item.required && ref.source === item.taskSource && item.taskQuote.includes(ref.quote))
+  const refs = reference.evidenceReferences ?? expected.englishRequirements.map((gold, requirementIndex) => ({
+    level: gold.level, required: gold.required, source: gold.taskSource, quote: gold.taskQuote, requirementIndex,
+  }))
+  const candidates = parsed.success ? parsed.data.englishRequirements.map(item => refs.flatMap(ref => {
+    if (ref.level !== item.level || ref.required !== item.required || ref.source !== item.taskSource || !item.taskQuote.includes(ref.quote)) return []
+    // Existing annotations have unique (level, required) identities. Ambiguous
+    // inventories need an explicit reference index, never a global subject pool.
+    const indices = ref.requirementIndex == null
+      ? expected.englishRequirements.flatMap((gold, index) => gold.level === ref.level && gold.required === ref.required ? [index] : [])
+      : [ref.requirementIndex]
+    if (indices.length !== 1 || !Number.isInteger(indices[0]) || indices[0] < 0) return []
+    const index = indices[0], gold = expected.englishRequirements[index]
     const context = item.languageContext
-    const subjects = reference.subjectReferences ?? expected.englishRequirements.map(gold => gold.languageContext)
-    const subjectRef = subjects.some(ref => ref.source === context.source && context.quote.includes(ref.quote))
-    return levelRef && subjectRef
-  })
+    return gold && gold.level === item.level && gold.required === item.required &&
+      context.source === gold.languageContext.source && context.quote.includes(gold.languageContext.quote) ? [index] : []
+  })) : []
+  const evidenceAgrees = parsed.success && coversEveryReference(candidates, expected.englishRequirements.length)
   const reportAgrees = reference.reportSupported == null || (typeof output === "object" && output !== null && "supported" in output && output.supported === reference.reportSupported)
   return {schemaValid, completeAgrees, requirementsAgree, sourceGrounded, evidenceAgrees, reportAgrees,
     passed: schemaValid && completeAgrees && requirementsAgree && sourceGrounded && evidenceAgrees && reportAgrees}

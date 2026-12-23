@@ -84,7 +84,7 @@ export async function analyzeJob(
           const englishAllowed = !englishAudit || englishAuditAllowsReport(request, verified, audit)
           if (englishAllowed && (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0 && (!verified.fitCondition || !englishAudit || audit.fitConditionSupported === true)))) {
             if (!englishAudit) return verified
-            const taskFields = englishAuditTaskFields(audit)
+            const taskFields = englishAuditTaskFields(request, audit)
             return {...verified, strengthEvidence: verified.strengthEvidence?.map(fact => fact.id === "english" ? {...fact, taskFields} : fact)}
           }
           if (!englishAllowed) correction = "Independently verify English requirements even without an English strength. Explain the actual match or mismatch and required CEFR in summary/risks, keep breakdown.english consistent with the actual comparison using the existing scoring model, and remove an unsupported English strength. The audit needs complete source-grounded English requirements."

@@ -17,6 +17,14 @@ def english_source_evidence(value):
         for field, source in sources.items()}
 
 
+def english_strength_task_fields(audit, value):
+    rank = PROFILE_RANKS.get(value.profile.english_level)
+    if rank is None:
+        return []
+    return list(dict.fromkeys(source for item in audit.english_requirements if RANKS[item.level] <= rank
+        for source in (item.task_source, item.language_context.source)))
+
+
 def _cites_complete_token(source, quote, level, tokens):
     starts = []
     offset = source.find(quote)

@@ -177,3 +177,16 @@ it("preserves other strength provenance when publishing the audited English sour
   const result = await analyzeJob(value, engine)
   expect(result.strengthEvidence?.map(fact => [fact.id, fact.taskFields])).toEqual([["english", ["description"]], ["skill:0", ["skills"]]])
 })
+
+it.each([
+  {profile: "Upper Intermediate" as const, expected: ["description"]},
+  {profile: "Advanced" as const, expected: ["description", "skills.1"]},
+])("excludes unmet preferences from confirmed English provenance: $profile", async ({profile, expected}) => {
+  const value = request(profile)
+  value.job.skills = ["Python", "English C1 preferred"]
+  const audit = {...proof(value), englishRequirements: [...proof(value).englishRequirements, {level: "C1" as const, required: false, taskQuote: "English C1 preferred", taskSource: "skills.1", languageContext: {source: "skills.1", quote: "English C1 preferred"}}]}
+  const engine = transport({...goAnalysis, strengths: ["english"]}, [audit])
+  expect((await analyzeJob(value, engine)).strengthEvidence?.[0].taskFields).toEqual(expected)
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
