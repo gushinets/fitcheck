@@ -2,6 +2,7 @@ import { expect, it } from "vitest"
 import { defaultProfile } from "@/lib/mock-data"
 import { englishEvaluationCases, assessEnglishExtraction } from "./__eval__/english-audit"
 import corpus from "@/test-fixtures/english-audit-regressions.json"
+import { englishAuditSchema } from "./english-audit"
 
 it.each(englishEvaluationCases)("semantic reference fixture is internally consistent: $id", item => {
   const request = {profile: {...defaultProfile, ...item.profileData, englishLevel: item.profile}, job: item.job, locale: "en" as const, memory: []}
@@ -58,4 +59,24 @@ it("matches repeated grades to distinct annotated citation/context pairs regardl
   expect(assess([...requirements].reverse()).passed).toBe(true)
   expect(assess([requirements[0], {...requirements[1], languageContext: requirements[0].languageContext}])).toMatchObject({sourceGrounded: true, evidenceAgrees: false, passed: false})
   expect(assess([requirements[0], requirements[0]])).toMatchObject({evidenceAgrees: false, passed: false})
+})
+
+
+it.each([
+  {level: false, context: true}, {level: true, context: false}, {level: true, context: true},
+])("accepts omission of a final period in an otherwise identical citation: %j", change => {
+  const item = englishEvaluationCases.find(item => item.id === "test_linked_citations_can_share_a_source_without_a_single_combined_quote:0")!
+  const request = {profile: {...defaultProfile, ...item.profileData, englishLevel: item.profile}, job: item.job, locale: "en" as const, memory: []}
+  const proof = englishAuditSchema.parse({englishRequirementsComplete: true, englishRequirements: structuredClone(item.evaluation.englishRequirements)})
+  if (change.level) proof.englishRequirements[0].taskQuote = "Required CEFR level B2"
+  if (change.context) proof.englishRequirements[0].languageContext.quote = "English customer support"
+  expect(assessEnglishExtraction(request, item.evaluation, proof)).toMatchObject({sourceGrounded: true, evidenceAgrees: true, passed: true})
+})
+
+it("does not treat a longer word as the same context after omitting punctuation", () => {
+  const requirements = [{level: "B2" as const, required: true, taskQuote: "English B2 required", taskSource: "description", languageContext: {source: "description", quote: "English customer support."}}]
+  const request = {profile: defaultProfile, job: {...corpus[0].job, id: "citation-boundary", description: "English B2 required. English customer support. English customer supportive."}, locale: "en" as const, memory: []}
+  const reference = {complete: true, englishRequirements: requirements}
+  const proof = {englishRequirementsComplete: true, englishRequirements: [{...requirements[0], languageContext: {source: "description", quote: "English customer supportive"}}]}
+  expect(assessEnglishExtraction(request, reference, proof)).toMatchObject({sourceGrounded: true, evidenceAgrees: false, passed: false})
 })

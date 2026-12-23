@@ -36,6 +36,12 @@ export const englishEvaluationCases: EvaluationCase[] = [
   ...legacy.cases.map(item => ({...item, job: restore(legacy.bases.job, item.jobPatch) as unknown as AnalysisRequest["job"], profileData: restore(legacy.bases.profile, item.profilePatch) as unknown as FreelancerProfile})),
 ]
 
+// A final full stop may be omitted from an otherwise identical citation.
+// This does not admit shorter phrases or word prefixes; source checks stay exact.
+function containsAnnotatedQuote(quote: string, anchor: string): boolean {
+  return quote.includes(anchor) || (anchor.endsWith(".") && quote === anchor.slice(0, -1))
+}
+
 /** Match complete citation/context pairs bijectively to annotated requirements. */
 function coversEveryReference(candidates: number[][], count: number): boolean {
   if (candidates.length !== count) return false
@@ -68,7 +74,7 @@ export function assessEnglishExtraction(request: AnalysisRequest, reference: Eva
     level: gold.level, required: gold.required, source: gold.taskSource, quote: gold.taskQuote, requirementIndex,
   }))
   const candidates = parsed.success ? parsed.data.englishRequirements.map(item => refs.flatMap(ref => {
-    if (ref.level !== item.level || ref.required !== item.required || ref.source !== item.taskSource || !item.taskQuote.includes(ref.quote)) return []
+    if (ref.level !== item.level || ref.required !== item.required || ref.source !== item.taskSource || !containsAnnotatedQuote(item.taskQuote, ref.quote)) return []
     // Existing annotations have unique (level, required) identities. Ambiguous
     // inventories need an explicit reference index, never a global subject pool.
     const indices = ref.requirementIndex == null
@@ -78,7 +84,7 @@ export function assessEnglishExtraction(request: AnalysisRequest, reference: Eva
     const index = indices[0], gold = expected.englishRequirements[index]
     const context = item.languageContext
     return gold && gold.level === item.level && gold.required === item.required &&
-      context.source === gold.languageContext.source && context.quote.includes(gold.languageContext.quote) ? [index] : []
+      context.source === gold.languageContext.source && containsAnnotatedQuote(context.quote, gold.languageContext.quote) ? [index] : []
   })) : []
   const evidenceAgrees = parsed.success && coversEveryReference(candidates, expected.englishRequirements.length)
   const reportAgrees = reference.reportSupported == null || (typeof output === "object" && output !== null && "supported" in output && output.supported === reference.reportSupported)
