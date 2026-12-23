@@ -294,6 +294,7 @@ def test_english_citation_schema_rejects_noncanonical_source_paths(source):
     'German A2 required', 'German language proficiency: A2 required', 'German (A2) required',
     'A2 German required', 'A2 for German', 'Немецкий A2 обязателен', 'Уровень немецкого: A2',
     'A2 для немецкого', 'French A2 required', 'Spanish A2 required',
+    'German (CEFR A2) required', 'Немецкий на уровне A2',
 ])
 @pytest.mark.parametrize('selected', [False, True])
 def test_linked_context_cannot_override_an_explicit_foreign_cefr_subject(foreign_quote, selected):
@@ -314,6 +315,7 @@ def test_linked_context_cannot_override_an_explicit_foreign_cefr_subject(foreign
 @pytest.mark.parametrize('level_quote', [
     'Required CEFR level B2 for customer calls.', 'B2 required for calls with German customers.',
     'German customers require B2 for calls.', 'B2 for German customers.', 'B2 for German-speaking clients.',
+    'B2 for German-language school clients.',
 ])
 def test_linked_english_requirement_is_not_a_customers_language(level_quote):
     value = input_value(vacancy={'title': 'English customer support specialist', 'description': level_quote})
@@ -341,3 +343,66 @@ def test_false_foreign_link_recovers_to_actual_english_mismatch():
     assert result.score == 72 and result.breakdown.english == 35
     assert len(adapter.calls) == 4
     assert [row['state'] for row in ledger.rows.values()] == ['failed', 'failed', 'succeeded', 'succeeded']
+
+
+@pytest.mark.parametrize('description,quote', [
+    ('German A2 required', 'A2 required'),
+    ('German (CEFR A2) required', 'CEFR A2'),
+    ('Немецкий на уровне A2', 'на уровне A2'),
+    ('A2 for German', 'A2'),
+    ('B2 for German-language school clients.', 'B2'),
+])
+def test_cefr_ownership_uses_original_source_outside_quote(description, quote):
+    allowed = description.startswith('B2')
+    value = input_value(profile={'englishLevel': 'Advanced' if allowed else 'Basic'},
+        vacancy={'title': 'English for customer communications', 'description': description})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2' if allowed else 'A2', required=True, taskQuote=quote, taskSource='description',
+            languageContext=dict(source='title', quote=value.vacancy.title))]))
+    if allowed:
+        validate_english_strength(raw, audit, value)
+    else:
+        with pytest.raises(ValueError):
+            validate_english_strength(raw, audit, value)
+
+
+@pytest.mark.parametrize('description,quote,allowed', [
+    ('German A2 required. English A2 required.', 'A2 required.', True),
+    ('German A2 required. A2 required for calls.', 'A2 required', False),
+    ('German A2 required. English A2 required.', 'English A2 required.', True),
+    ('English A2 required. English A2 required.', 'A2 required.', True),
+    ('German XA2 required.', 'A2', False),
+    ('German A2extended required.', 'A2', False),
+    ('German A2 required for an English role.', 'A2 required for an English role.', False),
+])
+def test_source_cefr_occurrences_are_complete_and_unambiguous(description, quote, allowed):
+    value = input_value(vacancy={'title': 'English customer support', 'description': description})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='A2', required=True, taskQuote=quote, taskSource='description',
+            languageContext=dict(source='title', quote=value.vacancy.title))]))
+    if allowed:
+        validate_english_strength(raw, audit, value)
+    else:
+        with pytest.raises(ValueError):
+            validate_english_strength(raw, audit, value)
+
+
+@pytest.mark.parametrize('description,quote', [
+    ('English and German B2 required.', 'B2 required.'),
+    ('Английский и немецкий B2 обязательны.', 'B2 обязательны.'),
+    ('German B2 required. Required CEFR level B2 for calls.', 'Required CEFR level B2 for calls.'),
+    ('B2 for German-language school clients.', 'B2'),
+])
+def test_source_context_accepts_shared_and_independent_english_requirements(description, quote):
+    value = input_value(vacancy={'title': 'English for customer communications', 'description': description})
+    raw = {**DATA['analysis'], 'strengths': ['english']}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote=quote, taskSource='description',
+            languageContext=dict(source='title', quote=value.vacancy.title))])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, audit]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert result.strength_evidence[0].id == 'english'
+    assert result.score == raw['score'] and result.breakdown.english == raw['breakdown']['english']
+    assert len(adapter.calls) == 2

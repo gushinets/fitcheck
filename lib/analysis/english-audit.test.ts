@@ -211,6 +211,7 @@ it.each([
   "German A2 required", "German language proficiency: A2 required", "German (A2) required",
   "A2 German required", "A2 for German", "Немецкий A2 обязателен", "Уровень немецкого: A2",
   "A2 для немецкого", "French A2 required", "Spanish A2 required",
+  "German (CEFR A2) required", "Немецкий на уровне A2",
 ])("rejects linked context for an explicit foreign CEFR subject: %s", async description => {
   const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English B2 required", description}, locale: "en", memory: []}
   const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{
@@ -229,6 +230,7 @@ it.each([
 it.each([
   "Required CEFR level B2 for customer calls.", "B2 required for calls with German customers.",
   "German customers require B2 for calls.", "B2 for German customers.", "B2 for German-speaking clients.",
+  "B2 for German-language school clients.",
 ])("preserves linked English requirements with customer context: %s", taskQuote => {
   const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English customer support specialist", description: taskQuote}, locale: "en", memory: []}
   expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]})).toBe(true)
@@ -250,4 +252,49 @@ it("recovers a false foreign-language link to the actual English mismatch", asyn
   expect(result.score).toBe(72)
   expect(result.breakdown.english).toBe(35)
   expect(transport).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  {description: "German A2 required", taskQuote: "A2 required", allowed: false},
+  {description: "German (CEFR A2) required", taskQuote: "CEFR A2", allowed: false},
+  {description: "Немецкий на уровне A2", taskQuote: "на уровне A2", allowed: false},
+  {description: "A2 for German", taskQuote: "A2", allowed: false},
+  {description: "B2 for German-language school clients.", taskQuote: "B2", allowed: true},
+])("checks CEFR source context beyond quote boundaries: $description", ({description, taskQuote, allowed}) => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: allowed ? "Advanced" : "Basic"}, job: {...detectedJob, title: "English for customer communications", description}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{
+    level: allowed ? "B2" : "A2", required: true, taskQuote, taskSource: "description", languageContext: {source: "title", quote: request.job.title},
+  }]})).toBe(allowed)
+})
+
+it.each([
+  {description: "German A2 required. English A2 required.", taskQuote: "A2 required.", allowed: true},
+  {description: "German A2 required. A2 required for calls.", taskQuote: "A2 required", allowed: false},
+  {description: "German A2 required. English A2 required.", taskQuote: "English A2 required.", allowed: true},
+  {description: "English A2 required. English A2 required.", taskQuote: "A2 required.", allowed: true},
+  {description: "German XA2 required.", taskQuote: "A2", allowed: false},
+  {description: "German A2extended required.", taskQuote: "A2", allowed: false},
+  {description: "German A2 required for an English role.", taskQuote: "A2 required for an English role.", allowed: false},
+])("requires complete unambiguous source occurrences: $description / $taskQuote", ({description, taskQuote, allowed}) => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English customer support", description}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{
+    level: "A2", required: true, taskQuote, taskSource: "description", languageContext: {source: "title", quote: request.job.title},
+  }]})).toBe(allowed)
+})
+
+it.each([
+  {description: "English and German B2 required.", taskQuote: "B2 required."},
+  {description: "Английский и немецкий B2 обязательны.", taskQuote: "B2 обязательны."},
+  {description: "German B2 required. Required CEFR level B2 for calls.", taskQuote: "Required CEFR level B2 for calls."},
+  {description: "B2 for German-language school clients.", taskQuote: "B2"},
+])("publishes supported English source contexts: $description", async ({description, taskQuote}) => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English for customer communications", description}, locale: "en", memory: []}
+  const raw = {...goAnalysis, strengths: ["english"]}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "B2" as const, required: true, taskQuote, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: async () => proof})
+  const result = await analyzeJob(request, transport)
+  expect(result.strengthEvidence?.[0].id).toBe("english")
+  expect(result.score).toBe(raw.score)
+  expect(result.breakdown.english).toBe(raw.breakdown.english)
+  expect(transport).toHaveBeenCalledTimes(1)
 })

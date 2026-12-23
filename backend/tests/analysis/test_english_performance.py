@@ -24,3 +24,34 @@ for annotation, expected in cases:
     assert required_english_rank(['English (' + annotation + ')']) == expected
 '''
     subprocess.run([sys.executable, '-c', script], check=True, capture_output=True, timeout=5)
+
+
+def test_source_evidence_index_finishes_with_maximum_sized_fields():
+    root = Path(__file__).resolve().parents[2]
+    script = f'''
+import sys
+sys.path[:0] = [{str(root / 'src')!r}, {str(root / 'tests')!r}]
+from analysis_fixtures import DATA, input_value
+from fitcheck_backend.analysis.english_audit import validate_english_strength
+from fitcheck_backend.analysis.schemas import RawFitAnalysis, EnglishGroundingAudit
+
+raw = RawFitAnalysis.model_validate({{**DATA['analysis'], 'strengths': ['english']}})
+cases = [
+    ('German A2 required. English B2 required. ' * 450, 'English B2 required.', 'B2', True),
+    ('A2 ' * 6500, ('A2 ' * 160).strip(), 'A2', True),
+    ('German (' + 'CEFR ' * 2000 + 'A2) required.', 'A2', 'A2', False),
+]
+for source, quote, level, allowed in cases:
+    value = input_value(vacancy={{'title': 'English support', 'description': source}})
+    item = dict(level=level, required=True, taskQuote=quote, taskSource='description',
+        languageContext=dict(source='title', quote='English support'))
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[],
+        englishRequirementsComplete=True, englishRequirements=[item] * 20))
+    try:
+        validate_english_strength(raw, audit, value)
+    except ValueError:
+        assert not allowed
+    else:
+        assert allowed
+'''
+    subprocess.run([sys.executable, '-c', script], check=True, capture_output=True, timeout=5)

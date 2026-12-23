@@ -28,3 +28,27 @@ it("bounds annotation parsing without letting ReDoS hang the test runner", () =>
   `
   execFileSync(process.execPath, ["-e", parser + checks], { timeout: 5000, stdio: "pipe" })
 }, 10_000)
+
+it("bounds source indexing and repeated quote matching at input limits", () => {
+  const compile = (name: string) => ts.transpileModule(readFileSync(new URL(name, import.meta.url), "utf8"), {
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
+  }).outputText
+  const script = `
+    const assert = require("node:assert/strict")
+    const subjects = {}, audit = {}
+    new Function("exports", ${JSON.stringify(compile("./english.ts"))})(subjects)
+    subjects.requiredEnglishRank = () => { throw new Error("legacy parser called") }
+    new Function("require", "exports", ${JSON.stringify(compile("./english-audit.ts"))})(name => name === "./english" ? subjects : require(name), audit)
+    const cases = [
+      ["German A2 required. English B2 required. ".repeat(450), "English B2 required.", "B2", true],
+      ["A2 ".repeat(6500), "A2 ".repeat(160).trim(), "A2", true],
+      ["German (" + "CEFR ".repeat(2000) + "A2) required.", "A2", "A2", false],
+    ]
+    for (const [source, quote, level, allowed] of cases) {
+      const request = {profile: {englishLevel: "Advanced"}, job: {title: "English support", description: source, skills: []}}
+      const item = {level, required: true, taskQuote: quote, taskSource: "description", languageContext: {source: "title", quote: "English support"}}
+      assert.equal(audit.englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: Array(20).fill(item)}), allowed)
+    }
+  `
+  execFileSync(process.execPath, ["-e", script], {timeout: 5000, stdio: "pipe"})
+}, 10_000)
