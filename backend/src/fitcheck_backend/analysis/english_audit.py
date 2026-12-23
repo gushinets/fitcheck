@@ -16,7 +16,8 @@ LANGUAGE_LEAD_WORDS = LANGUAGE_LABEL_WORDS | LANGUAGE_AUXILIARIES
 LANGUAGE_PREDICATES = {'required', 'preferred', 'desired', 'mandatory', 'обязателен', 'желателен', 'требуется'}
 MANDATORY_PREDICATES = {'required', 'mandatory', 'обязателен', 'требуется'}
 PREFERRED_PREDICATES = LANGUAGE_PREDICATES - MANDATORY_PREDICATES
-OPTIONAL_ROLE = re.compile(r'\b(?:preferred|desired|optional|nice[\s-]+to[\s-]+have)\b|\b(?:would|could|may|might)\s+be\s+(?:a\s+)?plus\b|желател[а-яё]*|будет\s+плюсом', re.I)
+NOT_REQUIRED = re.compile(r'\b(?:(?:is|are)\s+)?not\s+(?:required|mandatory)\b|не\s+(?:требуется|обязател[а-яё]*)', re.I)
+OPTIONAL_ROLE = re.compile(r'\b(?:preferred|desired|optional|nice[\s-]+to[\s-]+have)\b|\b(?:would|could|may|might)\s+be\s+(?:a\s+)?plus\b|\b(?:is|are)\s+(?:a\s+)?plus\b|\b(?:(?:is|are)\s+)?not\s+(?:required|mandatory)\b|желател[а-яё]*|будет\s+плюсом', re.I)
 LEVEL_BRIDGE_WORDS = LEVEL_PREFIX_WORDS | LANGUAGE_AUXILIARIES | LANGUAGE_PREDICATES
 REQUIREMENT_LEAD_WORDS = LANGUAGE_LEAD_WORDS | {'level', 'уровень', 'уровне'}
 NORMATIVE_PREFIX_WORDS = LANGUAGE_PREDICATES | {'minimum', 'минимум', 'must', 'should', 'должен'}
@@ -44,17 +45,23 @@ def _clause_span(boundaries, start, end):
     return boundaries[bisect_left(boundaries, start) - 1] + 1, boundaries[bisect_left(boundaries, end)]
 
 
-def _context_heading(source, left):
+def _heading_role(source, left):
     if left == 0 or source[left - 1] != '\n':
-        return False
+        return None
     heading = source[:left - 1].rsplit('\n', 1)[-1].strip()
-    return heading.endswith(':') and not SOURCE_ANCHOR.search(heading) and not (set(_words(heading)) & MANDATORY_PREDICATES)
+    if not heading.endswith(':') or SOURCE_ANCHOR.search(heading):
+        return None
+    label = ' '.join(_words(heading))
+    if label in {'must have', 'requirements', 'required', 'mandatory', 'требования', 'обязательные требования'}:
+        return 'required'
+    return 'preferred' if OPTIONAL_ROLE.search(heading) else None
 
 
 def _source_level_index(source):
     # Index the original field once. Quote boundaries cannot hide a subject,
     # split a CEFR token, or attach a level to a distant language across levels.
     anchors = list(SOURCE_ANCHOR.finditer(source))
+    boundaries = _clause_boundaries(source)
     result = []
     def bridge(text, words):
         return all(word in words for word in _words(text))
@@ -78,6 +85,7 @@ def _source_level_index(source):
         english = False
         explicit = False
         mandatory = False
+        excluded = False
         if index > 0 and anchors[index - 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index - 1]
             gap = source[subject.end():cefr.start()]
@@ -92,10 +100,15 @@ def _source_level_index(source):
                 # Usage/modalities do not weaken a minimum. Scope any role
                 # qualifier to this declaration, before the next grade/subject.
                 stop = anchors[index + 1].start() if index + 1 < len(anchors) else len(source)
-                tail = re.split(r'[,.;!?\n]', source[cefr.end():stop], maxsplit=1)[0].strip()
+                parts = re.split(r'[,.;!?\n]', source[cefr.end():stop])
+                tail = parts[0].strip()
+                continuation = ' '.join(parts[1:]).strip()
+                optional = OPTIONAL_ROLE.search(tail) or len(parts) > 1 and OPTIONAL_ROLE.match(continuation)
+                excluded = english and not hard_cue and bool(NOT_REQUIRED.match(tail) or
+                    re.match(r'^(?:for\b|для(?=\s|$))', tail, re.I) and NOT_REQUIRED.search(tail) or NOT_REQUIRED.match(continuation))
                 standalone = not source[:subject.start()].strip() and (
-                    tail in {'', '+'} or bool(re.match(r'^(?:for\b|для(?=\s|$))', tail, re.I)) and not OPTIONAL_ROLE.search(tail))
-                mandatory = english and (hard_cue or minimum and standalone and 'should' not in terms)
+                    tail in {'', '+'} or bool(re.match(r'^(?:for\b|для(?=\s|$))', tail, re.I)))
+                mandatory = english and (hard_cue or minimum and standalone and not (optional or excluded) and 'should' not in terms)
         if index + 1 < len(anchors) and anchors[index + 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index + 1]
             forward_level = index + 2 < len(anchors) and anchors[index + 2].lastgroup == 'level' and bridge(
@@ -122,8 +135,12 @@ def _source_level_index(source):
         end = anchors[index + 1].start() if index + 1 < len(anchors) else len(source)
         cue = _requirement_predicate(source[cefr.end():end])
         explicit = owner == 'english' and (explicit or cue is not None)
-        mandatory = owner == 'english' and (mandatory or cue in MANDATORY_PREDICATES)
-        result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner, explicit, mandatory))
+        left, right = _clause_span(boundaries, cefr.start(), cefr.end())
+        heading_required = _heading_role(source, left) == 'required' and _bare_english_skill(source[left:right], cefr.start() - left, cefr.end() - left)
+        mandatory = owner == 'english' and (mandatory or cue in MANDATORY_PREDICATES or heading_required)
+        excluded = excluded and not mandatory
+        explicit = mandatory or explicit and not excluded
+        result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner, explicit, mandatory, excluded))
     return result
 
 
@@ -136,7 +153,7 @@ def _cited_levels(source, quote, level, index):
     if not starts:
         return
     cursor = 0
-    for start, end, grade, owner, _, _ in index:
+    for start, end, grade, owner, _, _, _ in index:
         while cursor + 1 < len(starts) and starts[cursor + 1] <= start:
             cursor += 1
         if grade == level and starts[cursor] <= start and end <= starts[cursor] + len(quote):
@@ -182,7 +199,7 @@ def _contextual_preferences(audit, sources, indexes):
                     continue
                 left, right = _clause_span(boundaries, start, end)
                 if owner == 'english':
-                    if not _bare_english_skill(source[left:right], start - left, end - left) or _context_heading(source, left):
+                    if not _bare_english_skill(source[left:right], start - left, end - left) or _heading_role(source, left) == 'preferred':
                         preferences.add(item.level)
                 else:
                     # Coordinated or linked bare-level evidence may inherit an
@@ -191,14 +208,14 @@ def _contextual_preferences(audit, sources, indexes):
                     subject_index = bisect_right(subject_ends, start) - 1
                     sentence_left, _ = _clause_span(coordinated, start, end)
                     inherited = (subject_index >= 0 and subjects[subject_index].lastgroup == 'english'
-                        and subjects[subject_index].start() >= sentence_left
+                        and (subjects[subject_index].start() >= sentence_left or not source[left:start].strip() and source[subjects[subject_index].end():start].count('\n') == 1)
                         and ':' not in source[subjects[subject_index].end():start].lstrip(' \t:=-'))
                     isolated = subject_index < 0 and not source[left:start].strip()
                     # Unlabelled levels need a direct role predicate. An
                     # arbitrary suffix ('B2 poster size preferred') is no proof
                     # of an English preference, even with linked context.
                     before = _words(source[left:start])
-                    preference = _requirement_predicate(source[end:right]) in PREFERRED_PREDICATES or bool(before and before[-1] in PREFERRED_PREDICATES)
+                    preference = _requirement_predicate(source[end:right]) in PREFERRED_PREDICATES or bool(before and before[-1] in PREFERRED_PREDICATES and not source[end:right].strip())
                     if (inherited or isolated) and preference:
                         preferences.add(item.level)
     return preferences
@@ -210,12 +227,14 @@ def validate_english_extraction(audit, value, *, evidence=None):
     sources, indexes = evidence if evidence is not None else english_source_evidence(value)
     explicit, mandatory = set(), set()
     contextual_preferences = _contextual_preferences(audit, sources, indexes)
+    excluded = {grade for index in indexes.values() for _, _, grade, owner, _, _, negated in index
+        if owner == 'english' and negated}
     for field, index in indexes.items():
-        for start, end, grade, owner, cue, hard in index:
+        for start, end, grade, owner, cue, hard, _ in index:
             bare_skill = field.startswith('skills.') and _bare_english_skill(sources[field], start, end)
-            if owner == 'english' and (cue or bare_skill):
+            if owner == 'english' and (cue or bare_skill and grade not in excluded):
                 explicit.add(grade)
-            if owner == 'english' and (hard or bare_skill and grade not in contextual_preferences):
+            if owner == 'english' and (hard or bare_skill and grade not in contextual_preferences and grade not in excluded):
                 mandatory.add(grade)
     extracted = {item.level for item in audit.english_requirements} if audit.english_requirements_complete else set()
     missing = explicit - extracted

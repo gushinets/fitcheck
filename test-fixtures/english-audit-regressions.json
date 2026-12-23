@@ -3321,5 +3321,1010 @@
       ]
     },
     "accepted": false
+  },
+  {
+    "id": "mandatory-heading-1-skill-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Must have:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Must have:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-1-valid-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Must have:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Must have:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-1-skill-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Must have:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Must have:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-1-valid-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Must have:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Must have:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-2-skill-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Requirements:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Requirements:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-2-valid-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Requirements:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Requirements:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-2-skill-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Requirements:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Requirements:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-2-valid-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Requirements:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Requirements:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-3-skill-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Required:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Required:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-3-valid-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Required:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Required:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-3-skill-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Required:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Required:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-3-valid-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Required:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Required:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-4-skill-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Mandatory:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Mandatory:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-4-valid-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Mandatory:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Mandatory:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-4-skill-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Mandatory:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Mandatory:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-4-valid-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Mandatory:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Mandatory:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-5-skill-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Требования:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Требования:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-5-valid-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Требования:\nEnglish B2",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Требования:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "mandatory-heading-5-skill-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Требования:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "Требования:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "mandatory-heading-5-valid-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Требования:\nEnglish B2",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Требования:\nEnglish B2"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-1-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is a plus",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1 for client calls is a plus"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-1-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is a plus",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1 for client calls is a plus"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-2-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1, preferred",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1, preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-2-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1, preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1, preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-3-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is not required",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1 for client calls is not required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-3-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is not required",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1 for client calls is not required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-4-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is not mandatory",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1 for client calls is not mandatory"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "optional-qualifier-4-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is not mandatory",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English at least C1 for client calls is not mandatory"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "newline-continuation-1",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "English B2 required\nC1 preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required\nC1 preferred"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required\nC1 preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "newline-continuation-1-short",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "English B2 required\nC1 preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required\nC1 preferred"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "C1 preferred",
+          "taskSource": "description",
+          "languageContext": {
+            "source": "description",
+            "quote": "English B2 required"
+          }
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "newline-continuation-2",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Английский B2 обязателен\nC1 желателен",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Английский B2 обязателен\nC1 желателен"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "Английский B2 обязателен\nC1 желателен"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "newline-continuation-2-short",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Английский B2 обязателен\nC1 желателен",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Английский B2 обязателен\nC1 желателен"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "C1 желателен",
+          "taskSource": "description",
+          "languageContext": {
+            "source": "description",
+            "quote": "Английский B2 обязателен"
+          }
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negated-omitted-1-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is not required",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negated-omitted-1-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1 for client calls is not required",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negated-omitted-2-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1, is not required",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negated-omitted-2-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English at least C1, is not required",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negated-omitted-3-skill-False",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English C1 is not required",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negated-omitted-3-skill-True",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English C1 is not required",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "negation-unrelated-1",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "Create English B2 posters not required",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2",
+          "taskSource": "skills.0"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "negation-unrelated-2",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "German B2 is not required",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2",
+          "taskSource": "skills.0"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "negation-cannot-weaken-an-explicit-mandatory-source",
+    "profile": "Basic",
+    "job": {
+      "title": "English B2 required",
+      "description": "English A2 required. English B2 is not required",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2 is not required"
+        }
+      ]
+    },
+    "accepted": false
   }
 ]
