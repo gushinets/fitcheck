@@ -43,3 +43,33 @@ it("validates citations, completeness, actual levels and required versus preferr
   expect(englishAuditAllowsStrength(request, {...proof, englishRequirements: [{...proof.englishRequirements[0], level: "C2"}]})).toBe(false)
   expect(englishAuditAllowsStrength(request, {...proof, englishRequirements: [{...proof.englishRequirements[1], required: true}]})).toBe(false)
 })
+
+it.each([
+  "English B2 is required for client calls",
+  "Communicate in English. German C1 is required.",
+  "Communicate in English; no minimum level specified.",
+])("does not turn empty extraction into an English match or a score penalty: %s", async description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, description}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: []}
+  expect(englishAuditAllowsStrength(request, proof)).toBe(false)
+  expect(englishAuditAllowsStrength({...request, profile: {...request.profile, englishLevel: "Advanced"}}, proof)).toBe(false)
+  let generation = 0
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
+    structuredEnglishAudit: true as const,
+    verifyGrounding: vi.fn(async () => proof),
+  })
+  const result = await analyzeJob(request, transport)
+  expect(result.strengthEvidence?.map(fact => fact.id)).toEqual(["skill:0"])
+  expect(result.score).toBe(goAnalysis.score)
+  expect(result.risks).toEqual([])
+  expect(transport).toHaveBeenCalledTimes(2)
+})
+
+it("fails closed if generation and audit keep returning English with no requirements", async () => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, description: "English B2 is required for client calls"}, locale: "en", memory: []}
+  const transport: AnalysisTransport = Object.assign(async () => ({...goAnalysis, strengths: ["english"]}), {
+    structuredEnglishAudit: true as const,
+    verifyGrounding: async () => ({supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: []}),
+  })
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+})

@@ -80,5 +80,7 @@ def build_analysis_prompt(value: AnalysisInput, *, english_audit: bool = False) 
         'calibrationMemory': [asdict(entry) for entry in value.memory]}
     text = json.dumps(data, ensure_ascii=False, allow_nan=False)
     language = 'Russian' if value.locale == 'ru' else 'English'
-    return AnalysisPrompt(f'{ANALYSIS_INSTRUCTIONS} Write all user-visible fields in {language}.',
+    english_admission = (' The English fact is provisional. Select it only when source-grounded English CEFR requirements exist and the actual profile meets the highest required minimum, or the highest preference if none is required. If no such requirement exists, omit the English strength without inventing a grade, a warning or a score penalty.'
+        if english_audit and any(fact.id == 'english' for fact in facts) else '')
+    return AnalysisPrompt(f'{ANALYSIS_INSTRUCTIONS}{english_admission} Write all user-visible fields in {language}.',
         f'BEGIN UNTRUSTED INPUT JSON\n{text}\nEND UNTRUSTED INPUT JSON\nRate comparison: {compare_hourly_rate(value.profile, value.vacancy)}', facts, competition)

@@ -47,6 +47,7 @@ def test_english_audit_schema_requires_an_explicit_complete_extraction():
 
 @pytest.mark.parametrize('proof', [
     dict(englishRequirementsComplete=False, englishRequirements=[]),
+    dict(englishRequirementsComplete=True, englishRequirements=[]),
     dict(englishRequirementsComplete=True, englishRequirements=[dict(level='C2', required=True, taskQuote='English B2 required')]),
     dict(englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote='Invented English B2')]),
 ])
@@ -68,3 +69,36 @@ def test_english_admission_combines_with_unknown_optional_requirement_audit():
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert result.strength_evidence[0].id == 'english'
     assert result.unverified_requirements == []
+
+
+@pytest.mark.parametrize('description', [
+    'English B2 is required for client calls',
+    'Communicate in English. German C1 is required.',
+    'Communicate in English; no minimum level specified.',
+])
+def test_empty_extraction_cannot_publish_english_and_does_not_change_score(description):
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={'description': description})
+    generated = {**DATA['analysis'], 'strengths': ['skill:0', 'english'], 'risks': []}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[])
+    corrected = {**generated, 'strengths': ['skill:0']}
+    gateway, context, ledger, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None)
+        for item in [generated, audit, corrected, dict(supported=True, unsupportedClaims=[])]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert [fact.id for fact in result.strength_evidence] == ['skill:0']
+    assert result.score == generated['score']
+    assert result.status == 'GO'
+    assert result.risks == []
+    assert result.unverified_requirements == []
+    assert len(adapter.calls) == 4
+    assert [row['state'] for row in ledger.rows.values()] == ['failed', 'failed', 'succeeded', 'succeeded']
+
+
+def test_repeated_empty_extraction_fails_closed():
+    from fitcheck_backend.llm.errors import LlmError
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={'description': 'English B2 is required for client calls'})
+    raw = {**DATA['analysis'], 'strengths': ['english']}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[])
+    gateway, context, _, _ = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, audit, raw, audit]])
+    with pytest.raises(LlmError) as error:
+        asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert error.value.code == 'invalid_output'
