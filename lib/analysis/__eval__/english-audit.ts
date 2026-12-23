@@ -47,10 +47,12 @@ export function assessEnglishExtraction(request: AnalysisRequest, reference: Eva
   const sourceGrounded = parsed.success && !englishAuditConflict(request, {...parsed.data, englishRequirementsComplete: true})
   const evidenceAgrees = parsed.success && parsed.data.englishRequirements.every(item => {
     const refs = reference.evidenceReferences ?? expected.englishRequirements.map(gold => ({level: gold.level, required: gold.required, source: gold.taskSource, quote: gold.taskQuote}))
-    const levelRef = refs.some(ref => ref.level === item.level && ref.required === item.required && ref.source === item.taskSource && (ref.quote.includes(item.taskQuote) || item.taskQuote.includes(ref.quote)))
+    // The candidate must contain an annotated anchor. Arbitrary fragments
+    // inside a broad reference do not establish the same requirement.
+    const levelRef = refs.some(ref => ref.level === item.level && ref.required === item.required && ref.source === item.taskSource && item.taskQuote.includes(ref.quote))
     const context = item.languageContext
     const subjects = reference.subjectReferences ?? expected.englishRequirements.map(gold => gold.languageContext)
-    const subjectRef = subjects.some(ref => ref.source === context.source && (context.quote.includes(ref.quote) || ref.quote.includes(context.quote)))
+    const subjectRef = subjects.some(ref => ref.source === context.source && context.quote.includes(ref.quote))
     return levelRef && subjectRef
   })
   const reportAgrees = reference.reportSupported == null || (typeof output === "object" && output !== null && "supported" in output && output.supported === reference.reportSupported)

@@ -84,6 +84,7 @@ it("corrects only the audit after a false quote, keeping the report and two-stag
   const engine = transport({...goAnalysis, strengths: ["english"]}, [bad, good])
   const result = await analyzeJob(value, engine)
   expect(result.score).toBe(goAnalysis.score)
+  expect(result.strengthEvidence?.[0].taskFields).toEqual(["description"])
   expect(engine).toHaveBeenCalledTimes(1)
   expect(engine.verifyGrounding).toHaveBeenCalledTimes(2)
 })
@@ -148,4 +149,31 @@ it("preserves generation correction for legacy transports without structured aud
   expect((await analyzeJob(request(), engine)).score).toBe(goAnalysis.score)
   expect(engine).toHaveBeenCalledTimes(2)
   expect(engine.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  {title: "Build dashboard", description: "English B2 required", skills: ["Python"], source: "description", context: "description", expected: ["description"]},
+  {title: "English customer support", description: "CEFR B2 required", skills: ["Python"], source: "description", context: "title", expected: ["description", "title"]},
+  {title: "Build dashboard", description: "English B2 required", skills: ["Python", "English B2"], source: "skills.1", context: "description", expected: ["skills.1", "description"]},
+])("publishes only independently confirmed English sources: $expected", async item => {
+  const value = request()
+  value.job = {...value.job, title: item.title, description: item.description, skills: item.skills}
+  const quote = item.source === "description" ? item.description : item.skills[1]
+  const context = item.context === "title" ? item.title : item.description
+  const audit = {...proof(value), englishRequirements: [{level: "B2" as const, required: true, taskQuote: quote, taskSource: item.source, languageContext: {source: item.context, quote: context}}]}
+  const engine = transport({...goAnalysis, strengths: ["english"]}, [audit])
+  const result = await analyzeJob(value, engine)
+  expect(result.strengthEvidence?.[0].taskFields).toEqual(item.expected)
+  expect(result.score).toBe(goAnalysis.score)
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+
+it("preserves other strength provenance when publishing the audited English sources", async () => {
+  const value = request()
+  value.job.skills = [value.profile.skills[0]]
+  const engine = transport({...goAnalysis, strengths: ["english", "skill:0"]}, [proof(value)])
+  const result = await analyzeJob(value, engine)
+  expect(result.strengthEvidence?.map(fact => [fact.id, fact.taskFields])).toEqual([["english", ["description"]], ["skill:0", ["skills"]]])
 })

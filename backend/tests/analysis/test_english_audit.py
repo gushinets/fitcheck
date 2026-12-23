@@ -144,6 +144,7 @@ def test_audit_correction_keeps_original_report_and_default_call_budget(broken):
     else: bad.pop('englishRequirements')
     result, ledger, adapter = run(value, [raw(), bad, good])
     assert result.score == DATA['analysis']['score']
+    assert result.strength_evidence[0].task_fields == ['description']
     assert len(adapter.calls) == 3
     assert [row['attempt'].operation for row in ledger.rows.values()] == ['analysis.generate', 'analysis.audit', 'analysis.audit']
     assert [row['state'] for row in ledger.rows.values()] == ['succeeded', 'failed', 'succeeded']
@@ -198,3 +199,29 @@ def test_audited_production_never_invokes_the_legacy_language_parser(monkeypatch
     value = input_value(vacancy={'description': 'English B2 required'})
     result, _, adapter = run(value, [raw(), proof(value)])
     assert result.strength_evidence[0].id == 'english' and len(adapter.calls) == 2
+
+
+@pytest.mark.parametrize('job,requirements,expected', [
+    ({'title': 'Build dashboard', 'description': 'English B2 required', 'skills': ['Python']},
+        [dict(level='B2', required=True, taskQuote='English B2 required', taskSource='description', languageContext=dict(source='description', quote='English B2 required'))],
+        ['description']),
+    ({'title': 'English customer support', 'description': 'CEFR B2 required', 'skills': ['Python']},
+        [dict(level='B2', required=True, taskQuote='CEFR B2 required', taskSource='description', languageContext=dict(source='title', quote='English customer support'))],
+        ['description', 'title']),
+    ({'title': 'Build dashboard', 'description': 'English B2 required', 'skills': ['Python', 'English C1 preferred']},
+        [dict(level='B2', required=True, taskQuote='English B2 required', taskSource='description', languageContext=dict(source='description', quote='English B2 required')),
+         dict(level='C1', required=False, taskQuote='English C1 preferred', taskSource='skills.1', languageContext=dict(source='skills.1', quote='English C1 preferred'))],
+        ['description', 'skills.1']),
+])
+def test_published_english_sources_come_only_from_successful_audit(job, requirements, expected):
+    value = input_value(profile={'englishLevel': 'Advanced'}, vacancy=job)
+    generated = raw()
+    result, _, adapter = run(value, [generated, proof(value, requirements=requirements)])
+    assert result.strength_evidence[0].task_fields == expected
+    assert result.score == generated['score'] and len(adapter.calls) == 2
+
+
+def test_english_source_publication_preserves_other_strength_evidence():
+    value = input_value(vacancy={'title': 'Build dashboard', 'description': 'English B2 required', 'skills': ['React']})
+    result, _, _ = run(value, [raw(strengths=['english', 'skill:0']), proof(value)])
+    assert [(fact.id, fact.task_fields) for fact in result.strength_evidence] == [('english', ['description']), ('skill:0', ['skills'])]

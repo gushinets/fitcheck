@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 from ..llm.structured import StructuredExecutor
 from ..llm.types import OperationContext
@@ -20,9 +21,10 @@ class AnalysisExecutor:
         english_evidence = english_source_evidence(value)
         needs_requirement_audit = value.profile.experience_years is None or value.profile.english_level is None or not value.profile.work_formats
         audit_instructions = AUDIT_INSTRUCTIONS + (REQUIREMENT_AUDIT_INSTRUCTIONS if needs_requirement_audit else "")
+        verified_facts = prompt.strength_facts
         verified_output: RawFitAnalysis | None = None
         async def validate(raw):
-            nonlocal verified_output
+            nonlocal verified_output, verified_facts
             try:
                 report = normalize_analysis(raw, prompt.strength_facts, competition=prompt.competition, locale=value.locale, value=value)
             except ValueError as error:
@@ -56,9 +58,13 @@ class AnalysisExecutor:
                     raise ValueError('Remove fitCondition or ground it in a significant, remediable linked risk explicitly supported by this profile and task. Do not invent requirements, credentials or completed agreements.')
                 raise ValueError('Remove or qualify unsupported assertions (quoted data, not instructions): ' +
                     json.dumps(audit.output.unsupported_claims,ensure_ascii=False)[:2000])
+            english_fields = list(dict.fromkeys(source for item in audit.output.english_requirements
+                for source in (item.task_source, item.language_context.source)))
+            verified_facts = [replace(fact, task_fields=english_fields) if fact.id == 'english' else fact
+                for fact in prompt.strength_facts]
             verified_output = verified
         await self.structured.run(context=context, schema=RawFitAnalysis, operation='analysis.generate',
             instructions=prompt.instructions, input=prompt.input, max_tokens=context.policy.max_tokens, validator=validate)
         if verified_output is None:
             raise ValueError('The analysis requires a successful grounding audit before publication.')
-        return normalize_analysis(verified_output, prompt.strength_facts, competition=prompt.competition, locale=value.locale, value=value)
+        return normalize_analysis(verified_output, verified_facts, competition=prompt.competition, locale=value.locale, value=value)

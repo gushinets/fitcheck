@@ -91,3 +91,9 @@ export function englishAuditAllowsReport(request: AnalysisRequest, report: FitAn
   if (meets && report.breakdown.english === 0) return false
   return true
 }
+
+/** Publish provenance from the validated audit, never the provisional fact. */
+export function englishAuditTaskFields(proof: unknown): string[] {
+  const audit = englishAuditSchema.parse(proof)
+  return [...new Set(audit.englishRequirements.flatMap(item => [item.taskSource, item.languageContext.source]))]
+}
