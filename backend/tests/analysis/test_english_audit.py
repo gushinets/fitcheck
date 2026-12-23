@@ -215,3 +215,76 @@ def test_english_comparison_requires_visible_explanation_without_strength(profil
     with pytest.raises(LlmError) as error:
         asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert error.value.code == 'invalid_output'
+
+
+@pytest.mark.parametrize('language_source,level_source', [
+    ('title', 'description'), ('description', 'title'), ('title', 'skills.0'), ('skills.0', 'description'),
+])
+@pytest.mark.parametrize('profile', ['Basic', 'Upper Intermediate', 'Advanced'])
+@pytest.mark.parametrize('selected', [False, True])
+def test_linked_english_citations_across_task_sources(language_source, level_source, profile, selected):
+    language_quote = 'English customer support specialist'
+    level_quote = 'Required CEFR level B2 for customer calls.'
+    vacancy = {'title': 'Customer support', 'description': 'Support customers', 'skills': ['Customer support']}
+    for source, quote in [(language_source, language_quote), (level_source, level_quote)]:
+        if source == 'skills.0':
+            vacancy['skills'] = [quote]
+        else:
+            vacancy[source] = quote
+    value = input_value(profile={'englishLevel': profile}, vacancy=vacancy)
+    summary = 'English A2 is below the required B2.' if profile == 'Basic' else 'English meets the required B2.'
+    generated = {**DATA['analysis'], 'strengths': ['english'] if selected else [], 'summary': summary,
+        'breakdown': {**DATA['analysis']['breakdown'], 'english': 35 if profile == 'Basic' else 90}}
+    proof = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[dict(
+        level='B2', required=True, taskQuote=level_quote, taskSource=level_source,
+        languageContext=dict(source=language_source, quote=language_quote))])
+    outputs = [generated, proof]
+    if selected and profile == 'Basic':
+        outputs += [{**generated, 'strengths': []}, proof]
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in outputs])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert bool(result.strengths) is (selected and profile != 'Basic')
+    assert result.breakdown.english == generated['breakdown']['english']
+    assert result.score == generated['score']
+    assert result.summary == summary
+    assert len(adapter.calls) == (4 if selected and profile == 'Basic' else 2)
+    assert 'languageContext' not in result.model_dump_json(by_alias=True)
+
+
+@pytest.mark.parametrize('change', [
+    {'taskSource': 'title'},
+    {'taskSource': 'skills.99'},
+    {'taskSource': None},
+    {'languageContext': None},
+    {'languageContext': {'source': 'description', 'quote': 'English customer support specialist'}},
+    {'languageContext': {'source': 'title', 'quote': 'Invented English context'}},
+    {'languageContext': {'source': 'skills.0', 'quote': 'German A2 required'}},
+    {'languageContext': {'source': 'skills.99', 'quote': 'English customer support specialist'}},
+    {'taskQuote': 'English customer support specialist Required CEFR level B2 for customer calls.'},
+])
+def test_linked_english_citations_require_exact_field_bound_evidence(change):
+    value = input_value(vacancy={'title': 'English customer support specialist',
+        'description': 'Required CEFR level B2 for customer calls.', 'skills': ['German A2 required']})
+    item = dict(level='B2', required=True, taskQuote=value.vacancy.description, taskSource='description',
+        languageContext=dict(source='title', quote=value.vacancy.title))
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[{**item, **change}]))
+    with pytest.raises(ValueError):
+        validate_english_strength(raw, audit, value)
+
+
+def test_linked_citations_can_share_a_source_without_a_single_combined_quote():
+    value = input_value(vacancy={'description': 'English customer support. Required CEFR level B2.'})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='Required CEFR level B2.', taskSource='description',
+            languageContext=dict(source='description', quote='English customer support.'))]))
+    validate_english_strength(raw, audit, value)
+
+
+@pytest.mark.parametrize('source', ['skills.01', 'skills.-1', 'skills', 'profile.englishLevel', '__proto__'])
+def test_english_citation_schema_rejects_noncanonical_source_paths(source):
+    with pytest.raises(ValidationError):
+        EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+            englishRequirements=[dict(level='B2', required=True, taskQuote='B2 required', taskSource=source)]))

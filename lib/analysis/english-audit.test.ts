@@ -155,3 +155,54 @@ it.each([true, {supported: true, unsupportedClaims: []}])("requires independent 
   const transport: AnalysisTransport = Object.assign(async () => ({...goAnalysis, strengths: []}), {structuredEnglishAudit: true as const, verifyGrounding: async () => proof})
   await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
 })
+
+for (const englishLevel of ["Basic", "Upper Intermediate", "Advanced"] as const) {
+  it.each([true, false])(`uses linked citations across fields for ${englishLevel} (English strength: %s)`, async selected => {
+    const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel}, job: {...detectedJob, title: "English customer support specialist", description: "Required CEFR level B2 for customer calls."}, locale: "en", memory: []}
+    const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{
+      level: "B2" as const, required: true, taskQuote: request.job.description, taskSource: "description",
+      languageContext: {source: "title", quote: request.job.title},
+    }]}
+    let generation = 0
+    const summary = englishLevel === "Basic" ? "English A2 is below the required B2." : "English meets the required B2."
+    const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, summary, strengths: selected && generation++ === 0 ? ["english"] : [], breakdown: {...goAnalysis.breakdown, english: englishLevel === "Basic" ? 35 : 90}})), {
+      structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof),
+    })
+    const result = await analyzeJob(request, transport)
+    expect(result.strengthEvidence?.some(fact => fact.id === "english")).toBe(selected && englishLevel !== "Basic")
+    expect(result.summary).toBe(summary)
+    expect(result.score).toBe(goAnalysis.score)
+    expect(transport).toHaveBeenCalledTimes(selected && englishLevel === "Basic" ? 2 : 1)
+    expect(result).not.toHaveProperty("languageContext")
+  })
+}
+
+it.each([
+  {taskSource: "title"}, {taskSource: "skills.99"}, {taskSource: null}, {languageContext: null},
+  {languageContext: {source: "description", quote: "English customer support specialist"}},
+  {languageContext: {source: "title", quote: "Invented English context"}},
+  {languageContext: {source: "skills.0", quote: "German A2 required"}},
+  {languageContext: {source: "skills.99", quote: "English customer support specialist"}},
+  {taskQuote: "English customer support specialist Required CEFR level B2 for customer calls."},
+  ...["skills.01", "skills.-1", "skills", "profile.englishLevel", "__proto__"].map(taskSource => ({taskSource})),
+])("rejects invalid linked citations: %j", change => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English customer support specialist", description: "Required CEFR level B2 for customer calls.", skills: ["German A2 required"]}, locale: "en", memory: []}
+  const item = {level: "B2", required: true, taskQuote: request.job.description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{...item, ...change}]})).toBe(false)
+})
+
+it("accepts linked quotes within one original field", () => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, description: "English customer support. Required CEFR level B2."}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: "Required CEFR level B2.", taskSource: "description", languageContext: {source: "description", quote: "English customer support."}}]})).toBe(true)
+})
+
+it.each([
+  {taskSource: "skills.0", languageSource: "title"},
+  {taskSource: "description", languageSource: "skills.0"},
+])("accepts linked RU evidence from individual skills entries: %j", ({taskSource, languageSource}) => {
+  const language = "Требуется английский для общения с клиентами"
+  const level = "Требуемый уровень B2 для звонков"
+  const job = {...detectedJob, title: language, description: level, skills: [taskSource === "skills.0" ? level : language]}
+  const request: AnalysisRequest = {profile: defaultProfile, job, locale: "ru", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: level, taskSource, languageContext: {source: languageSource, quote: language}}]})).toBe(true)
+})

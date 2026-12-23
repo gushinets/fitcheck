@@ -193,3 +193,28 @@ it.each([true, false])("audits English and breakdown without an English strength
   if (complete) await expect(transport.verifyGrounding!(request, analysis)).resolves.toMatchObject({englishRequirementsComplete: true})
   else await expect(transport.verifyGrounding!(request, analysis)).rejects.toMatchObject({code: "invalid_output"})
 })
+
+it("accepts linked source citations through the actual OpenAI adapter", async () => {
+  const { analyzeJob } = await import("./service")
+  const request = {profile: {...defaultProfile, englishLevel: "Advanced" as const}, job: {...detectedJob, title: "English customer support specialist", description: "Required CEFR level B2 for customer calls."}, locale: "en" as const, memory: []}
+  const generated = {...goAnalysis, summary: "English C1 meets the required B2.", strengths: []}
+  const audit = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{
+    level: "B2", required: true, taskQuote: request.job.description, taskSource: "description",
+    languageContext: {source: "title", quote: request.job.title},
+  }]}
+  let call = 0
+  vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body))
+    if (call === 1) {
+      expect(body.messages[0].content).toContain("languageContext")
+      expect(body.messages[0].content).toContain("taskSource")
+      expect(JSON.parse(body.messages[1].content).report.strengthIds).toEqual([])
+    }
+    return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify(call++ === 0 ? generated : audit)}}]}), {status: 200, headers: {"content-type": "application/json"}})
+  }))
+  const result = await analyzeJob(request, createOpenAITransport({apiKey: "test-key"}))
+  expect(result.summary).toBe(generated.summary)
+  expect(result.score).toBe(generated.score)
+  expect(call).toBe(2)
+  expect(JSON.stringify(result)).not.toContain("languageContext")
+})

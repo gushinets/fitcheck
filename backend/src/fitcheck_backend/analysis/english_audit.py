@@ -16,8 +16,8 @@ INSTRUCTIONS = (
     ' Independently extract englishRequirements from the original task, not from report claims. '
     'Enumerate EVERY explicit CEFR minimum for the freelancer\'s English, separately by modality, '
     'with level (A1..C2), required (false for a preference), and an exact taskQuote containing that level. '
-    'Each taskQuote must also include the original explicit English/английский subject; a quote of another language or a bare CEFR is not English evidence. '
-    'For coordinated requirements, include the shared English subject in each quote. If no such source quote is available, request removal of the English strength. '
+    'If taskQuote lacks the English/английский subject, set taskSource to its exact source path (title, description, or skills.N, zero-based) and languageContext to {source, quote} citing the English subject, including from another task field. '
+    'Link only quotes establishing the same English requirement; never borrow context for another language. Coordinated requirements can cite their shared English subject in taskQuote or languageContext. '
     'Resolve coordinated subjects and modalities semantically, including reading/speaking and чтение/устно. '
     'Do not assign levels of other languages to English: English B2 and C1 для немецкого means English B2 only. '
     'English A2 reading and B2 speaking means two English requirements, A2 and B2. '
@@ -45,12 +45,18 @@ def validate_english_strength(raw, audit, value: AnalysisInput, *, report=None):
         if selected:
             raise ValueError('Remove the English strength: an empty extraction does not establish a CEFR match. Do not invent a level or change the score merely because extraction is empty.')
         return
-    sources = [value.vacancy.title, value.vacancy.description, *value.vacancy.skills]
+    sources = {'title': value.vacancy.title, 'description': value.vacancy.description,
+        **{f'skills.{index}': skill for index, skill in enumerate(value.vacancy.skills)}}
     for item in requirements:
-        if not any(item.task_quote in source for source in sources) or not re.search(r'\b' + item.level + r'\b', item.task_quote, re.I):
+        quote_sources = [sources.get(item.task_source, '')] if item.task_source is not None else sources.values()
+        if not any(item.task_quote in source for source in quote_sources) or not re.search(r'\b' + item.level + r'\b', item.task_quote, re.I):
             raise ValueError('English requirements must cite an exact original task quote containing their CEFR level.')
-        if not ENGLISH.search(item.task_quote):
-            raise ValueError('Remove the English strength or cite the original English subject together with its CEFR level; evidence for another language or a bare level cannot establish an English match.')
+        context = item.language_context
+        if context is not None and (item.task_source is None or
+                context.quote not in sources.get(context.source, '') or not ENGLISH.search(context.quote)):
+            raise ValueError('Language context must quote the English subject from its exact original task field, with taskSource explicitly identifying the CEFR source.')
+        if not ENGLISH.search(item.task_quote) and context is None:
+            raise ValueError('Cite the English subject with the CEFR, or link taskSource to an exact English languageContext quote. A bare level or another language alone is insufficient.')
     required = [RANKS[item.level] for item in requirements if item.required]
     preferred = [RANKS[item.level] for item in requirements if not item.required]
     rank = PROFILE_RANKS.get(value.profile.english_level, 0)

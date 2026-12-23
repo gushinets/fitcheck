@@ -34,10 +34,20 @@ class RequirementGroundingAudit(GroundingAudit):
     unverified_requirements: Annotated[list[AuditedRequirement], Field(max_length=10)]
 
 
+EnglishTaskSource = Annotated[text(32), Field(pattern=r'^(?:title|description|skills\.(?:0|[1-9][0-9]*))$')]
+
+
+class EnglishLanguageContext(DTO):
+    source: EnglishTaskSource
+    quote: text(500)
+
+
 class EnglishRequirement(DTO):
     level: Literal['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
     required: StrictBool
     task_quote: text(500)
+    task_source: EnglishTaskSource | None = None
+    language_context: EnglishLanguageContext | None = None
 
 
 class EnglishGroundingAudit(GroundingAudit):
