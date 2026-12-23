@@ -14,7 +14,7 @@ def output(**changes):
 
 def audit(supported=True):
     from fitcheck_backend.llm.types import ProviderReply
-    return ProviderReply(json.dumps({'supported':supported,'unsupportedClaims':[] if supported else ['You must speak Czech']}),8,2,None,None)
+    return ProviderReply(json.dumps({'supported':supported,'unsupportedClaims':[] if supported else ['You must speak Czech'], 'englishRequirementsComplete': True, 'englishRequirements': []}),8,2,None,None)
 
 
 def execute(values, **kwargs):

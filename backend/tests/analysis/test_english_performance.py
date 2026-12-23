@@ -39,18 +39,18 @@ raw = RawFitAnalysis.model_validate({{**DATA['analysis'], 'strengths': ['english
 cases = [
     ('German A2 required. English B2 required. ' * 450, 'English B2 required.', 'B2', True, True),
     ('A2 ' * 6500, ('A2 ' * 160).strip(), 'A2', True, True),
-    ('German (' + 'CEFR ' * 2000 + 'A2) required.', 'A2', 'A2', False, True),
+    ('German (' + 'CEFR ' * 2000 + 'A2) required.', 'A2', 'A2', True, True),
     ('English C1 preferred. ' * 900, 'English C1 preferred.', 'C1', True, False),
     ('Nice to have:\\nEnglish C1\\n' * 700, 'English C1', 'C1', True, False),
     ('C1' + ' is' * 5000 + ' preferred', 'C1', 'C1', True, False),
     ('English support. ' + 'A2 ' * 6400, ('A2 ' * 160).strip(), 'A2', True, False),
 ]
 for source, quote, level, allowed, required in cases:
-    value = input_value(vacancy={{'title': 'English support', 'description': source}})
+    value = input_value(vacancy={{'title': 'English abcdefghijklmnopqrstuvwxyz', 'description': source}})
     item = dict(level=level, required=required, taskQuote=quote, taskSource='description',
         languageContext=dict(source='title', quote='English support'))
     audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[],
-        englishRequirementsComplete=True, englishRequirements=[item] * 20))
+        englishRequirementsComplete=True, englishRequirements=[{{**item, 'languageContext': dict(source='title', quote=value.vacancy.title[:length])}} for length in range(9, 29)]))
     try:
         validate_english_strength(raw, audit, value)
     except ValueError:

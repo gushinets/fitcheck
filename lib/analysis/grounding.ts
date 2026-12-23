@@ -48,7 +48,7 @@ export function buildStrengthEvidence(request: AnalysisRequest, {englishAudit = 
   if (profile.experienceYears != null && profile.experienceYears > 0 && (job.experienceLevel || /experienc|опыт/i.test(taskText))) {
     facts.push({ id: "experience", text: ru ? `В профиле указан общий опыт: ${profile.experienceYears} лет. Опыт именно в этой задаче не подтверждён.` : `Your profile reports ${profile.experienceYears} years of overall experience; task-specific experience is not established.`, profileFields: ["experienceYears"], taskFields: job.experienceLevel ? ["experienceLevel"] : matchingFields(/experienc|опыт/i) })
   }
-  const englishFields = matchingFields(/\bEnglish\b|английск/i, true)
+  const englishFields = englishAudit ? ["title", "description", ...job.skills.map((_, index) => `skills.${index}`)] : matchingFields(/\bEnglish\b|английск/i, true)
   const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
   // Provisional profile facts are admitted only after the structured audit.
   const required = englishAudit ? 0 : requiredEnglishRank([job.title, job.description, ...job.skills])

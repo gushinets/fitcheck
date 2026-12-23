@@ -29,7 +29,7 @@ def build_strength_evidence(value: AnalysisInput, *, english_audit: bool = False
     if p.experience_years is not None and p.experience_years > 0 and (job.experience_level or experience):
         years = f'{p.experience_years:g}'
         facts.append(StrengthFact('experience', f'В профиле указан общий опыт: {years} лет. Опыт именно в этой задаче не подтверждён.' if ru else f'Your profile reports {years} years of overall experience; task-specific experience is not established.', ['experienceYears'], ['experienceLevel'] if job.experience_level else experience))
-    english = matching(r'\bEnglish\b|английск', include_skills=True)
+    english = ['title', 'description', *[f'skills.{index}' for index in range(len(job.skills))]] if english_audit else matching(r'\bEnglish\b|английск', include_skills=True)
     ranks = {'Basic': 2, 'Intermediate': 3, 'Upper Intermediate': 4, 'Advanced': 5, 'Fluent': 6}
     # Audited execution collects a provisional profile fact; its independent
     # English extraction and numeric admission happen before publication.

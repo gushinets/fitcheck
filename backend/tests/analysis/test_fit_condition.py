@@ -73,7 +73,7 @@ def test_competition_does_not_push_condition_risk_out_of_the_report():
 
 
 def test_condition_goes_through_explicit_independent_audit_with_its_linked_risk():
-    result, _, adapter = execute([raw(), {'supported': True, 'unsupportedClaims': [], 'fitConditionSupported': True}])
+    result, _, adapter = execute([raw(), {'supported': True, 'unsupportedClaims': [], 'fitConditionSupported': True, 'englishRequirementsComplete': True, 'englishRequirements': []}])
     assert result.fit_condition == 'Suitable if ' + CLAUSE
     report = json.loads(adapter.calls[1]['messages'][-1]['content'])['report']
     assert report['fitCondition'] == result.fit_condition and report['fitConditionRisk'] == RISK
@@ -82,10 +82,10 @@ def test_condition_goes_through_explicit_independent_audit_with_its_linked_risk(
 
 @pytest.mark.parametrize('condition_audit', [False, None])
 def test_unconfirmed_condition_requires_regeneration_even_when_other_claims_are_supported(condition_audit):
-    audit = {'supported': True, 'unsupportedClaims': []}
+    audit = {'supported': True, 'unsupportedClaims': [], 'englishRequirementsComplete': True, 'englishRequirements': []}
     if condition_audit is not None:
         audit['fitConditionSupported'] = condition_audit
-    result, ledger, adapter = execute([raw(), audit, raw(fitCondition=None), {'supported': True, 'unsupportedClaims': []}])
+    result, ledger, adapter = execute([raw(), audit, raw(fitCondition=None), {'supported': True, 'unsupportedClaims': [], 'englishRequirementsComplete': True, 'englishRequirements': []}])
     assert result.fit_condition is None
     assert [row['state'] for row in ledger.rows.values()] == ['failed', 'failed', 'succeeded', 'succeeded']
     assert 'fitCondition' in json.dumps(adapter.calls[2]['messages'])
@@ -93,11 +93,11 @@ def test_unconfirmed_condition_requires_regeneration_even_when_other_claims_are_
 
 def test_repeated_ungrounded_condition_never_returns_a_report():
     with pytest.raises(LlmError) as error:
-        execute([raw(), {'supported': True, 'unsupportedClaims': [], 'fitConditionSupported': False}] * 2)
+        execute([raw(), {'supported': True, 'unsupportedClaims': [], 'fitConditionSupported': False, 'englishRequirementsComplete': True, 'englishRequirements': []}] * 2)
     assert error.value.code == 'invalid_output'
 
 
 def test_invalid_risk_reference_is_corrected_before_spending_an_audit_call():
     result, ledger, _ = execute([raw(fitCondition={'clause': CLAUSE, 'riskIndex': 2}), raw(fitCondition=None),
-        {'supported': True, 'unsupportedClaims': []}])
+        {'supported': True, 'unsupportedClaims': [], 'englishRequirementsComplete': True, 'englishRequirements': []}])
     assert result.fit_condition is None and len(ledger.rows) == 3

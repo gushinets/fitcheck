@@ -34,8 +34,8 @@ def test_english_audit_conflict_retries_within_default_operation_budget(profile_
     assert save(client, headers).status_code == 200
     raw = {**DATA['analysis'], 'strengths': ['english']}
     bad = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
-        englishRequirements=[dict(level='A2', required=True, taskQuote='German language skills at A2', taskSource='description', languageContext=dict(source='title', quote='English B2 required'))])
-    good = {**bad, 'englishRequirements': [dict(level='B2', required=True, taskQuote='English B2 required')]}
+        englishRequirements=[dict(level='A2', required=True, taskQuote='Invented A2 requirement', taskSource='description', languageContext=dict(source='title', quote='English B2 required'))])
+    good = {**bad, 'englishRequirements': [dict(level='B2', required=True, taskQuote='English B2 required', taskSource='title', languageContext=dict(source='title', quote='English B2 required'))]}
     application, adapter = service(a.engine, [model_reply(item) for item in [raw, bad, good]])
     vacancy = Vacancy.model_validate({**DATA['vacancy'], 'title': 'English B2 required', 'description': 'German language skills at A2'})
     result = asyncio.run(application.analyze(owner_id=issued.principal.owner_id, profile_revision=1, vacancy=vacancy, locale='en'))
@@ -62,7 +62,7 @@ def test_service_uses_revision_memory_and_corrected_vacancy_without_publishing(p
         from fitcheck_backend.storage.base import utcnow
         s.add(AnalysisAnnotation(owner_id=owner,analysis_id=row.id,corrected_score=20,note='Prefer small projects',feedback_created_at=utcnow()))
     generate={**DATA['analysis'],'strengths':['skill:0']}
-    audit={'supported':True,'unsupportedClaims':[]}
+    audit={'supported':True,'unsupportedClaims':[], 'englishRequirementsComplete': True, 'englishRequirements': []}
     application,adapter=service(a.engine,[model_reply(generate),model_reply(audit)]*2)
     corrected=Vacancy.model_validate({**DATA['vacancy'],'description':'User corrected the React dashboard requirements.'})
     async def run():
@@ -73,7 +73,7 @@ def test_service_uses_revision_memory_and_corrected_vacancy_without_publishing(p
     result=asyncio.run(run())
     assert result.snapshot.profile.preferred_rate==50 and result.snapshot.profile_revision=='1'
     assert result.snapshot.vacancy==corrected and result.analysis.verdict_threshold==70
-    assert result.snapshot.prompt_version=='fitcheck.analysis.prompt.v4'
+    assert result.snapshot.prompt_version=='fitcheck.analysis.prompt.v5'
     assert result.snapshot.policy_version=='fitcheck.llm.policy.v2'
     request=next(m['content'] for m in adapter.calls[0]['messages'] if m['role']=='user')
     assert 'Prefer small projects' in request and 'corrected_score' in request
@@ -81,7 +81,7 @@ def test_service_uses_revision_memory_and_corrected_vacancy_without_publishing(p
         calls=s.scalars(select(ProviderCall).order_by(ProviderCall.created_at)).all()
         assert len(calls)==4 and all(c.state=='succeeded' for c in calls)
         assert all(c.input_tokens==12 and c.owner_id==owner for c in calls)
-        assert [c.schema_version for c in calls]==['fitcheck.analysis.v1','fitcheck.grounding.v1']*2
+        assert [c.schema_version for c in calls]==['fitcheck.analysis.v1','fitcheck.grounding.v2']*2
         assert len({c.request_key.split(':')[0] for c in calls})==2
         assert s.scalar(select(func.count()).select_from(AnalysisRecord))==1
         assert s.scalar(select(func.count()).select_from(Job))==0
@@ -131,7 +131,7 @@ def test_overall_deadline_includes_context_reads(profile_http,monkeypatch):
     from fitcheck_backend.llm.errors import LlmError
     a,client,_,issued,headers=profile_http
     save(client,headers)
-    application,adapter=service(a.engine,[model_reply({**DATA['analysis'],'strengths':[]}),model_reply({'supported':True,'unsupportedClaims':[]})])
+    application,adapter=service(a.engine,[model_reply({**DATA['analysis'],'strengths':[]}),model_reply({'supported':True,'unsupportedClaims':[], 'englishRequirementsComplete': True, 'englishRequirements': []})])
     now=[0.0]
     def context(owner,job,policy):
         return OperationContext(owner,job,uuid4(),policy,CallBudget(8,now[0]+120,lambda:now[0]))

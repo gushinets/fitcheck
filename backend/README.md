@@ -222,7 +222,7 @@ other risks. RU/EN reports retain the existing 800-character summary and three
 the final report. Public DTOs and stored snapshot schemas are unchanged.
 
 The competition release introduced `fitcheck.analysis.prompt.v3` and
-`fitcheck.analysis.audit.v3` (DEV-1053 uses v4; see below). As with other frozen-version changes, drain active
+`fitcheck.analysis.audit.v3` (DEV-1053 uses v5; see below). As with other frozen-version changes, drain active
 jobs with the old worker before replacing API/worker together; old prompt-version
 jobs are rejected rather than silently executed with different instructions.
 Historical results remain unchanged; explicit reanalysis uses the new behavior.
@@ -753,12 +753,17 @@ rate. Experience and English may be null; an empty workFormats list is unknown.
 Generated unverified requirements are checked against an independent structured
 audit list, including explicit empty lists when optional profile fields are unknown.
 The audit assigns each independent requirement a unique reportIndex; the server
-requires a complete one-to-one semantic match rather than matching quote boundaries.
+requires a complete one-to-one index mapping with matching fields and importance.
+The auditor, rather than a local text parser, checks semantic correspondence.
 Quotes may cite title, description, experienceLevel or individual skills.
 The server rejects omitted evidence, invalid quotes and importance disagreements;
 GO with important unverified requirements requires an audited fit condition.
 
-Analysis/audit prompts are v4. Drain **all** queued/running jobs, including imports,
+Analysis/audit prompts are v5; the internal grounding audit schema is v2.
+Every audit now requires a complete English inventory and explicit source/context
+links. Public reports and historical v4 records remain readable without a database
+migration. Old envelopes are rejected before provider calls; use their matching
+worker to drain them. See [English audit protocol](../docs/analysis-english-audit.md). Drain **all** queued/running jobs, including imports,
 using their matching old worker before switching API/worker/website images. Once
 new profile/result payloads are persisted, older readers are not a rollback target.
 Keep compatible readers and repair forward; see the mandatory

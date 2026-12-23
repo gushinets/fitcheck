@@ -42,7 +42,7 @@ def test_reviewed_fields_take_precedence_without_borrowing_a_different_bid_curre
 def analyze(vacancy, *, locale='en', risks=None, summary='Skills match'):
     raw = {**DATA['analysis'], 'score': 74, 'strengths': [], 'risks': risks or [], 'summary': summary}
     values = [ProviderReply(json.dumps(raw), 12, 4, None, None),
-        ProviderReply('{"supported":true,"unsupportedClaims":[]}', 8, 2, None, None)]
+        ProviderReply('{"supported":true,"unsupportedClaims":[],"englishRequirementsComplete":true,"englishRequirements":[]}', 8, 2, None, None)]
     gateway, context, _, adapter = components(values)
     result = asyncio.run(AnalysisExecutor(gateway).run(context, input_value(vacancy=vacancy, locale=locale)))
     return result, adapter

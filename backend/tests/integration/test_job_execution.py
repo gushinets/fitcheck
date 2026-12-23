@@ -27,7 +27,7 @@ def test_frozen_execution_releases_db_during_http_and_recovery_gets_new_operatio
     job = JobAdmission(engine, auth_components.limiter).start_analysis(owner_id=owner.id,
         request=request(), idempotency_key='one', client_ip='127.0.0.1')
     replies = [ProviderReply(json.dumps({**DATA['analysis'],'strengths':['skill:0']}),12,4,None,None),
-        ProviderReply('{"supported":true,"unsupportedClaims":[]}',8,2,None,None)]*2
+        ProviderReply('{"supported":true,"unsupportedClaims":[],"englishRequirementsComplete":true,"englishRequirements":[]}',8,2,None,None)]*2
     class CheckingAdapter(Adapter):
         async def complete(self, **kwargs):
             assert engine.pool.checkedout() == 0
@@ -76,7 +76,7 @@ def test_condition_survives_frozen_execution_and_publication(engine, auth_compon
     generate = {**DATA['analysis'], 'strengths': [], 'risks': ['Spanish communication requires clarification'],
         'fitCondition': {'clause': clause, 'riskIndex': 0} if conditional else None}
     adapter = Adapter([ProviderReply(json.dumps(generate), 12, 4, None, None),
-        ProviderReply(json.dumps({'supported': True, 'unsupportedClaims': [], 'fitConditionSupported': conditional}), 8, 2, None, None)])
+        ProviderReply(json.dumps({'supported': True, 'unsupportedClaims': [], 'fitConditionSupported': conditional, 'englishRequirementsComplete': True, 'englishRequirements': []}), 8, 2, None, None)])
     runtime = SimpleNamespace(analysis=AnalysisService(engine,
         AnalysisExecutor(ProviderGateway(adapter, ProviderLedger(engine))), analysis_policy()))
     lease = JobQueue(engine).claim()
@@ -84,7 +84,7 @@ def test_condition_survives_frozen_execution_and_publication(engine, auth_compon
     analysis_id = JobPublication(engine).succeed_analysis(lease, result)
     with unit_of_work(engine) as session:
         stored = session.get(AnalysisRecord, analysis_id)
-        assert stored.snapshot['locale'] == locale and stored.snapshot['promptVersion'] == 'fitcheck.analysis.prompt.v4'
+        assert stored.snapshot['locale'] == locale and stored.snapshot['promptVersion'] == 'fitcheck.analysis.prompt.v5'
         if conditional:
             expected = ('Подходит, если ' if locale == 'ru' else 'Suitable if ') + clause
             assert stored.analysis['fitCondition'] == expected

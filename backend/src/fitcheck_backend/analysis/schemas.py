@@ -46,8 +46,8 @@ class EnglishRequirement(DTO):
     level: Literal['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
     required: StrictBool
     task_quote: text(500)
-    task_source: EnglishTaskSource | None = None
-    language_context: EnglishLanguageContext | None = None
+    task_source: EnglishTaskSource
+    language_context: EnglishLanguageContext
 
 
 class EnglishGroundingAudit(GroundingAudit):

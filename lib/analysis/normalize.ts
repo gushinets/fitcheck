@@ -23,3 +23,27 @@ export function normalizeAnalysis(analysis: FitAnalysis, request?: AnalysisReque
     status: analysis.score >= 70 ? "GO" : "NO_GO",
   }
 }
+
+export type AuditedRequirement = NonNullable<FitAnalysis["unverifiedRequirements"]>[number] & {reportIndex: number | null}
+
+export function needsRequirementAudit(request: AnalysisRequest): boolean {
+  return request.profile.experienceYears == null || request.profile.englishLevel == null || !request.profile.workFormats.length
+}
+
+/** The auditor matches meanings; code checks a source-backed bijection. */
+export function validateRequirementCoverage(report: FitAnalysis, checked: AuditedRequirement[] | undefined, request: AnalysisRequest): FitAnalysis {
+  if (!checked) {
+    if (needsRequirementAudit(request)) throw new AnalysisNormalizationError("Independently enumerate unverifiedRequirements in the audit")
+    return report
+  }
+  const generated = report.unverifiedRequirements ?? []
+  const indices = checked.map(item => item.reportIndex)
+  if (indices.some(index => index == null) || new Set(indices).size !== indices.length || indices.length !== generated.length || indices.some(index => index! < 0 || index! >= generated.length)) {
+    throw new AnalysisNormalizationError("Every audit requirement must match exactly one distinct reportIndex")
+  }
+  for (const item of checked) {
+    const target = generated[item.reportIndex!]
+    if (item.field !== target.field || item.important !== target.important) throw new AnalysisNormalizationError("Audit and report disagree on requirement field or importance")
+  }
+  return normalizeAnalysis({...report, unverifiedRequirements: checked.map(item => ({field: item.field, requirement: item.requirement, taskQuote: item.taskQuote, important: item.important}))}, request)
+}

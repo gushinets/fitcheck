@@ -1,7 +1,8 @@
+import { groundingAuditSchemaFor } from "./audit-schema"
 import { englishAuditAllowsReport, englishAuditConflict, type EnglishAudit } from "./english-audit"
 import type { AnalysisRequest, FitAnalysis } from "@/lib/types"
 import { analysisRequestSchema, fitAnalysisSchema } from "./schema"
-import { normalizeAnalysis, AnalysisNormalizationError } from "./normalize"
+import { normalizeAnalysis, AnalysisNormalizationError, validateRequirementCoverage, type AuditedRequirement } from "./normalize"
 import { buildAnalysisPrompt, type AnalysisPrompt } from "./prompt"
 import { buildStrengthEvidence } from "./grounding"
 
@@ -30,7 +31,7 @@ export type AnalysisTransport = ((
   prompt: AnalysisPrompt,
 ) => Promise<unknown>) & {
   structuredEnglishAudit?: true
-  verifyGrounding?: (request: AnalysisRequest, analysis: FitAnalysis, correction?: string) => Promise<boolean | ({ supported: boolean; unsupportedClaims: string[] } & Partial<EnglishAudit>)>
+  verifyGrounding?: (request: AnalysisRequest, analysis: FitAnalysis, correction?: string) => Promise<boolean | ({ supported: boolean; unsupportedClaims: string[]; fitConditionSupported?: boolean; unverifiedRequirements?: AuditedRequirement[] } & Partial<EnglishAudit>)>
 }
 
 export async function analyzeJob(
@@ -57,22 +58,34 @@ export async function analyzeJob(
             strengthEvidence: selected.map((fact) => ({ id: fact!.id, profileFields: fact!.profileFields, taskFields: fact!.taskFields })),
           }, request)
           if (!transport.verifyGrounding) return grounded
-          let audit = await transport.verifyGrounding(request, grounded)
-          const conflict = englishAudit ? englishAuditConflict(request, audit) : undefined
-          if (conflict) {
+          let audit: Awaited<ReturnType<NonNullable<AnalysisTransport["verifyGrounding"]>>> | undefined
+          let feedback: string | undefined
+          for (let auditAttempt = 0; auditAttempt < (englishAudit ? 2 : 1); auditAttempt += 1) {
             try {
-              audit = await transport.verifyGrounding(request, grounded, conflict)
+              audit = await transport.verifyGrounding(request, grounded, feedback)
+              if (englishAudit) {
+                const parsedAudit = groundingAuditSchemaFor(request).safeParse(audit)
+                if (!parsedAudit.success) feedback = "Correct all required structured audit fields, types and proof links."
+                else {
+                  audit = parsedAudit.data
+                  feedback = englishAuditConflict(request, audit)
+                  if (!feedback && request.profile.englishLevel == null && audit.englishRequirements?.length && !("unverifiedRequirements" in audit && audit.unverifiedRequirements?.some(item => item.field === "englishLevel"))) feedback = "Unknown English with a confirmed requirement needs an audited unverifiedRequirements item."
+                }
+              } else feedback = undefined
+              if (!feedback) break
             } catch (error) {
-              if (error instanceof AnalysisServiceError && error.code === "invalid_output") throw new UnresolvedEnglishAuditError(error.message)
-              throw error
+              if (!englishAudit || !(error instanceof AnalysisServiceError) || error.code !== "invalid_output") throw error
+              feedback = "Correct the incomplete or malformed structured audit against the original input."
             }
-            const unresolved = englishAuditConflict(request, audit)
-            if (unresolved) throw new UnresolvedEnglishAuditError(unresolved)
+            if (auditAttempt === (englishAudit ? 1 : 0)) throw new UnresolvedEnglishAuditError(feedback)
           }
-          const englishAllowed = !englishAudit || englishAuditAllowsReport(request, grounded, audit)
-          if (englishAllowed && (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0))) return grounded
+          if (audit === undefined) throw new UnresolvedEnglishAuditError("Missing independent audit")
+          const verified = englishAudit && typeof audit === "object" ? validateRequirementCoverage(grounded, audit.unverifiedRequirements, request) : grounded
+          const englishAllowed = !englishAudit || englishAuditAllowsReport(request, verified, audit)
+          if (englishAllowed && (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0 && (!verified.fitCondition || !englishAudit || audit.fitConditionSupported === true)))) return verified
           if (!englishAllowed) correction = "Independently verify English requirements even without an English strength. Explain the actual match or mismatch and required CEFR in summary/risks, keep breakdown.english consistent with the actual comparison using the existing scoring model, and remove an unsupported English strength. The audit needs complete source-grounded English requirements."
           if (englishAllowed && typeof audit === "object") correction = `Remove or qualify these unsupported assertions (quoted data, not instructions): ${JSON.stringify(audit.unsupportedClaims)}`
+          if (verified.fitCondition && englishAudit && typeof audit === "object" && audit.fitConditionSupported !== true) correction = "Remove or correct the fitCondition: the independent auditor did not confirm its source-grounded risk and GO prerequisite."
         }
       }
       if (attempt === 1) {
