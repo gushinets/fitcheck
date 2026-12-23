@@ -57,10 +57,11 @@ it.each([
   expect(englishAuditAllowsStrength(request, proof)).toBe(false)
   expect(englishAuditAllowsStrength({...request, profile: {...request.profile, englishLevel: "Advanced"}}, proof)).toBe(false)
   let generation = 0
+  let auditAttempt = 0
   const correctedProof = description.startsWith("English B2") ? {...proof, englishRequirements: [{level: "B2" as const, required: true, taskQuote: description}]} : proof
   const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, summary: description.startsWith("English B2") ? "English A2 is below the required B2." : goAnalysis.summary, risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
     structuredEnglishAudit: true as const,
-    verifyGrounding: vi.fn(async () => generation === 1 ? proof : correctedProof),
+    verifyGrounding: vi.fn(async () => auditAttempt++ === 0 ? proof : correctedProof),
   })
   const result = await analyzeJob(request, transport)
   expect(result.strengthEvidence?.map(fact => fact.id)).toEqual(["skill:0"])
@@ -69,13 +70,15 @@ it.each([
   expect(transport).toHaveBeenCalledTimes(2)
 })
 
-it("fails closed if generation and audit keep returning English with no requirements", async () => {
+it.each([true, false])("fails closed on a repeated empty audit (English strength: %s)", async selected => {
   const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, description: "English B2 is required for client calls"}, locale: "en", memory: []}
-  const transport: AnalysisTransport = Object.assign(async () => ({...goAnalysis, strengths: ["english"]}), {
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, strengths: selected ? ["english"] : []})), {
     structuredEnglishAudit: true as const,
-    verifyGrounding: async () => ({supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: []}),
+    verifyGrounding: vi.fn(async () => ({supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: []})),
   })
   await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(2)
 })
 
 it.each([
@@ -86,10 +89,11 @@ it.each([
   const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2" as const, required: true, taskQuote}]}
   expect(englishAuditAllowsStrength(request, proof)).toBe(false)
   let generation = 0
+  let auditAttempt = 0
   const correctedProof = {...proof, englishRequirements: [{level: "B2" as const, required: true, taskQuote: description.split(". ")[1]}]}
   const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, summary: "English A2 is below the required B2.", risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
     structuredEnglishAudit: true as const,
-    verifyGrounding: vi.fn(async () => generation === 1 ? proof : correctedProof),
+    verifyGrounding: vi.fn(async () => auditAttempt++ === 0 ? proof : correctedProof),
   })
   const result = await analyzeJob(request, transport)
   expect(result.strengthEvidence?.map(fact => fact.id)).toEqual(["skill:0"])
@@ -225,7 +229,8 @@ it.each([
       structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof),
     })
     await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
-    expect(transport).toHaveBeenCalledTimes(2)
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(transport.verifyGrounding).toHaveBeenCalledTimes(2)
   }
 })
 
@@ -245,8 +250,9 @@ it("recovers a false foreign-language link to the actual English mismatch", asyn
   const raw = {...goAnalysis, score: 100, strengths: ["english"], breakdown: {...goAnalysis.breakdown, english: 100}}
   const corrected = {...raw, score: 72, summary: "English A2 is below the required B2.", strengths: [], breakdown: {...raw.breakdown, english: 35}}
   let generation = 0
+  let auditAttempt = 0
   const transport: AnalysisTransport = Object.assign(vi.fn(async () => generation++ === 0 ? raw : corrected), {
-    structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => generation === 1 ? wrong : correct),
+    structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => auditAttempt++ === 0 ? wrong : correct),
   })
   const result = await analyzeJob(request, transport)
   expect(result.strengths).toEqual([])
@@ -327,4 +333,71 @@ it("publishes a complete English B2 skill while ignoring a B2B title fragment", 
   expect(result.score).toBe(raw.score)
   expect(transport).toHaveBeenCalledTimes(1)
   expect(englishAuditAllowsStrength({...request, job: {...request.job, skills: []}}, proof)).toBe(false)
+})
+
+it.each(["German language skills at A2", "A2 in German (B1 preferred)", "German A2 (English should be at least B2)", "Unlisted language skills at A2"])("rejects an audit contradicting explicit English evidence: %s", description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English B2 required", description}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{
+    level: "A2", required: true, taskQuote: description, taskSource: "description", languageContext: {source: "title", quote: request.job.title},
+  }]})).toBe(false)
+})
+
+it.each(["German language skills at A2", "A2 in German (B1 preferred)", "German A2 (English should be at least B2)"])("rechecks an ambiguous audit and fails closed on repeated conflict: %s", async description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English B2 required", description}, locale: "en", memory: []}
+  const bad = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2" as const, required: true, taskQuote: description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]}
+  for (const selected of [true, false]) {
+    const raw = {...goAnalysis, score: 100, summary: "English A2 meets A2.", strengths: selected ? ["english"] : [], breakdown: {...goAnalysis.breakdown, english: 100}}
+    const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => bad)})
+    await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(transport.verifyGrounding).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(transport.verifyGrounding!).mock.calls[1][2]).toContain("B2")
+  }
+})
+
+it.each(["Upper Intermediate", "Advanced"] as const)("keeps the original matching report after correcting only the audit: %s", async englishLevel => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel}, job: {...detectedJob, title: "English B2 required", description: "German language skills at A2"}, locale: "en", memory: []}
+  const bad = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2" as const, required: true, taskQuote: request.job.description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]}
+  const good = {...bad, englishRequirements: [{level: "B2" as const, required: true, taskQuote: request.job.title}]}
+  let auditAttempt = 0
+  const raw = {...goAnalysis, strengths: ["english"]}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => auditAttempt++ === 0 ? bad : good)})
+  const result = await analyzeJob(request, transport)
+  expect(result.strengthEvidence?.[0].id).toBe("english")
+  expect(result.score).toBe(raw.score)
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it.each(["Create English A2 posters.", "Create English C1 envelope labels.", "English B2 is not required."])("does not invent requirements or a missing-data penalty: %s", async description => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, description}, locale: "en", memory: []}
+  const raw = {...goAnalysis, strengths: []}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => ({supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: []}))})
+  const result = await analyzeJob(request, transport)
+  expect(result.score).toBe(raw.score)
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+it.each(["English B2 required", "English at least B2", "English minimum B2", "Английский не ниже B2"].flatMap(title => [false, true].map(includeLowerRequirement => ({title, includeLowerRequirement}))))("does not let a preferred entry weaken an explicit mandatory English minimum: $title (extra A2: $includeLowerRequirement)", async ({title, includeLowerRequirement}) => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title, description: "German language skills at A2"}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [
+    {level: "A2" as const, required: true, taskQuote: request.job.description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}},
+    {level: "B2" as const, required: false, taskQuote: request.job.title},
+  ]}
+  if (!includeLowerRequirement) proof.englishRequirements.shift()
+  expect(englishAuditAllowsStrength(request, proof)).toBe(false)
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, strengths: ["english"]})), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof)})
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it("does not turn a negated English skill into a mandatory floor", async () => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, skills: ["English B2 is not required"]}, locale: "en", memory: []}
+  const raw = {...goAnalysis, strengths: []}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => ({supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: []}))})
+  const result = await analyzeJob(request, transport)
+  expect(result.score).toBe(raw.score)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(1)
 })

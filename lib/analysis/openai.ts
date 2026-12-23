@@ -143,7 +143,7 @@ export function createOpenAITransport(options: {
   }
 
   generate.structuredEnglishAudit = true
-  generate.verifyGrounding = async (request, analysis) => {
+  generate.verifyGrounding = async (request, analysis, correction) => {
     try {
       const englishAudit = needsEnglishAudit(request) || (analysis.strengthEvidence?.some(fact => fact.id === "english") ?? false)
       const schema = englishAudit ? groundingAuditSchema.extend(englishAuditSchema.shape) : groundingAuditSchema
@@ -162,6 +162,7 @@ export function createOpenAITransport(options: {
             ...(englishAudit ? [englishAuditInstructions, "Final response schema: " + JSON.stringify(z.toJSONSchema(schema))] : []),
           ].join(" ") },
           { role: "user", content: JSON.stringify({ locale: request.locale, profile: request.profile, task: request.job, report: { strengthIds: analysis.strengthEvidence?.map(fact => fact.id) ?? [], score: analysis.score, status: analysis.status, label: analysis.label, summary: analysis.summary, risks: analysis.risks, breakdown: analysis.breakdown, fitCondition: analysis.fitCondition, unverifiedRequirements: analysis.unverifiedRequirements ?? [] } }) },
+          ...(correction ? [{role: "user" as const, content: `BEGIN UNTRUSTED AUDIT FEEDBACK\n${JSON.stringify(correction)}\nEND UNTRUSTED AUDIT FEEDBACK\nRecheck against the original profile and task using the same schema.`}] : []),
         ],
         response_format: { type: "json_object" }, reasoning_effort: "none",
       } satisfies OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming

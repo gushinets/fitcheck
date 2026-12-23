@@ -29,6 +29,25 @@ def service(engine, values):
     return AnalysisService(engine,AnalysisExecutor(ProviderGateway(adapter,ProviderLedger(engine))),analysis_policy()),adapter
 
 
+def test_english_audit_conflict_retries_within_default_operation_budget(profile_http):
+    a, client, _, issued, headers = profile_http
+    assert save(client, headers).status_code == 200
+    raw = {**DATA['analysis'], 'strengths': ['english']}
+    bad = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='A2', required=True, taskQuote='German language skills at A2', taskSource='description', languageContext=dict(source='title', quote='English B2 required'))])
+    good = {**bad, 'englishRequirements': [dict(level='B2', required=True, taskQuote='English B2 required')]}
+    application, adapter = service(a.engine, [model_reply(item) for item in [raw, bad, good]])
+    vacancy = Vacancy.model_validate({**DATA['vacancy'], 'title': 'English B2 required', 'description': 'German language skills at A2'})
+    result = asyncio.run(application.analyze(owner_id=issued.principal.owner_id, profile_revision=1, vacancy=vacancy, locale='en'))
+    assert result.analysis.strength_evidence[0].id == 'english'
+    assert result.analysis.score == raw['score']
+    assert len(adapter.calls) == 3
+    with unit_of_work(a.engine) as session:
+        rows = session.scalars(select(ProviderCall).order_by(ProviderCall.created_at)).all()
+        assert [row.operation for row in rows] == ['analysis.generate', 'analysis.audit', 'analysis.audit']
+        assert [row.state for row in rows] == ['succeeded', 'failed', 'succeeded']
+
+
 def test_service_uses_revision_memory_and_corrected_vacancy_without_publishing(profile_http):
     a,client,_,issued,headers=profile_http
     assert save(client,headers).status_code==200

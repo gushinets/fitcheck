@@ -1,4 +1,4 @@
-import { englishAuditAllowsReport, type EnglishAudit } from "./english-audit"
+import { englishAuditAllowsReport, englishAuditConflict, type EnglishAudit } from "./english-audit"
 import type { AnalysisRequest, FitAnalysis } from "@/lib/types"
 import { analysisRequestSchema, fitAnalysisSchema } from "./schema"
 import { normalizeAnalysis, AnalysisNormalizationError } from "./normalize"
@@ -21,12 +21,16 @@ export class AnalysisServiceError extends Error {
   }
 }
 
+class UnresolvedEnglishAuditError extends AnalysisServiceError {
+  constructor(message: string) { super("invalid_output", message) }
+}
+
 export type AnalysisTransport = ((
   request: AnalysisRequest,
   prompt: AnalysisPrompt,
 ) => Promise<unknown>) & {
   structuredEnglishAudit?: true
-  verifyGrounding?: (request: AnalysisRequest, analysis: FitAnalysis) => Promise<boolean | ({ supported: boolean; unsupportedClaims: string[] } & Partial<EnglishAudit>)>
+  verifyGrounding?: (request: AnalysisRequest, analysis: FitAnalysis, correction?: string) => Promise<boolean | ({ supported: boolean; unsupportedClaims: string[] } & Partial<EnglishAudit>)>
 }
 
 export async function analyzeJob(
@@ -53,7 +57,18 @@ export async function analyzeJob(
             strengthEvidence: selected.map((fact) => ({ id: fact!.id, profileFields: fact!.profileFields, taskFields: fact!.taskFields })),
           }, request)
           if (!transport.verifyGrounding) return grounded
-          const audit = await transport.verifyGrounding(request, grounded)
+          let audit = await transport.verifyGrounding(request, grounded)
+          const conflict = englishAudit ? englishAuditConflict(request, audit) : undefined
+          if (conflict) {
+            try {
+              audit = await transport.verifyGrounding(request, grounded, conflict)
+            } catch (error) {
+              if (error instanceof AnalysisServiceError && error.code === "invalid_output") throw new UnresolvedEnglishAuditError(error.message)
+              throw error
+            }
+            const unresolved = englishAuditConflict(request, audit)
+            if (unresolved) throw new UnresolvedEnglishAuditError(unresolved)
+          }
           const englishAllowed = !englishAudit || englishAuditAllowsReport(request, grounded, audit)
           if (englishAllowed && (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0))) return grounded
           if (!englishAllowed) correction = "Independently verify English requirements even without an English strength. Explain the actual match or mismatch and required CEFR in summary/risks, keep breakdown.english consistent with the actual comparison using the existing scoring model, and remove an unsupported English strength. The audit needs complete source-grounded English requirements."
@@ -68,6 +83,7 @@ export async function analyzeJob(
       }
       prompt = { ...prompt, instructions: `${prompt.instructions} Your previous response failed validation. Correct these issues: ${correction}` }
     } catch (error) {
+      if (error instanceof UnresolvedEnglishAuditError) throw error
       if (error instanceof AnalysisNormalizationError) {
         if (attempt === 1) throw new AnalysisServiceError("invalid_output", error.message)
         prompt = { ...prompt, instructions: `${prompt.instructions} Correct the previous response: ${error.message}` }

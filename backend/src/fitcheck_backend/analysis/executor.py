@@ -6,7 +6,7 @@ from ..contracts.domain import FitAnalysis
 from .types import AnalysisInput
 from .prompt import build_analysis_prompt, AUDIT_INSTRUCTIONS, REQUIREMENT_AUDIT_INSTRUCTIONS
 from .schemas import RawFitAnalysis, GroundingAudit, RequirementGroundingAudit, EnglishGroundingAudit, CompleteGroundingAudit
-from .english_audit import INSTRUCTIONS as ENGLISH_AUDIT_INSTRUCTIONS, needs_english_audit, validate_english_strength
+from .english_audit import INSTRUCTIONS as ENGLISH_AUDIT_INSTRUCTIONS, needs_english_audit, validate_english_strength, validate_english_extraction, english_source_evidence
 from .normalize import normalize_analysis, validate_requirement_coverage
 
 
@@ -17,6 +17,7 @@ class AnalysisExecutor:
 
     async def run(self, context: OperationContext, value: AnalysisInput) -> FitAnalysis:
         prompt = build_analysis_prompt(value, english_audit=True)
+        english_evidence = english_source_evidence(value) if needs_english_audit(value) else None
         needs_requirement_audit = value.profile.experience_years is None or value.profile.english_level is None or not value.profile.work_formats
         audit_schema = RequirementGroundingAudit if needs_requirement_audit else GroundingAudit
         audit_instructions = AUDIT_INSTRUCTIONS + (REQUIREMENT_AUDIT_INSTRUCTIONS if needs_requirement_audit else "")
@@ -30,6 +31,8 @@ class AnalysisExecutor:
             english_audit = needs_english_audit(value) or 'english' in raw.strengths
             schema = (CompleteGroundingAudit if needs_requirement_audit else EnglishGroundingAudit) if english_audit else audit_schema
             instructions = audit_instructions + (ENGLISH_AUDIT_INSTRUCTIONS if english_audit else '')
+            async def validate_audit(output):
+                validate_english_extraction(output, value, evidence=english_evidence)
             audit = await self.structured.run(context=context, schema=schema, operation='analysis.audit',
                 instructions=instructions, input=json.dumps({
                     'locale':value.locale,
@@ -41,10 +44,10 @@ class AnalysisExecutor:
                         'unverifiedRequirements':[item.model_dump(mode='json', by_alias=True) for item in report.unverified_requirements],
                         'fitCondition':report.fit_condition,
                         'fitConditionRisk':raw.risks[raw.fit_condition.risk_index] if raw.fit_condition else None}},ensure_ascii=False),
-                max_tokens=context.policy.audit_max_tokens)
+                max_tokens=context.policy.audit_max_tokens, validator=validate_audit if english_audit else None)
             try:
                 verified = validate_requirement_coverage(raw, audit.output, value, prompt.strength_facts)
-                validate_english_strength(raw, audit.output, value, report=report)
+                validate_english_strength(raw, audit.output, value, report=report, evidence=english_evidence)
             except ValueError:
                 await self.gateway.areject(audit.reply)
                 raise

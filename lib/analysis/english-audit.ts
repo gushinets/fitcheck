@@ -9,10 +9,19 @@ const levelPrefixWords = new Set("a an the cefr language proficiency level at le
 const levelSuffixWords = new Set("for in of для по на".split(" "))
 const languageLabelWords = new Set(["language", "язык", "языка", "языке"])
 const languageAuxiliaries = new Set("is are was were be been being has have had can could will would shall should may might must быть должен должна должно должны".split(" "))
+const levelBridgeWords = new Set([...levelPrefixWords, ...languageAuxiliaries])
 const languagePredicates = new Set(["required", "preferred", "desired", "mandatory", "обязателен", "желателен", "требуется"])
+const mandatoryPredicates = new Set(["required", "mandatory", "обязателен", "требуется"])
 const sourceAnchor = `(?<english>\\bEnglish\\b|английск[а-яё]*)|(?<foreign>${otherLanguage.source})|(?<level>\\b[ABC][12]\\b)`
-type LevelOccurrence = {start: number; end: number; level: string; owner: "english" | "foreign" | "unbound"}
+type LevelOccurrence = {start: number; end: number; level: string; owner: "english" | "foreign" | "unbound"; explicit: boolean; mandatory: boolean}
 const words = (text: string) => text.toLowerCase().split(/[\s:=()[\]–—-]+/).filter(Boolean)
+
+function requirementPredicate(text: string): string | undefined {
+  const tail = words(text.split(/[,.;!?\n]/, 1)[0])
+  let head = 0
+  while (head < tail.length && (languageLabelWords.has(tail[head]) || languageAuxiliaries.has(tail[head]) || ["level", "уровень", "уровне"].includes(tail[head]))) head += 1
+  return head < tail.length && languagePredicates.has(tail[head]) ? tail[head] : undefined
+}
 
 function sourceLevelIndex(source: string): LevelOccurrence[] {
   // Classify original field occurrences once, independently of quote boundaries.
@@ -36,12 +45,18 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
   for (let index = 0; index < anchors.length; index += 1) {
     if (kind(index) !== "level") continue
     const cefr = anchors[index]
-    let foreign = false, english = false
-    if (isSubject(index - 1) && bridge(source.slice(end(index - 1), cefr.index), levelPrefixWords)) {
+    let foreign = false, english = false, explicit = false, mandatory = false
+    const gap = isSubject(index - 1) ? source.slice(end(index - 1), cefr.index) : ""
+    if (isSubject(index - 1) && bridge(gap, levelBridgeWords)) {
       english = sharedEnglish(index - 1, -1)
       foreign = !english
+      const terms = new Set(words(gap))
+      const minimum = terms.has("minimum") || terms.has("минимум") || (terms.has("at") && terms.has("least")) || (terms.has("not") && terms.has("below")) || (terms.has("не") && terms.has("ниже"))
+      explicit = english && (minimum || (!terms.has("not") && !terms.has("не") && [...terms].some(word => languagePredicates.has(word) || ["minimum", "минимум", "must", "should", "должен"].includes(word))))
+      const hardCue = !terms.has("not") && !terms.has("не") && [...terms].some(word => mandatoryPredicates.has(word) || ["must", "должен"].includes(word))
+      mandatory = english && (hardCue || (minimum && !terms.has("should")))
     }
-    const forwardLevel = isSubject(index + 1) && index + 2 < anchors.length && kind(index + 2) === "level" && bridge(source.slice(end(index + 1), anchors[index + 2].index), levelPrefixWords)
+    const forwardLevel = isSubject(index + 1) && index + 2 < anchors.length && kind(index + 2) === "level" && bridge(source.slice(end(index + 1), anchors[index + 2].index), levelBridgeWords)
     // A following label's own grade takes priority over backward binding.
     if (isSubject(index + 1) && !forwardLevel && bridge(source.slice(end(index), anchors[index + 1].index), levelSuffixWords)) {
       const tail = words(source.slice(end(index + 1), anchors[index + 2]?.index ?? source.length).split(/[.;!?\n]/, 1)[0])
@@ -52,11 +67,19 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
       }
       // Inspect the noun phrase after "language", not just that first word.
       if (predicate || head === tail.length || languagePredicates.has(tail[head])) {
-        english = english || sharedEnglish(index + 1, 1)
+        const rightEnglish = sharedEnglish(index + 1, 1)
+        const cue = requirementPredicate(source.slice(end(index + 1), anchors[index + 2]?.index ?? source.length))
+        explicit = explicit || (rightEnglish && cue != null)
+        mandatory = mandatory || (rightEnglish && cue != null && mandatoryPredicates.has(cue))
+        english = english || rightEnglish
         foreign = true
       }
     }
-    result.push({start: cefr.index, end: end(index), level: cefr[0].toUpperCase(), owner: english ? "english" : foreign ? "foreign" : "unbound"})
+    const owner = english ? "english" : foreign ? "foreign" : "unbound"
+    const cue = requirementPredicate(source.slice(end(index), anchors[index + 1]?.index ?? source.length))
+    explicit = owner === "english" && (explicit || cue != null)
+    mandatory = owner === "english" && (mandatory || (cue != null && mandatoryPredicates.has(cue)))
+    result.push({start: cefr.index, end: end(index), level: cefr[0].toUpperCase(), owner, explicit, mandatory})
   }
   return result
 }
@@ -95,6 +118,40 @@ export const englishAuditSchema = z.object({
 })
 export type EnglishAudit = z.infer<typeof englishAuditSchema>
 
+function sourceEvidence(request: AnalysisRequest) {
+  const sources = new Map<string, string>([["title", request.job.title], ["description", request.job.description], ...request.job.skills.map((skill, index): [string, string] => [`skills.${index}`, skill])])
+  return {sources, indexes: new Map([...sources].map(([field, source]) => [field, sourceLevelIndex(source)]))}
+}
+
+function bareEnglishSkill(source: string, item: LevelOccurrence): boolean {
+  const prefix = source.slice(0, item.start).split(/[ \t\r\n:=-]+/).filter(Boolean)
+  return prefix.length === 1 && /^(?:English|английск[а-яё]*)$/i.test(prefix[0]) && ["", "+"].includes(source.slice(item.end).trim())
+}
+
+function extractionConflict(proof: unknown, evidence: ReturnType<typeof sourceEvidence>): string | undefined {
+  const explicit = new Set<string>(), mandatory = new Set<string>()
+  for (const [field, index] of evidence.indexes) for (const item of index) {
+    const source = evidence.sources.get(field)!
+    const bareSkill = field.startsWith("skills.") && bareEnglishSkill(source, item)
+    if (item.owner === "english" && (item.explicit || bareSkill)) explicit.add(item.level)
+    if (item.owner === "english" && (item.mandatory || bareSkill)) mandatory.add(item.level)
+  }
+  if (!explicit.size) return undefined
+  const parsed = englishAuditSchema.safeParse(proof)
+  const extracted = new Set<string>(parsed.success && parsed.data.englishRequirementsComplete ? parsed.data.englishRequirements.map(item => item.level) : [])
+  const missing = [...explicit].filter(level => !extracted.has(level))
+  if (missing.length) return `Independently recheck the English audit: the extraction omits explicit English level(s) ${missing.sort().join(", ")}. Ambiguous language ownership cannot override explicit original English requirements. Return complete source-grounded requirements; do not copy the previous extraction.`
+  if (parsed.success) {
+    const required = parsed.data.englishRequirements.filter(item => item.required).map(item => ranks[item.level])
+    if (mandatory.size && Math.max(0, ...required) < Math.max(...[...mandatory].map(level => ranks[level as keyof typeof ranks]))) return "Independently recheck the English audit: its effective minimum is weaker than an explicit mandatory English requirement. A preferred entry cannot hide that mandatory minimum."
+  }
+  return undefined
+}
+
+export function englishAuditConflict(request: AnalysisRequest, proof: unknown): string | undefined {
+  return needsEnglishAudit(request) ? extractionConflict(proof, sourceEvidence(request)) : undefined
+}
+
 export const englishAuditInstructions = [
   "Independently extract EVERY English CEFR minimum from the original title, description and skills, with level (A1..C2), required (false for a preference), and an exact taskQuote containing that level.",
   "If taskQuote lacks the English/английский subject, set taskSource to its exact source path (title, description, or skills.N, zero-based) and languageContext to {source, quote} citing English, including from another task field. Link only quotes establishing the same English requirement; never borrow context for another language. Coordinated requirements can cite their shared English subject in taskQuote or languageContext.",
@@ -109,8 +166,9 @@ export const englishAuditInstructions = [
 function englishComparison(request: AnalysisRequest, proof: unknown) {
   const parsed = englishAuditSchema.safeParse(proof)
   if (!parsed.success || !parsed.data.englishRequirementsComplete || !request.profile.englishLevel) return undefined
-  const sources = new Map<string, string>([["title", request.job.title], ["description", request.job.description], ...request.job.skills.map((skill, index): [string, string] => [`skills.${index}`, skill])])
-  const indexes = new Map([...sources].map(([field, source]) => [field, sourceLevelIndex(source)]))
+  const evidence = sourceEvidence(request)
+  if (extractionConflict(parsed.data, evidence)) return undefined
+  const {sources, indexes} = evidence
   const required: number[] = [], preferred: number[] = []
   for (const item of parsed.data.englishRequirements) {
     const quoteSources = [...sources].filter(([field, source]) => (item.taskSource == null || item.taskSource === field) && source.includes(item.taskQuote))

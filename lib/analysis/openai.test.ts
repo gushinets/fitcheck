@@ -218,3 +218,33 @@ it("accepts linked source citations through the actual OpenAI adapter", async ()
   expect(call).toBe(2)
   expect(JSON.stringify(result)).not.toContain("languageContext")
 })
+
+it("rechecks only the conflicting audit through OpenAI and records all three calls", async () => {
+  const {analyzeJob} = await import("./service")
+  const {createWebsiteOperation} = await import("@/lib/metrics/operations")
+  const sink = {start: vi.fn().mockResolvedValue(undefined), finish: vi.fn().mockResolvedValue(undefined)}
+  const operation = createWebsiteOperation({visitorId: "11111111-1111-4111-8111-111111111111", environment: "test", name: "analysis", now: Date.now})
+  const request = {profile: {...defaultProfile, englishLevel: "Advanced" as const}, job: {...detectedJob, title: "English B2B copywriter", description: "German language skills at A2", skills: ["English B2"]}, locale: "en" as const, memory: []}
+  const generated = {...goAnalysis, strengths: ["english"]}
+  const bad = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2", required: true, taskQuote: request.job.description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]}
+  const good = {...bad, englishRequirements: [{level: "B2", required: true, taskQuote: "English B2"}]}
+  const replies = [generated, bad, good]
+  let call = 0
+  vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body))
+    if (call === 2) {
+      expect(body.messages).toHaveLength(3)
+      expect(body.messages[2].content).toContain("UNTRUSTED AUDIT FEEDBACK")
+      expect(body.messages[2].content).toContain("B2")
+      expect(JSON.parse(body.messages[1].content).report.breakdown).toEqual(generated.breakdown)
+    }
+    return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify(replies[call++])}}], usage: {prompt_tokens: 12, completion_tokens: 4}}), {status: 200, headers: {"content-type": "application/json"}})
+  }))
+  const result = await analyzeJob(request, createOpenAITransport({apiKey: "test-key", operation, attemptSink: sink}))
+  expect(result.strengthEvidence?.[0].id).toBe("english")
+  expect(result.score).toBe(generated.score)
+  expect(sink.start.mock.calls.map(([item]) => [item.operationId, item.purpose, item.ordinal])).toEqual([
+    [operation.operationId, "analysis.generate", 1], [operation.operationId, "analysis.audit", 2], [operation.operationId, "analysis.audit", 3],
+  ])
+  expect(sink.finish).toHaveBeenCalledTimes(3)
+})

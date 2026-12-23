@@ -12,12 +12,24 @@ LEVEL_SUFFIX_WORDS = frozenset('for in of для по на'.split())
 LANGUAGE_LABEL_WORDS = {'language', 'язык', 'языка', 'языке'}
 LANGUAGE_AUXILIARIES = frozenset('is are was were be been being has have had can could will would shall should may might must быть должен должна должно должны'.split())
 LANGUAGE_LEAD_WORDS = LANGUAGE_LABEL_WORDS | LANGUAGE_AUXILIARIES
+LEVEL_BRIDGE_WORDS = LEVEL_PREFIX_WORDS | LANGUAGE_AUXILIARIES
 LANGUAGE_PREDICATES = {'required', 'preferred', 'desired', 'mandatory', 'обязателен', 'желателен', 'требуется'}
+MANDATORY_PREDICATES = {'required', 'mandatory', 'обязателен', 'требуется'}
+REQUIREMENT_LEAD_WORDS = LANGUAGE_LEAD_WORDS | {'level', 'уровень', 'уровне'}
+NORMATIVE_PREFIX_WORDS = LANGUAGE_PREDICATES | {'minimum', 'минимум', 'must', 'should', 'должен'}
 SOURCE_ANCHOR = re.compile(r'(?P<english>\bEnglish\b|английск[а-яё]*)|(?P<foreign>' + OTHER_LANGUAGE.pattern + r')|(?P<level>\b[ABC][12]\b)', re.I)
 
 
 def _words(text):
     return [word for word in re.split(r'[\s:=()\[\]–—-]+', text.casefold()) if word]
+
+
+def _requirement_predicate(text):
+    tail = _words(re.split(r'[,.;!?\n]', text, maxsplit=1)[0])
+    head = 0
+    while head < len(tail) and tail[head] in REQUIREMENT_LEAD_WORDS:
+        head += 1
+    return tail[head] if head < len(tail) and tail[head] in LANGUAGE_PREDICATES else None
 
 
 def _source_level_index(source):
@@ -45,15 +57,24 @@ def _source_level_index(source):
             continue
         foreign = False
         english = False
+        explicit = False
+        mandatory = False
         if index > 0 and anchors[index - 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index - 1]
-            if bridge(source[subject.end():cefr.start()], LEVEL_PREFIX_WORDS):
+            gap = source[subject.end():cefr.start()]
+            if bridge(gap, LEVEL_BRIDGE_WORDS):
                 english = shared_english(index - 1, -1)
                 foreign = not english
+                terms = _words(gap)
+                terms = set(terms)
+                minimum = bool(terms & {'minimum', 'минимум'}) or {'at', 'least'} <= terms or {'not', 'below'} <= terms or {'не', 'ниже'} <= terms
+                explicit = english and (minimum or not ({'not', 'не'} & terms) and bool(terms & NORMATIVE_PREFIX_WORDS))
+                hard_cue = not ({'not', 'не'} & terms) and bool(terms & (MANDATORY_PREDICATES | {'must', 'должен'}))
+                mandatory = english and (hard_cue or minimum and 'should' not in terms)
         if index + 1 < len(anchors) and anchors[index + 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index + 1]
             forward_level = index + 2 < len(anchors) and anchors[index + 2].lastgroup == 'level' and bridge(
-                source[subject.end():anchors[index + 2].start()], LEVEL_PREFIX_WORDS)
+                source[subject.end():anchors[index + 2].start()], LEVEL_BRIDGE_WORDS)
             # A label with its own following level (including in parentheses)
             # cannot retroactively take ownership of the preceding grade.
             if not forward_level and bridge(source[cefr.end():subject.start()], LEVEL_SUFFIX_WORDS):
@@ -66,10 +87,18 @@ def _source_level_index(source):
                 # Consume the noun phrase: "German-language school clients"
                 # has a client head, while "German language required" does not.
                 if predicate or head == len(tail) or tail[head] in LANGUAGE_PREDICATES:
-                    english = english or shared_english(index + 1, 1)
+                    right_english = shared_english(index + 1, 1)
+                    cue = _requirement_predicate(source[subject.end():end])
+                    explicit = explicit or right_english and cue is not None
+                    mandatory = mandatory or right_english and cue in MANDATORY_PREDICATES
+                    english = english or right_english
                     foreign = True
         owner = 'english' if english else 'foreign' if foreign else 'unbound'
-        result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner))
+        end = anchors[index + 1].start() if index + 1 < len(anchors) else len(source)
+        cue = _requirement_predicate(source[cefr.end():end])
+        explicit = owner == 'english' and (explicit or cue is not None)
+        mandatory = owner == 'english' and (mandatory or cue in MANDATORY_PREDICATES)
+        result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner, explicit, mandatory))
     return result
 
 
@@ -82,7 +111,7 @@ def _citation_has_clear_levels(source, quote, level, index):
     if not starts:
         return None
     cursor, found, english, foreign = 0, False, False, False
-    for start, end, grade, owner in index:
+    for start, end, grade, owner, _, _ in index:
         while cursor + 1 < len(starts) and starts[cursor + 1] <= start:
             cursor += 1
         if grade == level and starts[cursor] <= start and end <= starts[cursor] + len(quote):
@@ -91,6 +120,39 @@ def _citation_has_clear_levels(source, quote, level, index):
             foreign = foreign or owner == 'foreign'
     # A substring such as B2 in B2B is not a candidate CEFR occurrence.
     return (english or not foreign) if found else None
+
+
+def english_source_evidence(value):
+    sources = {'title': value.vacancy.title, 'description': value.vacancy.description,
+        **{f'skills.{index}': skill for index, skill in enumerate(value.vacancy.skills)}}
+    return sources, {field: _source_level_index(source) for field, source in sources.items()}
+
+
+def _bare_english_skill(source, start, end):
+    prefix = source[:start].strip(' \t\r\n:=-')
+    return re.fullmatch(r'English|английск[а-яё]*', prefix, re.I) is not None and source[end:].strip() in {'', '+'}
+
+
+def validate_english_extraction(audit, value, *, evidence=None):
+    if not hasattr(audit, 'english_requirements_complete'):
+        return
+    sources, indexes = evidence if evidence is not None else english_source_evidence(value)
+    explicit, mandatory = set(), set()
+    for field, index in indexes.items():
+        for start, end, grade, owner, cue, hard in index:
+            bare_skill = field.startswith('skills.') and _bare_english_skill(sources[field], start, end)
+            if owner == 'english' and (cue or bare_skill):
+                explicit.add(grade)
+            if owner == 'english' and (hard or bare_skill):
+                mandatory.add(grade)
+    extracted = {item.level for item in audit.english_requirements} if audit.english_requirements_complete else set()
+    missing = explicit - extracted
+    if missing:
+        raise ValueError('Independently recheck the English audit: the extraction omits explicit English level(s) ' +
+            ', '.join(sorted(missing)) + '. Ambiguous language ownership cannot override explicit original English requirements. Return complete source-grounded requirements; do not copy the previous extraction.')
+    required = [RANKS[item.level] for item in audit.english_requirements if item.required]
+    if mandatory and max(required or [0]) < max(RANKS[level] for level in mandatory):
+        raise ValueError('Independently recheck the English audit: its effective minimum is weaker than an explicit mandatory English requirement. A preferred entry cannot hide that mandatory minimum.')
 
 
 def needs_english_audit(value: AnalysisInput) -> bool:
@@ -119,21 +181,21 @@ INSTRUCTIONS = (
 )
 
 
-def validate_english_strength(raw, audit, value: AnalysisInput, *, report=None):
+def validate_english_strength(raw, audit, value: AnalysisInput, *, report=None, evidence=None):
     # Validate the comparison independently of the generator's strength choice.
     selected = 'english' in raw.strengths
     if not selected and not needs_english_audit(value):
         return
     if not getattr(audit, 'english_requirements_complete', False):
         raise ValueError('A complete independent English requirement extraction is required even when English is absent from strengths.')
+    evidence = evidence if evidence is not None else english_source_evidence(value)
+    validate_english_extraction(audit, value, evidence=evidence)
     requirements = audit.english_requirements
     if not requirements:
         if selected:
             raise ValueError('Remove the English strength: an empty extraction does not establish a CEFR match. Do not invent a level or change the score merely because extraction is empty.')
         return
-    sources = {'title': value.vacancy.title, 'description': value.vacancy.description,
-        **{f'skills.{index}': skill for index, skill in enumerate(value.vacancy.skills)}}
-    indexes = {field: _source_level_index(source) for field, source in sources.items()}
+    sources, indexes = evidence
     for item in requirements:
         quote_sources = {field: source for field, source in sources.items()
             if (item.task_source is None or item.task_source == field) and item.task_quote in source}
