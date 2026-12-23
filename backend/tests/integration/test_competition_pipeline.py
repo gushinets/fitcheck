@@ -62,8 +62,13 @@ def test_extracted_competition_survives_draft_frozen_execution_and_history(profi
     admitted = client.post('/v1/analysis-jobs', headers={**headers, 'Idempotency-Key': name},
         json={'mode': 'account', 'vacancy': manual, 'profileRevision': '1', 'locale': 'en'})
     assert admitted.status_code == 202, admitted.text
+    audit_proof = {'supported': True, 'unsupportedClaims': []}
+    if name in ('lead', 'inline', 'manual'):
+        # These tasks mention English without an explicit CEFR minimum. The
+        # independent audit is required even with no selected English strength.
+        audit_proof.update(englishRequirementsComplete=True, englishRequirements=[])
     application, adapter = service(a.engine, [model_reply({**DATA['analysis'], 'score': 74, 'strengths': [], 'risks': []}),
-        model_reply({'supported': True, 'unsupportedClaims': []})])
+        model_reply(audit_proof)])
     lease = JobQueue(a.engine).claim()
     result = asyncio.run(FrozenJobExecutor(SimpleNamespace(analysis=application)).execute(lease))
     analysis_id = JobPublication(a.engine).succeed_analysis(lease, result)
