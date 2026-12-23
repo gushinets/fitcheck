@@ -531,3 +531,84 @@ def test_negated_english_skill_is_not_a_mandatory_floor():
     gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, proof]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert result.score == raw['score'] and len(adapter.calls) == 2
+
+
+PREFERRED_MINIMUMS = [
+    'Nice to have: English at least C1',
+    'English at least C1 preferred',
+    'English minimum C1 preferred',
+    'English not below C1 desired',
+    'Желателен английский не ниже C1',
+    'Английский не ниже C1 желателен',
+    'Nice to have:\nEnglish at least C1',
+    'English C1 preferred',
+]
+
+
+@pytest.mark.parametrize('preference', PREFERRED_MINIMUMS)
+@pytest.mark.parametrize('skill', [False, True])
+@pytest.mark.parametrize('selected', [False, True])
+def test_preferred_higher_minimum_does_not_override_required_b2(preference, skill, selected):
+    value = input_value(profile={'englishLevel': 'Upper Intermediate'}, vacancy={
+        'title': 'English B2 required', 'description': preference, 'skills': ['English C1'] if skill else []})
+    raw = {**DATA['analysis'], 'strengths': ['english'] if selected else [], 'summary': 'English B2 meets the required B2.'}
+    proof = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[
+        dict(level='B2', required=True, taskQuote=value.vacancy.title),
+        dict(level='C1', required=False, taskQuote=preference)])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, proof]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert result.score == raw['score'] and result.breakdown.english == raw['breakdown']['english']
+    assert bool(result.strengths) is selected
+    assert len(adapter.calls) == 2
+
+
+@pytest.mark.parametrize('description', [
+    'English B2 required, English at least C1 preferred.',
+    'Nice to have: English at least C1. English B2 required.',
+    'English B2 required; желателен английский не ниже C1.',
+    'English B2 required with preferred C1',
+    'English B2 required and C1 preferred',
+])
+def test_preference_context_is_scoped_to_its_own_grade(description):
+    value = input_value(profile={'englishLevel': 'Upper Intermediate'}, vacancy={
+        'title': 'Customer support', 'description': description, 'skills': ['English C1']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level=level, required=required, taskQuote=description) for level, required in [('B2', True), ('C1', False)]]))
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    validate_english_strength(raw, audit, value)
+    audit.english_requirements[0].required = False
+    with pytest.raises(ValueError, match='effective minimum'):
+        validate_english_strength(raw, audit, value)
+
+
+@pytest.mark.parametrize('title,description,skills,requirements', [
+    ('English at least B2', 'German C1 preferred', [], [('B2', 'English at least B2')]),
+    ('Customer support', 'German C1 preferred', ['English C1'], [('C1', 'English C1')]),
+    ('English C1 required', 'English C1 preferred', [], [('C1', 'English C1 required')]),
+    ('English B2 required', 'English C1', ['English C1'], [('B2', 'English B2 required'), ('C1', 'English C1')]),
+])
+def test_preferences_cannot_weaken_other_mandatory_evidence(title, description, skills, requirements):
+    from fitcheck_backend.analysis.english_audit import validate_english_extraction
+    value = input_value(vacancy=dict(title=title, description=description, skills=skills))
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level=level, required=False, taskQuote=quote) for level, quote in requirements]))
+    with pytest.raises(ValueError, match='effective minimum'):
+        validate_english_extraction(audit, value)
+
+
+@pytest.mark.parametrize('description', [
+    'English B2 required with preferred C1',
+    'English B2 required and C1 preferred',
+    'C1 preferred',
+])
+def test_linked_preference_does_not_make_a_bare_skill_mandatory(description):
+    value = input_value(profile={'englishLevel': 'Upper Intermediate'}, vacancy={
+        'title': 'English B2 required', 'description': description, 'skills': ['English C1']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote=value.vacancy.title),
+            dict(level='C1', required=False, taskQuote=description, taskSource='description', languageContext=dict(source='title', quote=value.vacancy.title))]))
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    validate_english_strength(raw, audit, value)
+    audit.english_requirements[0].required = False
+    with pytest.raises(ValueError, match='effective minimum'):
+        validate_english_strength(raw, audit, value)

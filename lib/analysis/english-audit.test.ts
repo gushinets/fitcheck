@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest"
 import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
 import { analyzeJob, type AnalysisTransport } from "./service"
-import { englishAuditAllowsStrength } from "./english-audit"
+import { englishAuditAllowsStrength, englishAuditConflict } from "./english-audit"
 import type { AnalysisRequest } from "@/lib/types"
 
 const cases = [
@@ -400,4 +400,64 @@ it("does not turn a negated English skill into a mandatory floor", async () => {
   const result = await analyzeJob(request, transport)
   expect(result.score).toBe(raw.score)
   expect(transport.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  "Nice to have: English at least C1", "English at least C1 preferred", "English minimum C1 preferred",
+  "English not below C1 desired", "Желателен английский не ниже C1", "Английский не ниже C1 желателен",
+  "Nice to have:\nEnglish at least C1", "English C1 preferred",
+].flatMap(preference => [false, true].flatMap(skill => [false, true].map(selected => ({preference, skill, selected})))))("does not promote preferred C1 above mandatory B2: $preference (skill: $skill, selected: $selected)", async ({preference, skill, selected}) => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Upper Intermediate"}, job: {...detectedJob, title: "English B2 required", description: preference, skills: skill ? ["English C1"] : []}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [
+    {level: "B2" as const, required: true, taskQuote: request.job.title},
+    {level: "C1" as const, required: false, taskQuote: preference},
+  ]}
+  expect(englishAuditAllowsStrength(request, proof)).toBe(true)
+  const raw = {...goAnalysis, strengths: selected ? ["english"] : [], summary: "English B2 meets the required B2."}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof)})
+  const result = await analyzeJob(request, transport)
+  expect(result.score).toBe(raw.score)
+  expect(result.breakdown.english).toBe(raw.breakdown.english)
+  expect(result.strengthEvidence?.some(fact => fact.id === "english") ?? false).toBe(selected)
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  "English B2 required, English at least C1 preferred.",
+  "Nice to have: English at least C1. English B2 required.",
+  "English B2 required; желателен английский не ниже C1.",
+  "English B2 required with preferred C1",
+  "English B2 required and C1 preferred",
+])("scopes preference context to its own grade: %s", description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Upper Intermediate"}, job: {...detectedJob, title: "Customer support", description, skills: ["English C1"]}, locale: "en", memory: []}
+  const proof = {englishRequirementsComplete: true, englishRequirements: [
+    {level: "B2" as const, required: true, taskQuote: description},
+    {level: "C1" as const, required: false, taskQuote: description},
+  ]}
+  expect(englishAuditAllowsStrength(request, proof)).toBe(true)
+  proof.englishRequirements[0].required = false
+  expect(englishAuditConflict(request, proof)).toContain("effective minimum")
+})
+
+it.each([
+  {title: "English at least B2", description: "German C1 preferred", skills: [], levels: ["B2"]},
+  {title: "Customer support", description: "German C1 preferred", skills: ["English C1"], levels: ["C1"]},
+  {title: "English C1 required", description: "English C1 preferred", skills: [], levels: ["C1"]},
+  {title: "English B2 required", description: "English C1", skills: ["English C1"], levels: ["B2", "C1"]},
+])("does not weaken unrelated mandatory evidence: $title / $description", ({title, description, skills, levels}) => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title, description, skills}, locale: "en", memory: []}
+  const proof = {englishRequirementsComplete: true, englishRequirements: levels.map(level => ({level, required: false, taskQuote: level === "B2" ? title : skills[0] ?? title}))}
+  expect(englishAuditConflict(request, proof)).toContain("effective minimum")
+})
+
+it.each(["English B2 required with preferred C1", "English B2 required and C1 preferred", "C1 preferred"])("does not let a bare skill override a linked preference: %s", description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Upper Intermediate"}, job: {...detectedJob, title: "English B2 required", description, skills: ["English C1"]}, locale: "en", memory: []}
+  const proof = {englishRequirementsComplete: true, englishRequirements: [
+    {level: "B2" as const, required: true, taskQuote: request.job.title},
+    {level: "C1" as const, required: false, taskQuote: description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}},
+  ]}
+  expect(englishAuditAllowsStrength(request, proof)).toBe(true)
+  proof.englishRequirements[0].required = false
+  expect(englishAuditConflict(request, proof)).toContain("effective minimum")
 })

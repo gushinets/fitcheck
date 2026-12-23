@@ -9,11 +9,14 @@ const levelPrefixWords = new Set("a an the cefr language proficiency level at le
 const levelSuffixWords = new Set("for in of для по на".split(" "))
 const languageLabelWords = new Set(["language", "язык", "языка", "языке"])
 const languageAuxiliaries = new Set("is are was were be been being has have had can could will would shall should may might must быть должен должна должно должны".split(" "))
-const levelBridgeWords = new Set([...levelPrefixWords, ...languageAuxiliaries])
 const languagePredicates = new Set(["required", "preferred", "desired", "mandatory", "обязателен", "желателен", "требуется"])
 const mandatoryPredicates = new Set(["required", "mandatory", "обязателен", "требуется"])
+const levelBridgeWords = new Set([...levelPrefixWords, ...languageAuxiliaries, ...languagePredicates])
+const preference = String.raw`\b(?:preferred|desired|nice\s+to\s+have)\b|желател[а-яё]*`
+const preferenceCue = new RegExp(preference, "i")
+const preferencePrefix = new RegExp(`(?:${preference})[\\s:–—-]*$`, "i")
 const sourceAnchor = `(?<english>\\bEnglish\\b|английск[а-яё]*)|(?<foreign>${otherLanguage.source})|(?<level>\\b[ABC][12]\\b)`
-type LevelOccurrence = {start: number; end: number; level: string; owner: "english" | "foreign" | "unbound"; explicit: boolean; mandatory: boolean}
+type LevelOccurrence = {start: number; end: number; level: string; owner: "english" | "foreign" | "unbound"; explicit: boolean; mandatory: boolean; preferred: boolean}
 const words = (text: string) => text.toLowerCase().split(/[\s:=()[\]–—-]+/).filter(Boolean)
 
 function requirementPredicate(text: string): string | undefined {
@@ -42,18 +45,25 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
     return false
   }
   const result: LevelOccurrence[] = []
+  let previousSubject: number | undefined
   for (let index = 0; index < anchors.length; index += 1) {
-    if (kind(index) !== "level") continue
+    if (kind(index) !== "level") {
+      previousSubject = index
+      continue
+    }
     const cefr = anchors[index]
     let foreign = false, english = false, explicit = false, mandatory = false
+    let englishSubjectIndex: number | undefined
+    let hardCue = false
     const gap = isSubject(index - 1) ? source.slice(end(index - 1), cefr.index) : ""
     if (isSubject(index - 1) && bridge(gap, levelBridgeWords)) {
       english = sharedEnglish(index - 1, -1)
       foreign = !english
+      if (english) englishSubjectIndex = index - 1
       const terms = new Set(words(gap))
       const minimum = terms.has("minimum") || terms.has("минимум") || (terms.has("at") && terms.has("least")) || (terms.has("not") && terms.has("below")) || (terms.has("не") && terms.has("ниже"))
       explicit = english && (minimum || (!terms.has("not") && !terms.has("не") && [...terms].some(word => languagePredicates.has(word) || ["minimum", "минимум", "must", "should", "должен"].includes(word))))
-      const hardCue = !terms.has("not") && !terms.has("не") && [...terms].some(word => mandatoryPredicates.has(word) || ["must", "должен"].includes(word))
+      hardCue = !terms.has("not") && !terms.has("не") && [...terms].some(word => mandatoryPredicates.has(word) || ["must", "должен"].includes(word))
       mandatory = english && (hardCue || (minimum && !terms.has("should")))
     }
     const forwardLevel = isSubject(index + 1) && index + 2 < anchors.length && kind(index + 2) === "level" && bridge(source.slice(end(index + 1), anchors[index + 2].index), levelBridgeWords)
@@ -70,16 +80,33 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
         const rightEnglish = sharedEnglish(index + 1, 1)
         const cue = requirementPredicate(source.slice(end(index + 1), anchors[index + 2]?.index ?? source.length))
         explicit = explicit || (rightEnglish && cue != null)
-        mandatory = mandatory || (rightEnglish && cue != null && mandatoryPredicates.has(cue))
+        hardCue = hardCue || (rightEnglish && cue != null && mandatoryPredicates.has(cue))
+        mandatory = mandatory || hardCue
         english = english || rightEnglish
+        if (rightEnglish) englishSubjectIndex = index + 1
         foreign = true
       }
     }
     const owner = english ? "english" : foreign ? "foreign" : "unbound"
     const cue = requirementPredicate(source.slice(end(index), anchors[index + 1]?.index ?? source.length))
     explicit = owner === "english" && (explicit || cue != null)
-    mandatory = owner === "english" && (mandatory || (cue != null && mandatoryPredicates.has(cue)))
-    result.push({start: cefr.index, end: end(index), level: cefr[0].toUpperCase(), owner, explicit, mandatory})
+    hardCue = owner === "english" && (hardCue || (cue != null && mandatoryPredicates.has(cue)))
+    mandatory = owner === "english" && (mandatory || hardCue)
+    let preferred = false
+    if (englishSubjectIndex != null || (owner === "unbound" && (previousSubject == null || kind(previousSubject) === "english"))) {
+      // A neighbouring subject/CEFR bounds preference context; do not use
+      // unrelated preferences elsewhere in the vacancy as role evidence.
+      const subjectIndex = englishSubjectIndex ?? index
+      const label = anchors[subjectIndex]
+      const left = subjectIndex > 0 ? end(subjectIndex - 1) : 0
+      const right = anchors[Math.max(index, subjectIndex) + 1]?.index ?? source.length
+      const phrase = source.slice(Math.min(label.index, cefr.index), right).split(/[,.;!?\n]/, 1)[0]
+      // A following preference cannot cancel this grade's own required predicate.
+      preferred = preferencePrefix.test(source.slice(left, label.index)) || (!hardCue && preferenceCue.test(phrase))
+    }
+    explicit = explicit || (owner === "english" && preferred)
+    mandatory = mandatory && !preferred
+    result.push({start: cefr.index, end: end(index), level: cefr[0].toUpperCase(), owner, explicit, mandatory, preferred})
   }
   return result
 }
@@ -130,11 +157,12 @@ function bareEnglishSkill(source: string, item: LevelOccurrence): boolean {
 
 function extractionConflict(proof: unknown, evidence: ReturnType<typeof sourceEvidence>): string | undefined {
   const explicit = new Set<string>(), mandatory = new Set<string>()
+  const preferences = new Set([...evidence.indexes.values()].flat().filter(item => item.owner !== "foreign" && item.preferred).map(item => item.level))
   for (const [field, index] of evidence.indexes) for (const item of index) {
     const source = evidence.sources.get(field)!
     const bareSkill = field.startsWith("skills.") && bareEnglishSkill(source, item)
     if (item.owner === "english" && (item.explicit || bareSkill)) explicit.add(item.level)
-    if (item.owner === "english" && (item.mandatory || bareSkill)) mandatory.add(item.level)
+    if (item.owner === "english" && (item.mandatory || (bareSkill && !preferences.has(item.level)))) mandatory.add(item.level)
   }
   if (!explicit.size) return undefined
   const parsed = englishAuditSchema.safeParse(proof)
@@ -154,6 +182,7 @@ export function englishAuditConflict(request: AnalysisRequest, proof: unknown): 
 
 export const englishAuditInstructions = [
   "Independently extract EVERY English CEFR minimum from the original title, description and skills, with level (A1..C2), required (false for a preference), and an exact taskQuote containing that level.",
+  "Determine required from the whole local phrase: at least/не ниже inside Nice to have/preferred/желателен remains a preference. A bare skills tag does not override an explicit preference for the same English grade; do not weaken independent mandatory evidence.",
   "If taskQuote lacks the English/английский subject, set taskSource to its exact source path (title, description, or skills.N, zero-based) and languageContext to {source, quote} citing English, including from another task field. Link only quotes establishing the same English requirement; never borrow context for another language. Coordinated requirements can cite their shared English subject in taskQuote or languageContext.",
   "Inspect the original field beyond citation boundaries: a shortened A2 quote cannot hide its German subject, including CEFR annotations. Distinguish language proficiency from complete client noun phrases such as German-language school clients.",
   "Resolve coordinated subjects and modalities semantically, including reading/speaking and чтение/устно. English B2 and C1 для немецкого means English B2 only. English A2 reading and B2 speaking means two English requirements, A2 and B2.",
