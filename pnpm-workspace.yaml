@@ -1,5 +1,9 @@
 overrides:
-  "@typescript-eslint/typescript-estree>minimatch": "^11.0.12"
-  "eslint>cross-spawn": "^7.1.2"
-  "jsdom>ws": "^8.23.1"
-  "parse5": "^8.1.1"
+  '@typescript-eslint/typescript-estree>minimatch': ^11.0.12
+  domutils: 4.1.2
+  eslint>cross-spawn: ^7.1.2
+  jsdom>ws: ^8.23.1
+  parse5: ^8.1.1
+
+patchedDependencies:
+  domutils@4.1.2: patches/domutils@4.1.2.patch
