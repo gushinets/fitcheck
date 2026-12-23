@@ -13,10 +13,10 @@ function value(value: string | number | undefined) {
   return value === undefined || value === "" ? "not provided" : String(value)
 }
 
-export function buildAnalysisPrompt(request: AnalysisRequest): AnalysisPrompt {
+export function buildAnalysisPrompt(request: AnalysisRequest, {englishAudit = false}: {englishAudit?: boolean} = {}): AnalysisPrompt {
   const { profile, job, memory, locale } = request
   const language = locale === "ru" ? "Russian" : "English"
-  const strengthFacts = buildStrengthEvidence(request)
+  const strengthFacts = buildStrengthEvidence(request, {englishAudit})
   const memoryText = memory.length
     ? memory
         .map(

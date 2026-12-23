@@ -32,3 +32,18 @@ class AuditedRequirement(UnverifiedRequirement):
 
 class RequirementGroundingAudit(GroundingAudit):
     unverified_requirements: Annotated[list[AuditedRequirement], Field(max_length=10)]
+
+
+class EnglishRequirement(DTO):
+    level: Literal['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+    required: StrictBool
+    task_quote: text(500)
+
+
+class EnglishGroundingAudit(GroundingAudit):
+    english_requirements_complete: StrictBool
+    english_requirements: Annotated[list[EnglishRequirement], Field(max_length=20)]
+
+
+class CompleteGroundingAudit(RequirementGroundingAudit, EnglishGroundingAudit):
+    pass

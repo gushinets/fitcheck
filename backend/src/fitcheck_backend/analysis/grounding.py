@@ -4,7 +4,7 @@ from .english import required_english_rank
 from .currency import compare_hourly_rate, format_money
 
 
-def build_strength_evidence(value: AnalysisInput) -> list[StrengthFact]:
+def build_strength_evidence(value: AnalysisInput, *, english_audit: bool = False) -> list[StrengthFact]:
     p, job, ru = value.profile, value.vacancy, value.locale == 'ru'
     facts = []
     def matching(pattern, *, include_skills=False):
@@ -31,7 +31,9 @@ def build_strength_evidence(value: AnalysisInput) -> list[StrengthFact]:
         facts.append(StrengthFact('experience', f'В профиле указан общий опыт: {years} лет. Опыт именно в этой задаче не подтверждён.' if ru else f'Your profile reports {years} years of overall experience; task-specific experience is not established.', ['experienceYears'], ['experienceLevel'] if job.experience_level else experience))
     english = matching(r'\bEnglish\b|английск', include_skills=True)
     ranks = {'Basic': 2, 'Intermediate': 3, 'Upper Intermediate': 4, 'Advanced': 5, 'Fluent': 6}
-    required = required_english_rank([job.title, job.description, *job.skills])
+    # Audited execution collects a provisional profile fact; its independent
+    # English extraction and numeric admission happen before publication.
+    required = 0 if english_audit else required_english_rank([job.title, job.description, *job.skills])
     if english and p.english_level and required is not None and ranks[p.english_level] >= required:
         facts.append(StrengthFact('english', f'Указанный в профиле уровень английского: {p.english_level}.' if ru else f'Your reported English level is {p.english_level}.', ['englishLevel'], english))
     remote = matching(r'\b(?:work(?:ing)?\s+remotely|remote\s+(?:work|job|role|position)|work\s*(?:format|mode|location)\s*:\s*remote)\b|удал[её]нн[^\W_]*\s+(?:работ|формат)')

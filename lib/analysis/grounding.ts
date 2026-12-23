@@ -15,7 +15,7 @@ function mentions(text: string, value: string) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text)
 }
 
-export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] {
+export function buildStrengthEvidence(request: AnalysisRequest, {englishAudit = false}: {englishAudit?: boolean} = {}): StrengthFact[] {
   const { profile, job, locale } = request
   const ru = locale === "ru"
   const facts: StrengthFact[] = []
@@ -50,7 +50,8 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
   }
   const englishFields = matchingFields(/\bEnglish\b|английск/i, true)
   const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
-  const required = requiredEnglishRank([job.title, job.description, ...job.skills])
+  // Provisional profile facts are admitted only after the structured audit.
+  const required = englishAudit ? 0 : requiredEnglishRank([job.title, job.description, ...job.skills])
   if (englishFields.length && profile.englishLevel && required !== null && ranks[profile.englishLevel] >= required) {
     facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: englishFields })
   }

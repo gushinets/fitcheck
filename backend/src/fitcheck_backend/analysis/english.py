@@ -1,4 +1,4 @@
-"""CEFR evidence tied to English; explicit requirements precede preferences."""
+"""Legacy/offline filter; audited production admission uses english_audit.py."""
 import re
 
 ENGLISH = re.compile(r'\bEnglish\b|английск[а-яё]*', re.I)
@@ -66,7 +66,9 @@ def foreign_owns_level(text: str, level) -> bool:
     for language in (before, after):
         if language is not None:
             bridge = text[language.end():level.start()] if language.end() <= level.start() else text[level.end():language.start()]
-            if is_annotation(bridge + level.group()):
+            suffix = text[language.end():].strip()
+            named_language = bridge.strip().casefold() in {'for', 'для', 'по', 'in'} and (not suffix or SOFT.fullmatch(suffix) or HARD.fullmatch(suffix))
+            if is_annotation(bridge + level.group()) or named_language:
                 return True
     return False
 
@@ -90,7 +92,7 @@ def orphan_language_requirement(text: str, level) -> bool:
     if not annotation:
         return False
     suffix = text[level.end():].strip()
-    purpose = suffix.split()[0].casefold() in {'for', 'для'} if suffix else False
+    purpose = suffix.split()[0].casefold() in {'for', 'для', 'speaking', 'reading', 'writing', 'listening', 'oral', 'written', 'устно', 'письменно'} if suffix else False
     return bool(prefix.strip(':=–—-')) or not suffix or purpose or bool(SOFT.match(suffix) or HARD.match(suffix))
 
 

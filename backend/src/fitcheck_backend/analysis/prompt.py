@@ -69,8 +69,8 @@ REQUIREMENT_AUDIT_INSTRUCTIONS = (
 )
 
 
-def build_analysis_prompt(value: AnalysisInput) -> AnalysisPrompt:
-    facts = build_strength_evidence(value)
+def build_analysis_prompt(value: AnalysisInput, *, english_audit: bool = False) -> AnalysisPrompt:
+    facts = build_strength_evidence(value, english_audit=english_audit)
     competition = assess_competition(value.vacancy)
     # JSON framing preserves delimiters/newlines inside untrusted strings as data.
     data = {'profile': value.profile.model_dump(mode='json', by_alias=True),

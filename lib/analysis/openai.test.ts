@@ -153,3 +153,24 @@ it('test_analysis_audit_and_retry_are_three_calls_one_operation', async () => {
     [context.operationId,'analysis.generate',1],[context.operationId,'analysis.generate',2],[context.operationId,'analysis.audit',3],
   ])
 })
+
+it.each([true, false])("requires structured English proof from the actual OpenAI adapter (%s)", async complete => {
+  vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body))
+    expect(body.messages[0].content).toContain("englishRequirementsComplete")
+    expect(body.messages[0].content).toContain("speaking")
+    const schema = JSON.parse(body.messages[0].content.split("Final response schema: ")[1])
+    expect(schema.required).toEqual(expect.arrayContaining(["supported", "unsupportedClaims", "englishRequirementsComplete", "englishRequirements"]))
+    const data = JSON.parse(body.messages[1].content)
+    expect(data.locale).toBe("ru")
+    expect(data.report.strengthIds).toContain("english")
+    const proof = complete ? {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: "English B2 speaking"}]} : {}
+    return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({supported: true, unsupportedClaims: [], ...proof})}}]}), {status: 200, headers: {"content-type": "application/json"}})
+  }))
+  const transport = createOpenAITransport({apiKey: "test-key"})
+  expect(transport.structuredEnglishAudit).toBe(true)
+  const request = {profile: defaultProfile, job: {...detectedJob, description: "English B2 speaking"}, locale: "ru" as const, memory: []}
+  const analysis = {...goAnalysis, strengthEvidence: [{id: "english", profileFields: ["englishLevel"], taskFields: ["description"]}]}
+  if (complete) await expect(transport.verifyGrounding!(request, analysis)).resolves.toMatchObject({englishRequirementsComplete: true})
+  else await expect(transport.verifyGrounding!(request, analysis)).rejects.toMatchObject({code: "invalid_output"})
+})

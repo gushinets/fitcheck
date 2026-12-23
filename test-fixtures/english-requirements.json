@@ -738,5 +738,29 @@
       "English A2 for reading or B2 for calls."
     ],
     "rank": null
+  },
+  {
+    "texts": [
+      "Английский B2 обязателен и C1 для немецкого."
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English A2 reading and B2 speaking"
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "Английский A2 для чтения и B2 устно"
+    ],
+    "rank": 4
+  },
+  {
+    "texts": [
+      "English B2 required for German customers."
+    ],
+    "rank": 4
   }
 ]

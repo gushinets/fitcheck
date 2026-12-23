@@ -5,7 +5,8 @@ from ..llm.types import OperationContext
 from ..contracts.domain import FitAnalysis
 from .types import AnalysisInput
 from .prompt import build_analysis_prompt, AUDIT_INSTRUCTIONS, REQUIREMENT_AUDIT_INSTRUCTIONS
-from .schemas import RawFitAnalysis, GroundingAudit, RequirementGroundingAudit
+from .schemas import RawFitAnalysis, GroundingAudit, RequirementGroundingAudit, EnglishGroundingAudit, CompleteGroundingAudit
+from .english_audit import INSTRUCTIONS as ENGLISH_AUDIT_INSTRUCTIONS, validate_english_strength
 from .normalize import normalize_analysis, validate_requirement_coverage
 
 
@@ -15,7 +16,7 @@ class AnalysisExecutor:
         self.structured = StructuredExecutor(gateway)
 
     async def run(self, context: OperationContext, value: AnalysisInput) -> FitAnalysis:
-        prompt = build_analysis_prompt(value)
+        prompt = build_analysis_prompt(value, english_audit=True)
         needs_requirement_audit = value.profile.experience_years is None or value.profile.english_level is None or not value.profile.work_formats
         audit_schema = RequirementGroundingAudit if needs_requirement_audit else GroundingAudit
         audit_instructions = AUDIT_INSTRUCTIONS + (REQUIREMENT_AUDIT_INSTRUCTIONS if needs_requirement_audit else "")
@@ -26,13 +27,16 @@ class AnalysisExecutor:
                 report = normalize_analysis(raw, prompt.strength_facts, competition=prompt.competition, locale=value.locale, value=value)
             except ValueError as error:
                 raise ValueError(str(error)) from None
-            audit = await self.structured.run(context=context, schema=audit_schema, operation='analysis.audit',
-                instructions=audit_instructions, input=json.dumps({
+            english_selected = 'english' in raw.strengths
+            schema = (CompleteGroundingAudit if needs_requirement_audit else EnglishGroundingAudit) if english_selected else audit_schema
+            instructions = audit_instructions + (ENGLISH_AUDIT_INSTRUCTIONS if english_selected else '')
+            audit = await self.structured.run(context=context, schema=schema, operation='analysis.audit',
+                instructions=instructions, input=json.dumps({
                     'locale':value.locale,
                     'profile':value.profile.model_dump(mode='json',by_alias=True),
                     'task':value.vacancy.model_dump(mode='json',by_alias=True),
                     'competition':prompt.competition.context(),
-                    'report':{'score':report.score,'status':report.status,'label':report.label,
+                    'report':{'strengthIds':raw.strengths,'score':report.score,'status':report.status,'label':report.label,
                         'summary':report.summary,'risks':report.risks,
                         'unverifiedRequirements':[item.model_dump(mode='json', by_alias=True) for item in report.unverified_requirements],
                         'fitCondition':report.fit_condition,
@@ -40,6 +44,7 @@ class AnalysisExecutor:
                 max_tokens=context.policy.audit_max_tokens)
             try:
                 verified = validate_requirement_coverage(raw, audit.output, value, prompt.strength_facts)
+                validate_english_strength(raw, audit.output, value)
             except ValueError:
                 await self.gateway.areject(audit.reply)
                 raise

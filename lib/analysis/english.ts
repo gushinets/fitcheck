@@ -1,5 +1,5 @@
-// CEFR evidence is associated with English, with explicit requirements taking
-// precedence over preferences. The model still judges the full task semantics.
+// Legacy/offline compatibility filter. Real OpenAI transports use structured
+// English extraction and deterministic admission from english-audit.ts.
 const english = /\bEnglish\b|английск[а-яё]*/gi
 const level = /\b[ABC][12]\b\+?/gi
 const clauseBoundary = /[\/|,;.!?\n]|\s+(?:and|but|or|и|но|или)\s+/i
@@ -69,7 +69,9 @@ function foreignOwnsLevel(text: string, cefr: RegExpExecArray): boolean {
     const bridge = language.index + language[0].length <= cefr.index
       ? text.slice(language.index + language[0].length, cefr.index)
       : text.slice(cefr.index + cefr[0].length, language.index)
-    return isAnnotation(bridge + cefr[0])
+    const suffix = text.slice(language.index + language[0].length).trim()
+    const namedLanguage = ["for", "для", "по", "in"].includes(bridge.trim().toLowerCase()) && (!suffix || new RegExp(`^(?:${soft.source}|${hard.source})$`, "i").test(suffix))
+    return isAnnotation(bridge + cefr[0]) || namedLanguage
   })
 }
 
@@ -88,7 +90,7 @@ function orphanLanguageRequirement(text: string, cefr: RegExpExecArray): boolean
     isAnnotation(prefix.slice(prefixQualifier[0].length) + cefr[0]))
   if (!annotation) return false
   const suffix = text.slice(cefr.index + cefr[0].length).trim()
-  const purpose = ["for", "для"].includes(suffix.split(/\s+/)[0].toLowerCase())
+  const purpose = ["for", "для", "speaking", "reading", "writing", "listening", "oral", "written", "устно", "письменно"].includes(suffix.split(/\s+/)[0].toLowerCase())
   return !!prefix.replace(/[:=–—-]/g, "").trim() || !suffix || purpose ||
     new RegExp(`^(?:${soft.source}|${hard.source})`, "i").test(suffix)
 }

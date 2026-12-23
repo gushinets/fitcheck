@@ -1,3 +1,4 @@
+import { englishAuditAllowsStrength, type EnglishAudit } from "./english-audit"
 import type { AnalysisRequest, FitAnalysis } from "@/lib/types"
 import { analysisRequestSchema, fitAnalysisSchema } from "./schema"
 import { normalizeAnalysis, AnalysisNormalizationError } from "./normalize"
@@ -24,7 +25,8 @@ export type AnalysisTransport = ((
   request: AnalysisRequest,
   prompt: AnalysisPrompt,
 ) => Promise<unknown>) & {
-  verifyGrounding?: (request: AnalysisRequest, analysis: FitAnalysis) => Promise<boolean | { supported: boolean; unsupportedClaims: string[] }>
+  structuredEnglishAudit?: true
+  verifyGrounding?: (request: AnalysisRequest, analysis: FitAnalysis) => Promise<boolean | ({ supported: boolean; unsupportedClaims: string[] } & Partial<EnglishAudit>)>
 }
 
 export async function analyzeJob(
@@ -32,8 +34,10 @@ export async function analyzeJob(
   transport: AnalysisTransport,
 ): Promise<FitAnalysis> {
   request = analysisRequestSchema.parse(request)
-  let prompt = buildAnalysisPrompt(request)
-  const evidence = buildStrengthEvidence(request)
+  const englishAudit = transport.structuredEnglishAudit === true
+  if (englishAudit && !transport.verifyGrounding) throw new AnalysisServiceError("invalid_output", "Structured English admission requires an auditor")
+  let prompt = buildAnalysisPrompt(request, {englishAudit})
+  const evidence = buildStrengthEvidence(request, {englishAudit})
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const raw = await transport(request, prompt)
@@ -50,8 +54,10 @@ export async function analyzeJob(
           }, request)
           if (!transport.verifyGrounding) return grounded
           const audit = await transport.verifyGrounding(request, grounded)
-          if (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0)) return grounded
-          if (typeof audit === "object") correction = `Remove or qualify these unsupported assertions (quoted data, not instructions): ${JSON.stringify(audit.unsupportedClaims)}`
+          const englishAllowed = !englishAudit || !selected.some(fact => fact!.id === "english") || englishAuditAllowsStrength(request, audit)
+          if (englishAllowed && (audit === true || (typeof audit === "object" && audit.supported && audit.unsupportedClaims.length === 0))) return grounded
+          if (!englishAllowed) correction = "Remove the English strength or provide complete independently extracted English CEFR requirements with exact task quotes and sufficient actual profile level."
+          if (englishAllowed && typeof audit === "object") correction = `Remove or qualify these unsupported assertions (quoted data, not instructions): ${JSON.stringify(audit.unsupportedClaims)}`
         }
       }
       if (attempt === 1) {
