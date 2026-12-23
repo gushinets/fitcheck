@@ -102,3 +102,56 @@ def test_repeated_empty_extraction_fails_closed():
     with pytest.raises(LlmError) as error:
         asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert error.value.code == 'invalid_output'
+
+
+@pytest.mark.parametrize('description,quote', [
+    ('German A2 required. English B2 required.', 'German A2 required.'),
+    ('Немецкий A2 обязателен. Английский B2 обязателен.', 'Немецкий A2 обязателен.'),
+])
+@pytest.mark.parametrize('repeat_invalid', [False, True])
+def test_other_language_quote_cannot_confirm_english(description, quote, repeat_invalid):
+    from fitcheck_backend.llm.errors import LlmError
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={'description': description})
+    generated = {**DATA['analysis'], 'strengths': ['skill:0', 'english'], 'risks': []}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='A2', required=True, taskQuote=quote)])
+    corrected = {**generated, 'strengths': ['skill:0']}
+    outputs = [generated, audit, generated if repeat_invalid else corrected,
+        audit if repeat_invalid else dict(supported=True, unsupportedClaims=[])]
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in outputs])
+    if repeat_invalid:
+        with pytest.raises(LlmError) as error:
+            asyncio.run(AnalysisExecutor(gateway).run(context, value))
+        assert error.value.code == 'invalid_output'
+    else:
+        result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+        assert [fact.id for fact in result.strength_evidence] == ['skill:0']
+        assert result.score == generated['score']
+        assert result.risks == []
+        assert result.unverified_requirements == []
+    assert len(adapter.calls) == 4
+
+
+@pytest.mark.parametrize('source', ['title', 'description', 'skills'])
+@pytest.mark.parametrize('quote', ['english B2 required', 'АНГЛИЙСКИЙ B2 обязателен'])
+@pytest.mark.parametrize('profile,allowed', [('Basic', False), ('Upper Intermediate', True), ('Advanced', True)])
+def test_explicit_english_subject_evidence_from_each_source(source, quote, profile, allowed):
+    value = input_value(profile={'englishLevel': profile}, vacancy={
+        'description': 'German A2 required.', source: [quote] if source == 'skills' else quote})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote=quote)]))
+    if allowed:
+        validate_english_strength(raw, audit, value)
+    else:
+        with pytest.raises(ValueError):
+            validate_english_strength(raw, audit, value)
+
+
+def test_bare_cefr_quote_cannot_borrow_english_subject_from_other_sources():
+    value = input_value(vacancy={'title': 'English', 'description': 'B2 required'})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='B2 required')]))
+    with pytest.raises(ValueError):
+        validate_english_strength(raw, audit, value)

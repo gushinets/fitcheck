@@ -73,3 +73,44 @@ it("fails closed if generation and audit keep returning English with no requirem
   })
   await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
 })
+
+it.each([
+  {description: "German A2 required. English B2 required.", taskQuote: "German A2 required."},
+  {description: "Немецкий A2 обязателен. Английский B2 обязателен.", taskQuote: "Немецкий A2 обязателен."},
+])("rejects foreign-language evidence and recovers without changing the score: $description", async ({description, taskQuote}) => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, description}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2" as const, required: true, taskQuote}]}
+  expect(englishAuditAllowsStrength(request, proof)).toBe(false)
+  let generation = 0
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
+    structuredEnglishAudit: true as const,
+    verifyGrounding: vi.fn(async () => proof),
+  })
+  const result = await analyzeJob(request, transport)
+  expect(result.strengthEvidence?.map(fact => fact.id)).toEqual(["skill:0"])
+  expect(result.score).toBe(goAnalysis.score)
+  expect(result.risks).toEqual([])
+  expect(transport).toHaveBeenCalledTimes(2)
+
+  const repeated: AnalysisTransport = Object.assign(async () => ({...goAnalysis, strengths: ["english"]}), {
+    structuredEnglishAudit: true as const,
+    verifyGrounding: async () => proof,
+  })
+  await expect(analyzeJob(request, repeated)).rejects.toMatchObject({code: "invalid_output"})
+})
+
+for (const source of ["title", "description", "skills"] as const) {
+  it.each(["english B2 required", "АНГЛИЙСКИЙ B2 обязателен"])(`admits sufficient English from ${source}, with foreign-language context: %s`, taskQuote => {
+    const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, description: "German A2 required.", [source]: source === "skills" ? [taskQuote] : taskQuote}, locale: "en", memory: []}
+    const proof = {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote}]}
+    expect(englishAuditAllowsStrength(request, proof)).toBe(false)
+    for (const englishLevel of ["Upper Intermediate", "Advanced"] as const) {
+      expect(englishAuditAllowsStrength({...request, profile: {...request.profile, englishLevel}}, proof)).toBe(true)
+    }
+  })
+}
+
+it("does not borrow an English subject from another source for a bare CEFR quote", () => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English", description: "B2 required"}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: "B2 required"}]})).toBe(false)
+})

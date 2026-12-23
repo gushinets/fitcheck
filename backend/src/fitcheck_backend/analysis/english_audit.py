@@ -10,6 +10,8 @@ INSTRUCTIONS = (
     ' Independently extract englishRequirements from the original task, not from report claims. '
     'Enumerate EVERY explicit CEFR minimum for the freelancer\'s English, separately by modality, '
     'with level (A1..C2), required (false for a preference), and an exact taskQuote containing that level. '
+    'Each taskQuote must also include the original explicit English/английский subject; a quote of another language or a bare CEFR is not English evidence. '
+    'For coordinated requirements, include the shared English subject in each quote. If no such source quote is available, request removal of the English strength. '
     'Resolve coordinated subjects and modalities semantically, including reading/speaking and чтение/устно. '
     'Do not assign levels of other languages to English: English B2 and C1 для немецкого means English B2 only. '
     'English A2 reading and B2 speaking means two English requirements, A2 and B2. '
@@ -33,6 +35,8 @@ def validate_english_strength(raw, audit, value: AnalysisInput):
     for item in requirements:
         if not any(item.task_quote in source for source in sources) or not re.search(r'\b' + item.level + r'\b', item.task_quote, re.I):
             raise ValueError('English requirements must cite an exact original task quote containing their CEFR level.')
+        if not re.search(r'\bEnglish\b|английск', item.task_quote, re.I):
+            raise ValueError('Remove the English strength or cite the original English subject together with its CEFR level; evidence for another language or a bare level cannot establish an English match.')
     required = [RANKS[item.level] for item in requirements if item.required]
     preferred = [RANKS[item.level] for item in requirements if not item.required]
     if value.profile.english_level is None or PROFILE_RANKS[value.profile.english_level] < max(required or preferred):
