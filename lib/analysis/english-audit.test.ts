@@ -212,6 +212,8 @@ it.each([
   "A2 German required", "A2 for German", "Немецкий A2 обязателен", "Уровень немецкого: A2",
   "A2 для немецкого", "French A2 required", "Spanish A2 required",
   "German (CEFR A2) required", "Немецкий на уровне A2",
+  "German at an A2 level is required", "A2 in German is required", "German A2 (English B2 required)",
+  "A2 in German is needed", "A2 in German would be mandatory",
 ])("rejects linked context for an explicit foreign CEFR subject: %s", async description => {
   const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English B2 required", description}, locale: "en", memory: []}
   const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{
@@ -289,6 +291,9 @@ it.each([
   {description: "Английский и немецкий B2 обязательны.", taskQuote: "B2 обязательны."},
   {description: "B2 English required.", taskQuote: "B2"},
   {description: "B2 German and English required.", taskQuote: "B2"},
+  {description: "German A2 (English B2 required)", taskQuote: "English B2 required"},
+  {description: "German A2 (English B2 required)", taskQuote: "German A2 (English B2 required)"},
+  {description: "English B2 (German C1 required)", taskQuote: "English B2"},
   {description: "German B2 required. Required CEFR level B2 for calls.", taskQuote: "Required CEFR level B2 for calls."},
   {description: "B2 for German-language school clients.", taskQuote: "B2"},
 ])("publishes supported English source contexts: $description", async ({description, taskQuote}) => {
@@ -301,4 +306,25 @@ it.each([
   expect(result.score).toBe(raw.score)
   expect(result.breakdown.english).toBe(raw.breakdown.english)
   expect(transport).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  {taskSource: undefined, allowed: true}, {taskSource: "skills.0", allowed: true}, {taskSource: "title", allowed: false},
+])("matches only complete source CEFR tokens: %j", ({taskSource, allowed}) => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Advanced"}, job: {...detectedJob, title: "English B2B copywriter", skills: ["English B2"]}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{
+    level: "B2", required: true, taskQuote: "English B2", taskSource,
+  }]})).toBe(allowed)
+})
+
+it("publishes a complete English B2 skill while ignoring a B2B title fragment", async () => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Advanced"}, job: {...detectedJob, title: "English B2B copywriter", skills: ["English B2"]}, locale: "en", memory: []}
+  const raw = {...goAnalysis, strengths: ["english"]}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "B2" as const, required: true, taskQuote: "English B2"}]}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: async () => proof})
+  const result = await analyzeJob(request, transport)
+  expect(result.strengthEvidence?.[0].id).toBe("english")
+  expect(result.score).toBe(raw.score)
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(englishAuditAllowsStrength({...request, job: {...request.job, skills: []}}, proof)).toBe(false)
 })

@@ -5,9 +5,10 @@ import { otherLanguage } from "./english"
 const englishSubject = /\bEnglish\b|английск/i
 const ranks = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
 const profileRanks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
-const levelPrefixWords = new Set("cefr language proficiency level at least minimum required must be is not below язык языка на уровне уровень не ниже минимум требуется обязателен должен быть".split(" "))
+const levelPrefixWords = new Set("a an the cefr language proficiency level at least minimum required must be is not below язык языка на уровне уровень не ниже минимум требуется обязателен должен быть".split(" "))
 const levelSuffixWords = new Set("for in of для по на".split(" "))
 const languageLabelWords = new Set(["language", "язык", "языка", "языке"])
+const languageAuxiliaries = new Set("is are was were be been being has have had can could will would shall should may might must быть должен должна должно должны".split(" "))
 const languagePredicates = new Set(["required", "preferred", "desired", "mandatory", "обязателен", "желателен", "требуется"])
 const sourceAnchor = `(?<english>\\bEnglish\\b|английск[а-яё]*)|(?<foreign>${otherLanguage.source})|(?<level>\\b[ABC][12]\\b)`
 type LevelOccurrence = {start: number; end: number; level: string; owner: "english" | "foreign" | "unbound"}
@@ -40,11 +41,17 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
       english = sharedEnglish(index - 1, -1)
       foreign = !english
     }
-    if (isSubject(index + 1) && bridge(source.slice(end(index), anchors[index + 1].index), levelSuffixWords)) {
+    const forwardLevel = isSubject(index + 1) && index + 2 < anchors.length && kind(index + 2) === "level" && bridge(source.slice(end(index + 1), anchors[index + 2].index), levelPrefixWords)
+    // A following label's own grade takes priority over backward binding.
+    if (isSubject(index + 1) && !forwardLevel && bridge(source.slice(end(index), anchors[index + 1].index), levelSuffixWords)) {
       const tail = words(source.slice(end(index + 1), anchors[index + 2]?.index ?? source.length).split(/[.;!?\n]/, 1)[0])
-      while (tail.length && languageLabelWords.has(tail[0])) tail.shift()
+      let head = 0, predicate = false
+      while (head < tail.length && (languageLabelWords.has(tail[head]) || languageAuxiliaries.has(tail[head]))) {
+        predicate = predicate || languageAuxiliaries.has(tail[head])
+        head += 1
+      }
       // Inspect the noun phrase after "language", not just that first word.
-      if (!tail.length || languagePredicates.has(tail[0])) {
+      if (predicate || head === tail.length || languagePredicates.has(tail[head])) {
         english = english || sharedEnglish(index + 1, 1)
         foreign = true
       }
@@ -54,10 +61,10 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
   return result
 }
 
-function citationHasClearLevels(source: string, quote: string, level: string, index: LevelOccurrence[]): boolean {
+function citationHasClearLevels(source: string, quote: string, level: string, index: LevelOccurrence[]): boolean | undefined {
   const starts: number[] = []
   for (let offset = source.indexOf(quote); offset >= 0; offset = source.indexOf(quote, offset + 1)) starts.push(offset)
-  if (!starts.length) return false
+  if (!starts.length) return undefined
   let cursor = 0, found = false, english = false, foreign = false
   for (const occurrence of index) {
     while (cursor + 1 < starts.length && starts[cursor + 1] <= occurrence.start) cursor += 1
@@ -67,7 +74,7 @@ function citationHasClearLevels(source: string, quote: string, level: string, in
       foreign = foreign || occurrence.owner === "foreign"
     }
   }
-  return found && (english || !foreign)
+  return found ? (english || !foreign) : undefined
 }
 
 export function needsEnglishAudit(request: AnalysisRequest): boolean {
@@ -111,7 +118,8 @@ function englishComparison(request: AnalysisRequest, proof: unknown) {
     const context = item.languageContext
     if (context && (item.taskSource == null || !(sources.get(context.source) ?? "").includes(context.quote) || !englishSubject.test(context.quote))) return undefined
     if (!englishSubject.test(item.taskQuote) && !context) return undefined
-    if (!quoteSources.every(([field, source]) => citationHasClearLevels(source, item.taskQuote, item.level, indexes.get(field)!))) return undefined
+    const complete = quoteSources.map(([field, source]) => citationHasClearLevels(source, item.taskQuote, item.level, indexes.get(field)!)).filter((verdict): verdict is boolean => verdict !== undefined)
+    if (!complete.length || !complete.every(Boolean)) return undefined
     const target = item.required ? required : preferred
     target.push(ranks[item.level])
   }

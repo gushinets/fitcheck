@@ -13,6 +13,8 @@ If the task has no English CEFR minimum (including generic English communication
 
 This adds no provider stage or extra request to a successful analysis. Unknown English profiles still have no English candidate and use the existing independent unverified-requirement audit. The Fit Score model is unchanged. The TypeScript OpenAI adapter uses the same protocol; its retired HTTP route remains retired. Custom legacy transports without the structured-audit capability keep the compatibility filter.
 
+Source candidates must contain a complete cited CEFR token. Without `taskSource`, `English B2` in a skill is valid even if the same substring occurs in an `English B2B copywriter` title; the title fragment is ignored. A pinned fragment-only source or an extraction with no complete source remains invalid. In ownership resolution, a language label with its own following CEFR takes priority over backward binding: `English B2` in `German A2 (English B2 required)` cannot relabel German A2. Articles and auxiliary verbs are treated as grammar in phrases such as `German at an A2 level` and `A2 in German is required`.
+
 For `title: "English customer support specialist"` and `description: "Required CEFR level B2 for customer calls."`, one requirement can be extracted as:
 
 ```json

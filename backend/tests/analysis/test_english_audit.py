@@ -295,6 +295,8 @@ def test_english_citation_schema_rejects_noncanonical_source_paths(source):
     'A2 German required', 'A2 for German', 'Немецкий A2 обязателен', 'Уровень немецкого: A2',
     'A2 для немецкого', 'French A2 required', 'Spanish A2 required',
     'German (CEFR A2) required', 'Немецкий на уровне A2',
+    'German at an A2 level is required', 'A2 in German is required', 'German A2 (English B2 required)',
+    'A2 in German is needed', 'A2 in German would be mandatory',
 ])
 @pytest.mark.parametrize('selected', [False, True])
 def test_linked_context_cannot_override_an_explicit_foreign_cefr_subject(foreign_quote, selected):
@@ -396,6 +398,9 @@ def test_source_cefr_occurrences_are_complete_and_unambiguous(description, quote
     ('Английский и немецкий B2 обязательны.', 'B2 обязательны.'),
     ('B2 English required.', 'B2'),
     ('B2 German and English required.', 'B2'),
+    ('German A2 (English B2 required)', 'English B2 required'),
+    ('German A2 (English B2 required)', 'German A2 (English B2 required)'),
+    ('English B2 (German C1 required)', 'English B2'),
     ('German B2 required. Required CEFR level B2 for calls.', 'Required CEFR level B2 for calls.'),
     ('B2 for German-language school clients.', 'B2'),
 ])
@@ -410,3 +415,37 @@ def test_source_context_accepts_shared_and_independent_english_requirements(desc
     assert result.strength_evidence[0].id == 'english'
     assert result.score == raw['score'] and result.breakdown.english == raw['breakdown']['english']
     assert len(adapter.calls) == 2
+
+
+@pytest.mark.parametrize('source,allowed', [(None, True), ('skills.0', True), ('title', False)])
+def test_fragment_sources_do_not_hide_complete_cefr_evidence(source, allowed):
+    value = input_value(vacancy={'title': 'English B2B copywriter', 'skills': ['English B2']})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='English B2', taskSource=source)]))
+    if allowed:
+        validate_english_strength(raw, audit, value)
+    else:
+        with pytest.raises(ValueError):
+            validate_english_strength(raw, audit, value)
+
+
+def test_complete_cefr_skill_is_published_despite_a_fragment_in_title():
+    value = input_value(vacancy={'title': 'English B2B copywriter', 'skills': ['English B2']})
+    raw = {**DATA['analysis'], 'strengths': ['english']}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='English B2')])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, audit]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert result.strength_evidence[0].id == 'english'
+    assert result.score == raw['score'] and result.breakdown.english == raw['breakdown']['english']
+    assert len(adapter.calls) == 2
+
+
+def test_a_cefr_fragment_alone_is_not_evidence():
+    value = input_value(vacancy={'title': 'English B2B copywriter', 'skills': []})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='English B2')]))
+    with pytest.raises(ValueError):
+        validate_english_strength(raw, audit, value)
