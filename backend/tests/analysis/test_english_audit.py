@@ -534,6 +534,9 @@ def test_negated_english_skill_is_not_a_mandatory_floor():
 
 
 PREFERRED_MINIMUMS = [
+    'Nice-to-have: English at least C1',
+    'Optional: English at least C1',
+    'Английский не ниже C1 будет плюсом',
     'Nice to have: English at least C1',
     'English at least C1 preferred',
     'English minimum C1 preferred',
@@ -612,3 +615,34 @@ def test_linked_preference_does_not_make_a_bare_skill_mandatory(description):
     audit.english_requirements[0].required = False
     with pytest.raises(ValueError, match='effective minimum'):
         validate_english_strength(raw, audit, value)
+
+
+@pytest.mark.parametrize('paper', [False, True])
+def test_other_language_or_paper_preference_cannot_weaken_english_minimum(paper):
+    from fitcheck_backend.llm.errors import LlmError
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={
+        'title': 'English A2 required',
+        'description': 'Print size: B2 preferred' if paper else 'German C1 preferred\nEnglish B2 required',
+        'skills': ['English B2'] if paper else []})
+    raw = {**DATA['analysis'], 'score': 100, 'strengths': ['english'], 'breakdown': {**DATA['analysis']['breakdown'], 'english': 100}}
+    proof = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[
+        dict(level='A2', required=True, taskQuote=value.vacancy.title),
+        dict(level='B2', required=False, taskQuote='English B2' if paper else 'English B2 required')])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, proof, proof]])
+    with pytest.raises(LlmError) as error:
+        asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert error.value.code == 'invalid_output'
+    assert len(adapter.calls) == 3
+
+
+@pytest.mark.parametrize('description', ['Print size: B2 preferred', 'English A2 required. Print size: B2 preferred',
+    'English A2 required\nPrint size: B2 preferred', 'English A2 required and Print size: B2 preferred'])
+def test_linked_paper_quote_does_not_establish_a_contextual_english_role(description):
+    from fitcheck_backend.analysis.english_audit import validate_english_extraction
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={
+        'title': 'English A2 required', 'description': description, 'skills': ['English B2']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='A2', required=True, taskQuote=value.vacancy.title),
+            dict(level='B2', required=False, taskQuote=value.vacancy.description, taskSource='description', languageContext=dict(source='skills.0', quote='English B2'))]))
+    with pytest.raises(ValueError, match='effective minimum'):
+        validate_english_extraction(audit, value)

@@ -403,6 +403,7 @@ it("does not turn a negated English skill into a mandatory floor", async () => {
 })
 
 it.each([
+  "Nice-to-have: English at least C1", "Optional: English at least C1", "Английский не ниже C1 будет плюсом",
   "Nice to have: English at least C1", "English at least C1 preferred", "English minimum C1 preferred",
   "English not below C1 desired", "Желателен английский не ниже C1", "Английский не ниже C1 желателен",
   "Nice to have:\nEnglish at least C1", "English C1 preferred",
@@ -460,4 +461,27 @@ it.each(["English B2 required with preferred C1", "English B2 required and C1 pr
   expect(englishAuditAllowsStrength(request, proof)).toBe(true)
   proof.englishRequirements[0].required = false
   expect(englishAuditConflict(request, proof)).toContain("effective minimum")
+})
+
+it.each([false, true])("rechecks an audit that transfers another language/paper role to English (paper: %s)", async paper => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English A2 required", description: paper ? "Print size: B2 preferred" : "German C1 preferred\nEnglish B2 required", skills: paper ? ["English B2"] : []}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [
+    {level: "A2" as const, required: true, taskQuote: request.job.title},
+    {level: "B2" as const, required: false, taskQuote: paper ? "English B2" : "English B2 required"},
+  ]}
+  const raw = {...goAnalysis, score: 100, strengths: ["english"], breakdown: {...goAnalysis.breakdown, english: 100}}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof)})
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+  expect(transport).toHaveBeenCalledTimes(1)
+  expect(transport.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it.each(["Print size: B2 preferred", "English A2 required. Print size: B2 preferred", "English A2 required\nPrint size: B2 preferred", "English A2 required and Print size: B2 preferred"])("does not use a linked paper quote as contextual English role evidence: %s", description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English A2 required", description, skills: ["English B2"]}, locale: "en", memory: []}
+  const proof = {englishRequirementsComplete: true, englishRequirements: [
+    {level: "A2" as const, required: true, taskQuote: request.job.title},
+    {level: "B2" as const, required: false, taskQuote: request.job.description, taskSource: "description", languageContext: {source: "skills.0", quote: "English B2"}},
+  ]}
+  expect(englishAuditConflict(request, proof)).toContain("effective minimum")
+  expect(englishAuditAllowsStrength(request, proof)).toBe(false)
 })

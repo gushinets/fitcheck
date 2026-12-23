@@ -37,13 +37,14 @@ from fitcheck_backend.analysis.schemas import RawFitAnalysis, EnglishGroundingAu
 
 raw = RawFitAnalysis.model_validate({{**DATA['analysis'], 'strengths': ['english']}})
 cases = [
-    ('German A2 required. English B2 required. ' * 450, 'English B2 required.', 'B2', True),
-    ('A2 ' * 6500, ('A2 ' * 160).strip(), 'A2', True),
-    ('German (' + 'CEFR ' * 2000 + 'A2) required.', 'A2', 'A2', False),
+    ('German A2 required. English B2 required. ' * 450, 'English B2 required.', 'B2', True, True),
+    ('A2 ' * 6500, ('A2 ' * 160).strip(), 'A2', True, True),
+    ('German (' + 'CEFR ' * 2000 + 'A2) required.', 'A2', 'A2', False, True),
+    ('English C1 preferred. ' * 900, 'English C1 preferred.', 'C1', True, False),
 ]
-for source, quote, level, allowed in cases:
+for source, quote, level, allowed, required in cases:
     value = input_value(vacancy={{'title': 'English support', 'description': source}})
-    item = dict(level=level, required=True, taskQuote=quote, taskSource='description',
+    item = dict(level=level, required=required, taskQuote=quote, taskSource='description',
         languageContext=dict(source='title', quote='English support'))
     audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[],
         englishRequirementsComplete=True, englishRequirements=[item] * 20))

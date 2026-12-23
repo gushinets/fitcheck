@@ -1,5 +1,6 @@
 """Semantic extraction belongs to the auditor; grade admission is deterministic."""
 import re
+from bisect import bisect_left, bisect_right
 
 from .types import AnalysisInput
 from .english import OTHER_LANGUAGE
@@ -15,9 +16,6 @@ LANGUAGE_LEAD_WORDS = LANGUAGE_LABEL_WORDS | LANGUAGE_AUXILIARIES
 LANGUAGE_PREDICATES = {'required', 'preferred', 'desired', 'mandatory', 'обязателен', 'желателен', 'требуется'}
 MANDATORY_PREDICATES = {'required', 'mandatory', 'обязателен', 'требуется'}
 LEVEL_BRIDGE_WORDS = LEVEL_PREFIX_WORDS | LANGUAGE_AUXILIARIES | LANGUAGE_PREDICATES
-PREFERENCE = r'\b(?:preferred|desired|nice\s+to\s+have)\b|желател[а-яё]*'
-PREFERENCE_CUE = re.compile(PREFERENCE, re.I)
-PREFERENCE_PREFIX = re.compile(r'(?:' + PREFERENCE + r')[\s:–—-]*$', re.I)
 REQUIREMENT_LEAD_WORDS = LANGUAGE_LEAD_WORDS | {'level', 'уровень', 'уровне'}
 NORMATIVE_PREFIX_WORDS = LANGUAGE_PREDICATES | {'minimum', 'минимум', 'must', 'should', 'должен'}
 SOURCE_ANCHOR = re.compile(r'(?P<english>\bEnglish\b|английск[а-яё]*)|(?P<foreign>' + OTHER_LANGUAGE.pattern + r')|(?P<level>\b[ABC][12]\b)', re.I)
@@ -33,6 +31,14 @@ def _requirement_predicate(text):
     while head < len(tail) and tail[head] in REQUIREMENT_LEAD_WORDS:
         head += 1
     return tail[head] if head < len(tail) and tail[head] in LANGUAGE_PREDICATES else None
+
+
+def _clause_boundaries(source):
+    return [-1, *(match.start() for match in re.finditer(r'[,.;!?\n]', source)), len(source)]
+
+
+def _clause_span(boundaries, start, end):
+    return boundaries[bisect_left(boundaries, start) - 1] + 1, boundaries[bisect_left(boundaries, end)]
 
 
 def _source_level_index(source):
@@ -55,31 +61,29 @@ def _source_level_index(source):
                 break
             index = adjacent
         return False
-    previous_subject = None
     for index, cefr in enumerate(anchors):
         if cefr.lastgroup != 'level':
-            previous_subject = index
             continue
         foreign = False
         english = False
         explicit = False
         mandatory = False
-        english_subject = None
-        hard_cue = False
         if index > 0 and anchors[index - 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index - 1]
             gap = source[subject.end():cefr.start()]
             if bridge(gap, LEVEL_BRIDGE_WORDS):
                 english = shared_english(index - 1, -1)
                 foreign = not english
-                if english:
-                    english_subject = index - 1
                 terms = _words(gap)
                 terms = set(terms)
                 minimum = bool(terms & {'minimum', 'минимум'}) or {'at', 'least'} <= terms or {'not', 'below'} <= terms or {'не', 'ниже'} <= terms
                 explicit = english and (minimum or not ({'not', 'не'} & terms) and bool(terms & NORMATIVE_PREFIX_WORDS))
                 hard_cue = not ({'not', 'не'} & terms) and bool(terms & (MANDATORY_PREDICATES | {'must', 'должен'}))
-                mandatory = english and (hard_cue or minimum and 'should' not in terms)
+                # Only a complete standalone minimum has a default required
+                # role. Additional context (in either direction) belongs to the
+                # semantic auditor; no preference dictionary decides its role.
+                standalone = not source[:subject.start()].strip() and source[cefr.end():].strip(' \t\r\n.;!?') in {'', '+'}
+                mandatory = english and (hard_cue or minimum and standalone and 'should' not in terms)
         if index + 1 < len(anchors) and anchors[index + 1].lastgroup in {'english', 'foreign'}:
             subject = anchors[index + 1]
             forward_level = index + 2 < len(anchors) and anchors[index + 2].lastgroup == 'level' and bridge(
@@ -99,55 +103,38 @@ def _source_level_index(source):
                     right_english = shared_english(index + 1, 1)
                     cue = _requirement_predicate(source[subject.end():end])
                     explicit = explicit or right_english and cue is not None
-                    hard_cue = hard_cue or right_english and cue in MANDATORY_PREDICATES
-                    mandatory = mandatory or hard_cue
+                    mandatory = mandatory or right_english and cue in MANDATORY_PREDICATES
                     english = english or right_english
-                    if right_english:
-                        english_subject = index + 1
                     foreign = True
         owner = 'english' if english else 'foreign' if foreign else 'unbound'
         end = anchors[index + 1].start() if index + 1 < len(anchors) else len(source)
         cue = _requirement_predicate(source[cefr.end():end])
         explicit = owner == 'english' and (explicit or cue is not None)
-        hard_cue = owner == 'english' and (hard_cue or cue in MANDATORY_PREDICATES)
-        mandatory = owner == 'english' and (mandatory or hard_cue)
-        preferred = False
-        if english_subject is not None or owner == 'unbound' and (previous_subject is None or anchors[previous_subject].lastgroup == 'english'):
-            # Preference scopes belong to this subject/grade, not the entire
-            # vacancy. A neighbouring CEFR or subject ends the local phrase.
-            subject_index = english_subject if english_subject is not None else index
-            label = anchors[subject_index]
-            left = anchors[subject_index - 1].end() if subject_index > 0 else 0
-            following = max(index, subject_index) + 1
-            right = anchors[following].start() if following < len(anchors) else len(source)
-            phrase = re.split(r'[,.;!?\n]', source[min(label.start(), cefr.start()):right], maxsplit=1)[0]
-            # An immediate required predicate still binds its own grade; a
-            # later preference can describe the following grade instead.
-            preferred = bool(PREFERENCE_PREFIX.search(source[left:label.start()]) or not hard_cue and PREFERENCE_CUE.search(phrase))
-        explicit = explicit or owner == 'english' and preferred
-        mandatory = mandatory and not preferred
-        result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner, explicit, mandatory, preferred))
+        mandatory = owner == 'english' and (mandatory or cue in MANDATORY_PREDICATES)
+        result.append((cefr.start(), cefr.end(), cefr[0].upper(), owner, explicit, mandatory))
     return result
 
 
-def _citation_has_clear_levels(source, quote, level, index):
+def _cited_levels(source, quote, level, index):
     starts = []
     offset = source.find(quote)
     while offset >= 0:
         starts.append(offset)
         offset = source.find(quote, offset + 1)
     if not starts:
-        return None
-    cursor, found, english, foreign = 0, False, False, False
-    for start, end, grade, owner, _, _, _ in index:
+        return
+    cursor = 0
+    for start, end, grade, owner, _, _ in index:
         while cursor + 1 < len(starts) and starts[cursor + 1] <= start:
             cursor += 1
         if grade == level and starts[cursor] <= start and end <= starts[cursor] + len(quote):
-            found = True
-            english = english or owner == 'english'
-            foreign = foreign or owner == 'foreign'
+            yield start, end, owner
+
+
+def _citation_has_clear_levels(source, quote, level, index):
+    owners = {owner for _, _, owner in _cited_levels(source, quote, level, index)}
     # A substring such as B2 in B2B is not a candidate CEFR occurrence.
-    return (english or not foreign) if found else None
+    return ('english' in owners or 'foreign' not in owners) if owners else None
 
 
 def english_source_evidence(value):
@@ -161,19 +148,55 @@ def _bare_english_skill(source, start, end):
     return re.fullmatch(r'English|английск[а-яё]*', prefix, re.I) is not None and source[end:].strip() in {'', '+'}
 
 
+def _contextual_preferences(audit, sources, indexes):
+    """A role exception needs cited English context, not a grade-only match."""
+    preferences = set()
+    for item in audit.english_requirements:
+        if item.required:
+            continue
+        context = item.language_context
+        linked = context is not None and item.task_source is not None and context.quote in sources.get(context.source, '') and ENGLISH.search(context.quote)
+        if not ENGLISH.search(item.task_quote) and not linked:
+            continue
+        for field, source in sources.items():
+            if item.task_source is not None and item.task_source != field:
+                continue
+            boundaries = _clause_boundaries(source)
+            subjects = [match for match in SOURCE_ANCHOR.finditer(source) if match.lastgroup != 'level']
+            subject_ends = [match.end() for match in subjects]
+            for start, end, owner in _cited_levels(source, item.task_quote, item.level, indexes[field]):
+                if owner == 'foreign':
+                    continue
+                left, right = _clause_span(boundaries, start, end)
+                if owner == 'english':
+                    if not _bare_english_skill(source[left:right], start - left, end - left):
+                        preferences.add(item.level)
+                else:
+                    # Coordinated or linked bare-level evidence may inherit an
+                    # English subject, but never a foreign subject or arbitrary
+                    # content prefix such as "Print size:".
+                    subject_index = bisect_right(subject_ends, start) - 1
+                    inherited = (subject_index >= 0 and subjects[subject_index].lastgroup == 'english'
+                        and subjects[subject_index].start() >= left
+                        and ':' not in source[subjects[subject_index].end():start].lstrip(' \t:=-'))
+                    isolated = subject_index < 0 and not source[left:start].strip()
+                    if inherited or isolated and source[end:right].strip():
+                        preferences.add(item.level)
+    return preferences
+
+
 def validate_english_extraction(audit, value, *, evidence=None):
     if not hasattr(audit, 'english_requirements_complete'):
         return
     sources, indexes = evidence if evidence is not None else english_source_evidence(value)
     explicit, mandatory = set(), set()
-    preferences = {grade for index in indexes.values() for _, _, grade, owner, _, _, preferred in index
-        if owner != 'foreign' and preferred}
+    contextual_preferences = _contextual_preferences(audit, sources, indexes)
     for field, index in indexes.items():
-        for start, end, grade, owner, cue, hard, _ in index:
+        for start, end, grade, owner, cue, hard in index:
             bare_skill = field.startswith('skills.') and _bare_english_skill(sources[field], start, end)
             if owner == 'english' and (cue or bare_skill):
                 explicit.add(grade)
-            if owner == 'english' and (hard or bare_skill and grade not in preferences):
+            if owner == 'english' and (hard or bare_skill and grade not in contextual_preferences):
                 mandatory.add(grade)
     extracted = {item.level for item in audit.english_requirements} if audit.english_requirements_complete else set()
     missing = explicit - extracted
@@ -193,7 +216,7 @@ INSTRUCTIONS = (
     ' Independently extract englishRequirements from the original task, not from report claims. '
     'Enumerate EVERY explicit CEFR minimum for the freelancer\'s English, separately by modality, '
     'with level (A1..C2), required (false for a preference), and an exact taskQuote containing that level. '
-    'Determine required from the whole local phrase: at least/не ниже inside Nice to have/preferred/желателен remains a preference. A bare skills tag does not override an explicit preference for the same English grade; do not weaken independent mandatory evidence. '
+    'Determine required from the whole local phrase. Minimum operators set a grade boundary, not a mandatory role in arbitrary context. For a preference also listed as a bare English skill tag, cite its actual contextual English requirement rather than the bare tag. Never transfer role evidence by grade alone from another language or non-language content. Do not weaken explicit mandatory evidence. '
     'If taskQuote lacks the English/английский subject, set taskSource to its exact source path (title, description, or skills.N, zero-based) and languageContext to {source, quote} citing the English subject, including from another task field. '
     'Link only quotes establishing the same English requirement; never borrow context for another language. Coordinated requirements can cite their shared English subject in taskQuote or languageContext. '
     'Inspect the original field beyond citation boundaries: a shortened A2 quote cannot hide its German subject, including CEFR annotations. Distinguish language proficiency from complete client noun phrases such as German-language school clients. '

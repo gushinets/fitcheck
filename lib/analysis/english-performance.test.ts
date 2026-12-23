@@ -40,13 +40,14 @@ it("bounds source indexing and repeated quote matching at input limits", () => {
     subjects.requiredEnglishRank = () => { throw new Error("legacy parser called") }
     new Function("require", "exports", ${JSON.stringify(compile("./english-audit.ts"))})(name => name === "./english" ? subjects : require(name), audit)
     const cases = [
-      ["German A2 required. English B2 required. ".repeat(450), "English B2 required.", "B2", true],
-      ["A2 ".repeat(6500), "A2 ".repeat(160).trim(), "A2", true],
-      ["German (" + "CEFR ".repeat(2000) + "A2) required.", "A2", "A2", false],
+      ["German A2 required. English B2 required. ".repeat(450), "English B2 required.", "B2", true, true],
+      ["A2 ".repeat(6500), "A2 ".repeat(160).trim(), "A2", true, true],
+      ["German (" + "CEFR ".repeat(2000) + "A2) required.", "A2", "A2", false, true],
+      ["English C1 preferred. ".repeat(900), "English C1 preferred.", "C1", true, false],
     ]
-    for (const [source, quote, level, allowed] of cases) {
+    for (const [source, quote, level, allowed, required] of cases) {
       const request = {profile: {englishLevel: "Advanced"}, job: {title: "English support", description: source, skills: []}}
-      const item = {level, required: true, taskQuote: quote, taskSource: "description", languageContext: {source: "title", quote: "English support"}}
+      const item = {level, required, taskQuote: quote, taskSource: "description", languageContext: {source: "title", quote: "English support"}}
       assert.equal(audit.englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: Array(20).fill(item)}), allowed)
     }
   `
