@@ -42,6 +42,8 @@ cases = [
     ('German (' + 'CEFR ' * 2000 + 'A2) required.', 'A2', 'A2', False, True),
     ('English C1 preferred. ' * 900, 'English C1 preferred.', 'C1', True, False),
     ('Nice to have:\\nEnglish C1\\n' * 700, 'English C1', 'C1', True, False),
+    ('C1' + ' is' * 5000 + ' preferred', 'C1', 'C1', True, False),
+    ('English support. ' + 'A2 ' * 6400, ('A2 ' * 160).strip(), 'A2', True, False),
 ]
 for source, quote, level, allowed, required in cases:
     value = input_value(vacancy={{'title': 'English support', 'description': source}})

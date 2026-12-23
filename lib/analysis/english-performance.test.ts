@@ -45,6 +45,8 @@ it("bounds source indexing and repeated quote matching at input limits", () => {
       ["German (" + "CEFR ".repeat(2000) + "A2) required.", "A2", "A2", false, true],
       ["English C1 preferred. ".repeat(900), "English C1 preferred.", "C1", true, false],
       ["Nice to have:\\nEnglish C1\\n".repeat(700), "English C1", "C1", true, false],
+      ["C1" + " is".repeat(5000) + " preferred", "C1", "C1", true, false],
+      ["English support. " + "A2 ".repeat(6400), "A2 ".repeat(160).trim(), "A2", true, false],
     ]
     for (const [source, quote, level, allowed, required] of cases) {
       const request = {profile: {englishLevel: "Advanced"}, job: {title: "English support", description: source, skills: []}}

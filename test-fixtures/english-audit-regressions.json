@@ -4326,5 +4326,692 @@
       ]
     },
     "accepted": false
+  },
+  {
+    "id": "camera-negation-boundary-1",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English at least B2 for client calls.\nNot required: a camera.",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English at least B2 for client calls"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "camera-negation-boundary-2",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English at least B2 for client calls;\nNot required: a camera.",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English at least B2 for client calls"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "camera-negation-boundary-3",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English at least B2 for client calls\nNot required: a camera.",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English at least B2 for client calls"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "camera-negation-boundary-4",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English at least B2 for client calls, Not required: a camera.",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English at least B2 for client calls"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "continuation-all-boundaries-1-en",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "English B2 required. C1 preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required. C1 preferred"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required. C1 preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-1-ru",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Английский B2 обязателен. C1 желателен",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Английский B2 обязателен. C1 желателен"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "Английский B2 обязателен. C1 желателен"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-2-en",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "English B2 required; C1 preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required; C1 preferred"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required; C1 preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-2-ru",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Английский B2 обязателен; C1 желателен",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Английский B2 обязателен; C1 желателен"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "Английский B2 обязателен; C1 желателен"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-3-en",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "English B2 required\nC1 preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required\nC1 preferred"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required\nC1 preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-3-ru",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Английский B2 обязателен\nC1 желателен",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Английский B2 обязателен\nC1 желателен"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "Английский B2 обязателен\nC1 желателен"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-4-en",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "English B2 required, C1 preferred",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required, C1 preferred"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required, C1 preferred"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "continuation-all-boundaries-4-ru",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "Customer support",
+      "description": "Английский B2 обязателен, C1 желателен",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "Английский B2 обязателен, C1 желателен"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "Английский B2 обязателен, C1 желателен"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "poster-purpose-1-linked-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading\nB2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2",
+          "taskSource": "skills.0"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-1-linked-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading\nB2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English A2 required for reading\nB2 preferred for poster size.",
+          "taskSource": "description",
+          "languageContext": {
+            "source": "title",
+            "quote": "English A2 required"
+          }
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-2-linked-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading. B2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2",
+          "taskSource": "skills.0"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-2-linked-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading. B2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English A2 required for reading. B2 preferred for poster size.",
+          "taskSource": "description",
+          "languageContext": {
+            "source": "title",
+            "quote": "English A2 required"
+          }
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-3-linked-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading; B2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2",
+          "taskSource": "skills.0"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-3-linked-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading; B2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English A2 required for reading; B2 preferred for poster size.",
+          "taskSource": "description",
+          "languageContext": {
+            "source": "title",
+            "quote": "English A2 required"
+          }
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-4-linked-False",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading, B2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English B2",
+          "taskSource": "skills.0"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "poster-purpose-4-linked-True",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English A2 required for reading, B2 preferred for poster size.",
+      "skills": [
+        "English B2"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English A2 required for reading, B2 preferred for poster size.",
+          "taskSource": "description",
+          "languageContext": {
+            "source": "title",
+            "quote": "English A2 required"
+          }
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "inherited-proficiency-purpose-1",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English B2 required. C1 preferred for client calls",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required. C1 preferred for client calls"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "inherited-proficiency-purpose-2",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English B2 required. C1 preferred for customer communication",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required. C1 preferred for customer communication"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "inherited-proficiency-purpose-3",
+    "profile": "Upper Intermediate",
+    "job": {
+      "title": "English B2 required",
+      "description": "English B2 required. C1 preferred для звонков",
+      "skills": [
+        "English C1"
+      ]
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "B2",
+          "required": true,
+          "taskQuote": "English B2 required"
+        },
+        {
+          "level": "C1",
+          "required": false,
+          "taskQuote": "English B2 required. C1 preferred для звонков"
+        }
+      ]
+    },
+    "accepted": true
+  },
+  {
+    "id": "camera-new-subject-inline-1",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English at least B2 for client calls Not required: a camera.",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English at least B2 for client calls"
+        }
+      ]
+    },
+    "accepted": false
+  },
+  {
+    "id": "camera-new-subject-inline-2",
+    "profile": "Basic",
+    "job": {
+      "title": "English A2 required",
+      "description": "English at least B2 for client calls is not required: a camera.",
+      "skills": []
+    },
+    "audit": {
+      "englishRequirementsComplete": true,
+      "englishRequirements": [
+        {
+          "level": "A2",
+          "required": true,
+          "taskQuote": "English A2 required"
+        },
+        {
+          "level": "B2",
+          "required": false,
+          "taskQuote": "English at least B2 for client calls"
+        }
+      ]
+    },
+    "accepted": false
   }
 ]

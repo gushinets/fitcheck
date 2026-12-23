@@ -14,6 +14,8 @@ const mandatoryPredicates = new Set(["required", "mandatory", "обязател�
 const preferredPredicates = new Set([...languagePredicates].filter(word => !mandatoryPredicates.has(word)))
 const notRequired = /\b(?:(?:is|are)\s+)?not\s+(?:required|mandatory)\b|не\s+(?:требуется|обязател[а-яё]*)/i
 const optionalRole = /\b(?:preferred|desired|optional|nice[\s-]+to[\s-]+have)\b|\b(?:would|could|may|might)\s+be\s+(?:a\s+)?plus\b|\b(?:is|are)\s+(?:a\s+)?plus\b|\b(?:(?:is|are)\s+)?not\s+(?:required|mandatory)\b|желател[а-яё]*|будет\s+плюсом/i
+const optionalRoleEnd = new RegExp(`(?:${optionalRole.source})[\\s)\\]]*$`, "i")
+const notRequiredEnd = new RegExp(`(?:${notRequired.source})[\\s)\\]]*$`, "i")
 const levelBridgeWords = new Set([...levelPrefixWords, ...languageAuxiliaries, ...languagePredicates])
 const sourceAnchor = `(?<english>\\bEnglish\\b|английск[а-яё]*)|(?<foreign>${otherLanguage.source})|(?<level>\\b[ABC][12]\\b)`
 type LevelOccurrence = {start: number; end: number; level: string; owner: "english" | "foreign" | "unbound"; explicit: boolean; mandatory: boolean; excluded: boolean}
@@ -26,8 +28,22 @@ function requirementPredicate(text: string): string | undefined {
   return head < tail.length && languagePredicates.has(tail[head]) ? tail[head] : undefined
 }
 
-function clauseBoundaries(source: string, coordinated = false): number[] {
-  return [-1, ...[...source.matchAll(coordinated ? /[.;!?\n]/g : /[,.;!?\n]/g)].map(match => match.index), source.length]
+function preferenceContinuation(text: string): boolean {
+  const tokens = words(text.trim())
+  let head = 0
+  while (head < tokens.length && (languageLabelWords.has(tokens[head]) || languageAuxiliaries.has(tokens[head]) || ["level", "уровень", "уровне"].includes(tokens[head]))) head += 1
+  if (head === tokens.length || !preferredPredicates.has(tokens[head])) return false
+  const terms = tokens.slice(head + 1)
+  if (!terms.length) return true
+  // Inherited grades accept a typed proficiency purpose; arbitrary trailing
+  // prose needs its own explicit English subject evidence.
+  const purposes = new Set(["calls", "reading", "writing", "speaking", "listening", "communication", "meetings", "чтения", "письма", "звонков", "общения", "разговоров", "переговоров"])
+  const modifiers = new Set(["client", "customer", "business", "team", "technical", "internal", "external", "клиентских", "деловых"])
+  return terms.length >= 2 && ["for", "для"].includes(terms[0]) && purposes.has(terms[terms.length - 1]) && terms.slice(1, -1).every(word => modifiers.has(word))
+}
+
+function clauseBoundaries(source: string): number[] {
+  return [-1, ...[...source.matchAll(/[,.;!?\n]/g)].map(match => match.index), source.length]
 }
 
 function lowerBound(sorted: number[], value: number): number {
@@ -88,12 +104,13 @@ function sourceLevelIndex(source: string): LevelOccurrence[] {
       // Usage/modalities preserve a minimum; qualifiers belong to this
       // declaration, before the next grade or subject.
       const stop = anchors[index + 1]?.index ?? source.length
-      const parts = source.slice(end(index), stop).split(/[,.;!?\n]/)
+      const declaration = source.slice(end(index), stop).split(/[.;!?]/, 1)[0]
+      const parts = declaration.split(/[,\n]/)
       const tail = parts[0].trim()
-      const continuation = parts.slice(1).join(" ").trim()
-      const optional = optionalRole.test(tail) || (parts.length > 1 && continuation.search(new RegExp(`^(?:${optionalRole.source})`, "i")) === 0)
-      excluded = english && !hardCue && (tail.search(new RegExp(`^(?:${notRequired.source})`, "i")) === 0
-        || (/^(?:for\b|для(?=\s|$))/i.test(tail) && notRequired.test(tail)) || continuation.search(new RegExp(`^(?:${notRequired.source})`, "i")) === 0)
+      const continuation = parts.slice(1).map(part => part.trim()).find(Boolean) ?? ""
+      const optional = optionalRoleEnd.test(tail) || (new RegExp(`^(?:${optionalRole.source})$`, "i").test(continuation))
+      excluded = english && !hardCue && (new RegExp(`^(?:${notRequired.source})$`, "i").test(tail.replace(/^[ ()[\]]+|[ ()[\]]+$/g, ""))
+        || (/^(?:for\b|для(?=\s|$))/i.test(tail) && notRequiredEnd.test(tail)) || new RegExp(`^(?:${notRequired.source})$`, "i").test(continuation))
       const standalone = !source.slice(0, anchors[index - 1].index).trim() && (["", "+"].includes(tail) || /^(?:for\b|для(?=\s|$))/i.test(tail))
       mandatory = english && (hardCue || (minimum && standalone && !optional && !excluded && !terms.has("should")))
     }
@@ -183,27 +200,30 @@ function contextualPreferences(proof: EnglishAudit | undefined, evidence: Return
     for (const [field, source] of evidence.sources) {
       if (item.taskSource != null && item.taskSource !== field) continue
       const boundaries = clauseBoundaries(source)
-      const coordinated = clauseBoundaries(source, true)
       const subjects = [...source.matchAll(new RegExp(sourceAnchor, "gi"))].filter(match => !match.groups?.level)
       const subjectEnds = subjects.map(match => match.index + match[0].length)
+      const levels = evidence.indexes.get(field)!
+      const levelStarts = levels.map(level => level.start)
       for (const occurrence of citedLevels(source, item.taskQuote, item.level, evidence.indexes.get(field)!)) {
         if (occurrence.owner === "foreign") continue
-        const [left, right] = clauseSpan(boundaries, occurrence.start, occurrence.end)
+        const [left, clauseRight] = clauseSpan(boundaries, occurrence.start, occurrence.end)
+        const position = lowerBound(levelStarts, occurrence.start)
+        const right = Math.min(clauseRight, levels[position + 1]?.start ?? clauseRight)
+        const prefixLeft = position ? Math.max(left, levels[position - 1].end) : left
         if (occurrence.owner === "english") {
           if (!bareEnglishSkill(source.slice(left, right), {...occurrence, start: occurrence.start - left, end: occurrence.end - left}) || headingRole(source, left) === "preferred") preferences.add(item.level)
         } else {
           // Inherit only a local English subject or an isolated linked level,
           // never a foreign subject or arbitrary content prefix ("Print size:").
           const subjectIndex = lowerBound(subjectEnds, occurrence.start + 1) - 1
-          const [sentenceLeft] = clauseSpan(coordinated, occurrence.start, occurrence.end)
-          const inherited = subjectIndex >= 0 && !!subjects[subjectIndex].groups?.english && (subjects[subjectIndex].index >= sentenceLeft || (!source.slice(left, occurrence.start).trim() && source.slice(subjectEnds[subjectIndex], occurrence.start).split("\n").length === 2))
+          const inherited = subjectIndex >= 0 && !!subjects[subjectIndex].groups?.english
             && !source.slice(subjectEnds[subjectIndex], occurrence.start).replace(/^[ \t:=-]+/, "").includes(":")
           const isolated = subjectIndex < 0 && !source.slice(left, occurrence.start).trim()
+          if (!inherited && !isolated) continue
           // A direct role predicate is required for an unlabelled level;
           // arbitrary content such as "B2 poster size preferred" is insufficient.
-          const before = words(source.slice(left, occurrence.start))
-          const cue = requirementPredicate(source.slice(occurrence.end, right))
-          const preference = (cue != null && preferredPredicates.has(cue)) || (before.length > 0 && preferredPredicates.has(before[before.length - 1]) && !source.slice(occurrence.end, right).trim())
+          const before = words(source.slice(prefixLeft, occurrence.start))
+          const preference = preferenceContinuation(source.slice(occurrence.end, right)) || (before.length > 0 && preferredPredicates.has(before[before.length - 1]) && !source.slice(occurrence.end, right).trim())
           if ((inherited || isolated) && preference) preferences.add(item.level)
         }
       }
