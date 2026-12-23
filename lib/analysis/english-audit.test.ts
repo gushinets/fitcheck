@@ -14,7 +14,10 @@ for (const englishLevel of ["Basic", "Upper Intermediate", "Advanced"] as const)
     const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel}, job: {...detectedJob, description}, locale: "en", memory: []}
     const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: levels.map(level => ({level, required: true, taskQuote: description}))}
     let generation = 0
-    const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, strengths: generation++ === 0 ? ["english"] : []})), {
+    const transport: AnalysisTransport = Object.assign(vi.fn(async () => {
+      const first = generation++ === 0
+      return {...goAnalysis, summary: !first && englishLevel === "Basic" ? "English A2 is below the required B2." : goAnalysis.summary, strengths: first ? ["english"] : []}
+    }), {
       structuredEnglishAudit: true as const,
       verifyGrounding: vi.fn(async () => proof),
     })
@@ -54,9 +57,10 @@ it.each([
   expect(englishAuditAllowsStrength(request, proof)).toBe(false)
   expect(englishAuditAllowsStrength({...request, profile: {...request.profile, englishLevel: "Advanced"}}, proof)).toBe(false)
   let generation = 0
-  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
+  const correctedProof = description.startsWith("English B2") ? {...proof, englishRequirements: [{level: "B2" as const, required: true, taskQuote: description}]} : proof
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, summary: description.startsWith("English B2") ? "English A2 is below the required B2." : goAnalysis.summary, risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
     structuredEnglishAudit: true as const,
-    verifyGrounding: vi.fn(async () => proof),
+    verifyGrounding: vi.fn(async () => generation === 1 ? proof : correctedProof),
   })
   const result = await analyzeJob(request, transport)
   expect(result.strengthEvidence?.map(fact => fact.id)).toEqual(["skill:0"])
@@ -82,9 +86,10 @@ it.each([
   const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2" as const, required: true, taskQuote}]}
   expect(englishAuditAllowsStrength(request, proof)).toBe(false)
   let generation = 0
-  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
+  const correctedProof = {...proof, englishRequirements: [{level: "B2" as const, required: true, taskQuote: description.split(". ")[1]}]}
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, summary: "English A2 is below the required B2.", risks: [], strengths: generation++ === 0 ? ["skill:0", "english"] : ["skill:0"]})), {
     structuredEnglishAudit: true as const,
-    verifyGrounding: vi.fn(async () => proof),
+    verifyGrounding: vi.fn(async () => generation === 1 ? proof : correctedProof),
   })
   const result = await analyzeJob(request, transport)
   expect(result.strengthEvidence?.map(fact => fact.id)).toEqual(["skill:0"])
@@ -113,4 +118,40 @@ for (const source of ["title", "description", "skills"] as const) {
 it("does not borrow an English subject from another source for a bare CEFR quote", () => {
   const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English", description: "B2 required"}, locale: "en", memory: []}
   expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: "B2 required"}]})).toBe(false)
+})
+
+it.each([
+  {englishLevel: "Basic" as const, bad: 100, corrected: 35, summary: "English A2 is below the required B2."},
+  {englishLevel: "Advanced" as const, bad: 0, corrected: 90, summary: "English C1 meets the required B2."},
+])("checks English breakdown without an English strength for $englishLevel", async ({englishLevel, bad, corrected, summary}) => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel}, job: {...detectedJob, description: "English B2 required"}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "B2" as const, required: true, taskQuote: request.job.description}]}
+  const raw = {...goAnalysis, summary, strengths: [], risks: [], breakdown: {...goAnalysis.breakdown, english: bad}}
+  const invalid: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof)})
+  await expect(analyzeJob(request, invalid)).rejects.toMatchObject({code: "invalid_output"})
+  expect(invalid).toHaveBeenCalledTimes(2)
+
+  let generation = 0
+  const recovery: AnalysisTransport = Object.assign(vi.fn(async () => generation++ === 0 ? raw : {...raw, breakdown: {...raw.breakdown, english: corrected}}), {
+    structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof),
+  })
+  const result = await analyzeJob(request, recovery)
+  expect(result.strengths).toEqual([])
+  expect(result.breakdown.english).toBe(corrected)
+  expect(result.summary).toBe(summary)
+  expect(result.score).toBe(raw.score)
+  expect(recovery).toHaveBeenCalledTimes(2)
+})
+
+it.each(["Basic", "Advanced"] as const)("requires visible English comparison without a strength for %s", async englishLevel => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel}, job: {...detectedJob, description: "English B2 required"}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "B2" as const, required: true, taskQuote: request.job.description}]}
+  const transport: AnalysisTransport = Object.assign(async () => ({...goAnalysis, strengths: [], risks: []}), {structuredEnglishAudit: true as const, verifyGrounding: async () => proof})
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+})
+
+it.each([true, {supported: true, unsupportedClaims: []}])("requires independent extraction even with no English strength: %s", async proof => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, description: "English B2 required"}, locale: "en", memory: []}
+  const transport: AnalysisTransport = Object.assign(async () => ({...goAnalysis, strengths: []}), {structuredEnglishAudit: true as const, verifyGrounding: async () => proof})
+  await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
 })

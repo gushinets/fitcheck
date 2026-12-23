@@ -31,7 +31,8 @@ def test_structured_audit_controls_publication_without_grammar_parsing(descripti
         englishRequirements=[dict(level=level, required=required, taskQuote=description) for level, required in levels])
     outputs = [generated, audit]
     if rank < minimum:
-        outputs += [{**generated, 'strengths': []}, dict(supported=True, unsupportedClaims=[])]
+        level = 'B2' if minimum == 4 else 'C1'
+        outputs += [{**generated, 'strengths': [], 'summary': f'English does not meet the required {level}.'}, audit]
     gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in outputs])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert bool(result.strengths) is (rank >= minimum)
@@ -81,8 +82,13 @@ def test_empty_extraction_cannot_publish_english_and_does_not_change_score(descr
     generated = {**DATA['analysis'], 'strengths': ['skill:0', 'english'], 'risks': []}
     audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[])
     corrected = {**generated, 'strengths': ['skill:0']}
+    corrected_audit = audit
+    if description.startswith('English B2'):
+        corrected['summary'] = 'English A2 is below the required B2.'
+        corrected['breakdown'] = {**generated['breakdown'], 'english': 35}
+        corrected_audit = {**audit, 'englishRequirements': [dict(level='B2', required=True, taskQuote=description)]}
     gateway, context, ledger, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None)
-        for item in [generated, audit, corrected, dict(supported=True, unsupportedClaims=[])]])
+        for item in [generated, audit, corrected, corrected_audit]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
     assert [fact.id for fact in result.strength_evidence] == ['skill:0']
     assert result.score == generated['score']
@@ -115,9 +121,11 @@ def test_other_language_quote_cannot_confirm_english(description, quote, repeat_
     generated = {**DATA['analysis'], 'strengths': ['skill:0', 'english'], 'risks': []}
     audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
         englishRequirements=[dict(level='A2', required=True, taskQuote=quote)])
-    corrected = {**generated, 'strengths': ['skill:0']}
+    corrected = {**generated, 'strengths': ['skill:0'], 'summary': 'English A2 is below the required B2.',
+        'breakdown': {**generated['breakdown'], 'english': 35}}
+    corrected_audit = {**audit, 'englishRequirements': [dict(level='B2', required=True, taskQuote=description.split('. ')[1])]}
     outputs = [generated, audit, generated if repeat_invalid else corrected,
-        audit if repeat_invalid else dict(supported=True, unsupportedClaims=[])]
+        audit if repeat_invalid else corrected_audit]
     gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in outputs])
     if repeat_invalid:
         with pytest.raises(LlmError) as error:
@@ -155,3 +163,55 @@ def test_bare_cefr_quote_cannot_borrow_english_subject_from_other_sources():
         englishRequirements=[dict(level='B2', required=True, taskQuote='B2 required')]))
     with pytest.raises(ValueError):
         validate_english_strength(raw, audit, value)
+
+
+@pytest.mark.parametrize('profile,english_score', [('Basic', 100), ('Advanced', 0)])
+@pytest.mark.parametrize('structured_proof', [False, True])
+def test_english_comparison_cannot_be_bypassed_by_omitting_strength(profile, english_score, structured_proof):
+    from fitcheck_backend.llm.errors import LlmError
+    value = input_value(profile={'englishLevel': profile}, vacancy={'description': 'English B2 required'})
+    raw = {**DATA['analysis'], 'strengths': [], 'summary': 'English A2 is below B2.' if profile == 'Basic' else 'English C1 meets B2.',
+        'breakdown': {**DATA['analysis']['breakdown'], 'english': english_score}}
+    audit = dict(supported=True, unsupportedClaims=[])
+    if structured_proof:
+        audit.update(englishRequirementsComplete=True,
+            englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 required')])
+    outputs = [raw, audit, raw, audit] if structured_proof else [raw, audit, audit]
+    gateway, context, _, _ = components([ProviderReply(json.dumps(item), 12, 4, None, None)
+        for item in outputs])
+    with pytest.raises(LlmError) as error:
+        asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert error.value.code == 'invalid_output'
+
+
+@pytest.mark.parametrize('profile,english_score,summary', [
+    ('Basic', 35, 'English A2 is below the required B2.'),
+    ('Advanced', 90, 'English C1 meets the required B2.'),
+])
+def test_english_comparison_audits_breakdown_and_visible_result_without_strength(profile, english_score, summary):
+    value = input_value(profile={'englishLevel': profile}, vacancy={'description': 'English B2 required'})
+    raw = {**DATA['analysis'], 'strengths': [], 'summary': summary,
+        'breakdown': {**DATA['analysis']['breakdown'], 'english': english_score}}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 required')])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, audit]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert result.breakdown.english == english_score
+    assert result.score == raw['score']
+    assert result.summary == summary
+    audit_input = json.loads(adapter.calls[1]['messages'][1]['content'])
+    assert audit_input['report']['breakdown'] == raw['breakdown']
+    assert 'englishRequirementsComplete' in adapter.calls[1]['messages'][0]['content']
+
+
+@pytest.mark.parametrize('profile', ['Basic', 'Advanced'])
+def test_english_comparison_requires_visible_explanation_without_strength(profile):
+    from fitcheck_backend.llm.errors import LlmError
+    value = input_value(profile={'englishLevel': profile}, vacancy={'description': 'English B2 required'})
+    raw = {**DATA['analysis'], 'strengths': [], 'risks': []}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 required')])
+    gateway, context, _, _ = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, audit, raw, audit]])
+    with pytest.raises(LlmError) as error:
+        asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert error.value.code == 'invalid_output'

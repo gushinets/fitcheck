@@ -164,6 +164,7 @@ it.each([true, false])("requires structured English proof from the actual OpenAI
     const data = JSON.parse(body.messages[1].content)
     expect(data.locale).toBe("ru")
     expect(data.report.strengthIds).toContain("english")
+    expect(data.report.breakdown).toEqual(goAnalysis.breakdown)
     const proof = complete ? {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: "English B2 speaking"}]} : {}
     return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({supported: true, unsupportedClaims: [], ...proof})}}]}), {status: 200, headers: {"content-type": "application/json"}})
   }))
@@ -171,6 +172,24 @@ it.each([true, false])("requires structured English proof from the actual OpenAI
   expect(transport.structuredEnglishAudit).toBe(true)
   const request = {profile: defaultProfile, job: {...detectedJob, description: "English B2 speaking"}, locale: "ru" as const, memory: []}
   const analysis = {...goAnalysis, strengthEvidence: [{id: "english", profileFields: ["englishLevel"], taskFields: ["description"]}]}
+  if (complete) await expect(transport.verifyGrounding!(request, analysis)).resolves.toMatchObject({englishRequirementsComplete: true})
+  else await expect(transport.verifyGrounding!(request, analysis)).rejects.toMatchObject({code: "invalid_output"})
+})
+
+it.each([true, false])("audits English and breakdown without an English strength (%s)", async complete => {
+  vi.stubGlobal("fetch", vi.fn(async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body))
+    expect(body.messages[0].content).toContain("englishRequirementsComplete")
+    expect(body.messages[0].content).toContain("report.breakdown")
+    const data = JSON.parse(body.messages[1].content)
+    expect(data.report.strengthIds).toEqual([])
+    expect(data.report.breakdown).toEqual(goAnalysis.breakdown)
+    const proof = complete ? {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: "English B2 required"}]} : {}
+    return new Response(JSON.stringify({choices: [{message: {content: JSON.stringify({supported: true, unsupportedClaims: [], ...proof})}}]}), {status: 200, headers: {"content-type": "application/json"}})
+  }))
+  const transport = createOpenAITransport({apiKey: "test-key"})
+  const request = {profile: defaultProfile, job: {...detectedJob, description: "English B2 required"}, locale: "en" as const, memory: []}
+  const analysis = {...goAnalysis, strengthEvidence: [], strengths: []}
   if (complete) await expect(transport.verifyGrounding!(request, analysis)).resolves.toMatchObject({englishRequirementsComplete: true})
   else await expect(transport.verifyGrounding!(request, analysis)).rejects.toMatchObject({code: "invalid_output"})
 })
