@@ -206,3 +206,48 @@ it.each([
   const request: AnalysisRequest = {profile: defaultProfile, job, locale: "ru", memory: []}
   expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote: level, taskSource, languageContext: {source: languageSource, quote: language}}]})).toBe(true)
 })
+
+it.each([
+  "German A2 required", "German language proficiency: A2 required", "German (A2) required",
+  "A2 German required", "A2 for German", "Немецкий A2 обязателен", "Уровень немецкого: A2",
+  "A2 для немецкого", "French A2 required", "Spanish A2 required",
+])("rejects linked context for an explicit foreign CEFR subject: %s", async description => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English B2 required", description}, locale: "en", memory: []}
+  const proof = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{
+    level: "A2" as const, required: true, taskQuote: description, taskSource: "description", languageContext: {source: "title", quote: request.job.title},
+  }]}
+  expect(englishAuditAllowsStrength(request, proof)).toBe(false)
+  for (const selected of [true, false]) {
+    const transport: AnalysisTransport = Object.assign(vi.fn(async () => ({...goAnalysis, score: 100, summary: "English A2 meets the required A2.", strengths: selected ? ["english"] : [], breakdown: {...goAnalysis.breakdown, english: 100}})), {
+      structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => proof),
+    })
+    await expect(analyzeJob(request, transport)).rejects.toMatchObject({code: "invalid_output"})
+    expect(transport).toHaveBeenCalledTimes(2)
+  }
+})
+
+it.each([
+  "Required CEFR level B2 for customer calls.", "B2 required for calls with German customers.",
+  "German customers require B2 for calls.", "B2 for German customers.", "B2 for German-speaking clients.",
+])("preserves linked English requirements with customer context: %s", taskQuote => {
+  const request: AnalysisRequest = {profile: defaultProfile, job: {...detectedJob, title: "English customer support specialist", description: taskQuote}, locale: "en", memory: []}
+  expect(englishAuditAllowsStrength(request, {englishRequirementsComplete: true, englishRequirements: [{level: "B2", required: true, taskQuote, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]})).toBe(true)
+})
+
+it("recovers a false foreign-language link to the actual English mismatch", async () => {
+  const request: AnalysisRequest = {profile: {...defaultProfile, englishLevel: "Basic"}, job: {...detectedJob, title: "English B2 required", description: "German A2 required"}, locale: "en", memory: []}
+  const wrong = {supported: true, unsupportedClaims: [], englishRequirementsComplete: true, englishRequirements: [{level: "A2" as const, required: true, taskQuote: request.job.description, taskSource: "description", languageContext: {source: "title", quote: request.job.title}}]}
+  const correct = {...wrong, englishRequirements: [{level: "B2" as const, required: true, taskQuote: request.job.title}]}
+  const raw = {...goAnalysis, score: 100, strengths: ["english"], breakdown: {...goAnalysis.breakdown, english: 100}}
+  const corrected = {...raw, score: 72, summary: "English A2 is below the required B2.", strengths: [], breakdown: {...raw.breakdown, english: 35}}
+  let generation = 0
+  const transport: AnalysisTransport = Object.assign(vi.fn(async () => generation++ === 0 ? raw : corrected), {
+    structuredEnglishAudit: true as const, verifyGrounding: vi.fn(async () => generation === 1 ? wrong : correct),
+  })
+  const result = await analyzeJob(request, transport)
+  expect(result.strengths).toEqual([])
+  expect(result.summary).toBe(corrected.summary)
+  expect(result.score).toBe(72)
+  expect(result.breakdown.english).toBe(35)
+  expect(transport).toHaveBeenCalledTimes(2)
+})

@@ -10,6 +10,9 @@ const soft = /\b(?:not\s+required|preferred|preferable|desired|optional|ideal(?:
 const hard = /\b(?:required|mandatory|must|essential)\b|обязател|необходим|требуется|нужен/gi
 const ranks: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
 
+// Shared lexical subjects for evidence validation, independent of grade parsing.
+export { otherLanguage }
+
 function qualifier(text: string, last = false): "soft" | "hard" | undefined {
   const preferences = [...text.matchAll(soft)]
   const requirements = [...text.matchAll(hard)].filter(match => !preferences.some(preference =>

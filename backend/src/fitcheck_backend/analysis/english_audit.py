@@ -2,10 +2,31 @@
 import re
 
 from .types import AnalysisInput
+from .english import OTHER_LANGUAGE
 
 RANKS = {'A1': 1, 'A2': 2, 'B1': 3, 'B2': 4, 'C1': 5, 'C2': 6}
 PROFILE_RANKS = {'Basic': 2, 'Intermediate': 3, 'Upper Intermediate': 4, 'Advanced': 5, 'Fluent': 6}
 ENGLISH = re.compile(r'\bEnglish\b|английск', re.I)
+LEVEL_PREFIX_WORDS = frozenset('language proficiency level at least minimum required must be is not below язык языка уровне уровень не ниже минимум требуется обязателен должен быть'.split())
+LEVEL_SUFFIX_WORDS = frozenset('for in of для по на'.split())
+LANGUAGE_SUFFIX_WORDS = LEVEL_PREFIX_WORDS | {'preferred', 'desired', 'желателен', 'языке'}
+
+
+def foreign_cefr_subject(quote: str, level: str) -> bool:
+    # A local ownership veto for linked evidence, not requirement extraction.
+    # Reuse only the language-name lexicon; never invoke the legacy grade parser.
+    def bridge(text, words):
+        return all(word in words for word in re.split(r'[\s:=()\[\]–—-]+', text.casefold()) if word)
+    for language in OTHER_LANGUAGE.finditer(quote):
+        for cefr in re.finditer(r'\b' + level + r'\b', quote, re.I):
+            if language.end() <= cefr.start() and bridge(quote[language.end():cefr.start()], LEVEL_PREFIX_WORDS):
+                return True
+            if cefr.end() <= language.start() and bridge(quote[cefr.end():language.start()], LEVEL_SUFFIX_WORDS):
+                following = re.match(r'[\s-]*([^\W\d_]+)', quote[language.end():])
+                # German customers / German-speaking clients are client context.
+                if following is None or following[1].casefold() in LANGUAGE_SUFFIX_WORDS:
+                    return True
+    return False
 
 
 def needs_english_audit(value: AnalysisInput) -> bool:
@@ -18,6 +39,7 @@ INSTRUCTIONS = (
     'with level (A1..C2), required (false for a preference), and an exact taskQuote containing that level. '
     'If taskQuote lacks the English/английский subject, set taskSource to its exact source path (title, description, or skills.N, zero-based) and languageContext to {source, quote} citing the English subject, including from another task field. '
     'Link only quotes establishing the same English requirement; never borrow context for another language. Coordinated requirements can cite their shared English subject in taskQuote or languageContext. '
+    'A linked CEFR quote explicitly assigning its level to another language (German A2, A2 for German) is invalid English evidence. '
     'Resolve coordinated subjects and modalities semantically, including reading/speaking and чтение/устно. '
     'Do not assign levels of other languages to English: English B2 and C1 для немецкого means English B2 only. '
     'English A2 reading and B2 speaking means two English requirements, A2 and B2. '
@@ -57,6 +79,8 @@ def validate_english_strength(raw, audit, value: AnalysisInput, *, report=None):
             raise ValueError('Language context must quote the English subject from its exact original task field, with taskSource explicitly identifying the CEFR source.')
         if not ENGLISH.search(item.task_quote) and context is None:
             raise ValueError('Cite the English subject with the CEFR, or link taskSource to an exact English languageContext quote. A bare level or another language alone is insufficient.')
+        if not ENGLISH.search(item.task_quote) and foreign_cefr_subject(item.task_quote, item.level):
+            raise ValueError('The cited CEFR explicitly belongs to another language. Extract the actual English requirement; languageContext cannot override a foreign-language subject.')
     required = [RANKS[item.level] for item in requirements if item.required]
     preferred = [RANKS[item.level] for item in requirements if not item.required]
     rank = PROFILE_RANKS.get(value.profile.english_level, 0)

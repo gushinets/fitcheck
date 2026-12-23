@@ -288,3 +288,56 @@ def test_english_citation_schema_rejects_noncanonical_source_paths(source):
     with pytest.raises(ValidationError):
         EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
             englishRequirements=[dict(level='B2', required=True, taskQuote='B2 required', taskSource=source)]))
+
+
+@pytest.mark.parametrize('foreign_quote', [
+    'German A2 required', 'German language proficiency: A2 required', 'German (A2) required',
+    'A2 German required', 'A2 for German', 'Немецкий A2 обязателен', 'Уровень немецкого: A2',
+    'A2 для немецкого', 'French A2 required', 'Spanish A2 required',
+])
+@pytest.mark.parametrize('selected', [False, True])
+def test_linked_context_cannot_override_an_explicit_foreign_cefr_subject(foreign_quote, selected):
+    from fitcheck_backend.llm.errors import LlmError
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={'title': 'English B2 required', 'description': foreign_quote})
+    raw = {**DATA['analysis'], 'score': 100, 'strengths': ['english'] if selected else [],
+        'summary': 'English A2 meets the required A2.', 'breakdown': {**DATA['analysis']['breakdown'], 'english': 100}}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[dict(
+        level='A2', required=True, taskQuote=foreign_quote, taskSource='description',
+        languageContext=dict(source='title', quote=value.vacancy.title))])
+    gateway, context, _, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None) for item in [raw, audit, raw, audit]])
+    with pytest.raises(LlmError) as error:
+        asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert error.value.code == 'invalid_output'
+    assert len(adapter.calls) == 4
+
+
+@pytest.mark.parametrize('level_quote', [
+    'Required CEFR level B2 for customer calls.', 'B2 required for calls with German customers.',
+    'German customers require B2 for calls.', 'B2 for German customers.', 'B2 for German-speaking clients.',
+])
+def test_linked_english_requirement_is_not_a_customers_language(level_quote):
+    value = input_value(vacancy={'title': 'English customer support specialist', 'description': level_quote})
+    raw = RawFitAnalysis.model_validate({**DATA['analysis'], 'strengths': ['english']})
+    audit = EnglishGroundingAudit.model_validate(dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True,
+        englishRequirements=[dict(level='B2', required=True, taskQuote=level_quote, taskSource='description',
+            languageContext=dict(source='title', quote=value.vacancy.title))]))
+    validate_english_strength(raw, audit, value)
+
+
+def test_false_foreign_link_recovers_to_actual_english_mismatch():
+    value = input_value(profile={'englishLevel': 'Basic'}, vacancy={'title': 'English B2 required', 'description': 'German A2 required'})
+    raw = {**DATA['analysis'], 'score': 100, 'strengths': ['english'], 'breakdown': {**DATA['analysis']['breakdown'], 'english': 100}}
+    audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=True, englishRequirements=[dict(
+        level='A2', required=True, taskQuote=value.vacancy.description, taskSource='description',
+        languageContext=dict(source='title', quote=value.vacancy.title))])
+    corrected = {**raw, 'score': 72, 'strengths': [], 'summary': 'English A2 is below the required B2.',
+        'breakdown': {**raw['breakdown'], 'english': 35}}
+    corrected_audit = {**audit, 'englishRequirements': [dict(level='B2', required=True, taskQuote=value.vacancy.title)]}
+    gateway, context, ledger, adapter = components([ProviderReply(json.dumps(item), 12, 4, None, None)
+        for item in [raw, audit, corrected, corrected_audit]])
+    result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
+    assert result.strengths == []
+    assert result.summary == corrected['summary']
+    assert result.score == 72 and result.breakdown.english == 35
+    assert len(adapter.calls) == 4
+    assert [row['state'] for row in ledger.rows.values()] == ['failed', 'failed', 'succeeded', 'succeeded']
