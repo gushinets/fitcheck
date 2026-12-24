@@ -109,3 +109,42 @@ def test_failed_provider_releases_extraction_slot_and_allows_explicit_retry():
     assert service.extract(principal, body, '127.0.0.1').vacancy.title == 'Build API'
     assert quotas.reserved == 0 and quotas.consumed == 1
     assert len(adapter.calls) == len(ledger.rows) == 2
+
+
+@pytest.mark.parametrize('source,payment', [
+    ('Build an API. Fixed budget: $250–750.', dict(kind='fixed', minimum=250, maximum=None, currency='USD', evidence='$250')),
+    ('Build an API. Fixed budget: $250–750.', dict(kind='fixed', minimum=750, maximum=None, currency='USD', evidence='750')),
+    ('Build an API for the operations team. Budget: CAD 500.', dict(kind='fixed', minimum=500, maximum=None, currency=None, evidence='Budget: CAD 500')),
+    ('Build an API for the operations team. Budget: CAD 500.', dict(kind='fixed', minimum=500, maximum=None, currency=None, evidence='500')),
+    ('Build an API.\nClient spend: $50000.\nBudget: $500.', dict(kind='fixed', minimum=50000, maximum=None, currency='USD', evidence='Client spend: $50000')),
+    ('Build an API.\nClient spend: $50000.\nBudget: $500.', dict(kind='fixed', minimum=50000, maximum=None, currency='USD', evidence='$50000')),
+    ('Build an API. Average bid: $500. Budget to be discussed.', dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500')),
+])
+def test_source_payment_context_rejects_cropped_or_excluded_evidence(source, payment):
+    value, ledger, _ = extract(source, [response(payment), response()])
+    assert 'fixedBudget' not in value
+    assert [row['state'] for row in ledger.rows.values()] == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('source', [
+    'Build a dashboard.\nTrack hourly sales. Fixed budget: $500.',
+    'Build a dashboard to track hourly sales with a fixed budget of $500.',
+])
+def test_unrelated_hourly_requirement_does_not_change_fixed_payment(source):
+    payment = dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500')
+    value, ledger, _ = extract(source, [response(payment)] * 2)
+    assert value['fixedBudget'] == 500 and 'hourlyRateMin' not in value
+    assert len(ledger.rows) == 1
+
+
+def test_repeated_evidence_checks_each_source_clause_only_once(monkeypatch):
+    from fitcheck_backend.extraction import payment as module
+    from fitcheck_backend.extraction.ai import Payment
+    from unittest.mock import Mock
+    rules = Mock(wraps=module._context_rules)
+    monkeypatch.setattr(module, '_context_rules', rules)
+    source = 'Build an API. Budget $5. ' + '$5 ' * 6000
+    value = Payment(kind='fixed', minimum=6, maximum=None, currency='USD', evidence='$5')
+    with pytest.raises(ValueError):
+        module.validate_payment(value, source)
+    assert rules.call_count == 2  # Budget clause and repeated-evidence clause.

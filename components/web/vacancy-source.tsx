@@ -24,7 +24,7 @@ export function VacancySource({
   initialDraft?: VacancyDraft | null
   onLoadUrl: (url: string) => Promise<VacancyDraft>
   onLoadText: (text: string) => Promise<VacancyDraft>
-  onReview: (draft: VacancyDraft) => void
+  onReview: (draft: VacancyDraft) => void | Promise<void>
   onInputStarted?: (mode: VacancySourceMode) => void
 }) {
   const started = useRef(false)
@@ -45,7 +45,7 @@ export function VacancySource({
     setBusy(true)
     setError(null)
     try {
-      onReview(await onLoadUrl(url))
+      await onReview(await onLoadUrl(url))
     } catch (reason) {
       setError(apiErrorMessage(reason, copy))
     } finally {
@@ -61,10 +61,10 @@ export function VacancySource({
     try {
       // Returning without changing the source keeps all review corrections.
       if (initialDraft?.sourceMode === "text" && description === (initialDraft.rawSource ?? initialDraft.description)) {
-        onReview(initialDraft)
+        await onReview(initialDraft)
       } else {
         const draft = await onLoadText(description)
-        onReview({ ...draft, sourceMode: "text", rawSource: description })
+        await onReview({ ...draft, sourceMode: "text", rawSource: description })
       }
     } catch (reason) {
       setError(apiErrorMessage(reason, copy))

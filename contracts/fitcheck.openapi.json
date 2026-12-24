@@ -541,6 +541,7 @@
             "type": "string"
           },
           "rawSource": {
+            "description": "Original pasted text. Omit to preserve source for the same vacancy id; an explicit empty string clears it. A new vacancy id never inherits another draft source.",
             "maxLength": 20000,
             "title": "Rawsource",
             "type": "string"

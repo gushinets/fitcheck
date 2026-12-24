@@ -1,6 +1,5 @@
 """Text-to-draft extraction through the shared, metered provider gateway."""
 import json
-import re
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -10,14 +9,9 @@ from ..contracts.domain import DTO, Currency, Skill, Vacancy, number, text
 from ..llm.context import operation_context
 from ..llm.policy import ProviderPolicy, resolve_model
 from ..llm.structured import StructuredExecutor
-from .fields import (NUMBER, CURRENCY, UNSUPPORTED_PERIOD, amount, currency,
-    unique_skills, extract_competition, extract_description_fields)
+from .fields import unique_skills, extract_competition
 from .prompt import INSTRUCTIONS
-
-# A bare "rate" can mean conversion rate; only explicit hour units count.
-EXPLICIT_HOURLY = re.compile(
-    r'\bhourly\b|per\s+hour|/\s*(?:h\b|hr\b|hour\b|час)'
-    r'|(?:в|за)\s+час|почасов\w*', re.I)
+from .payment import validate_payment
 
 
 def extraction_policy(model='gpt-6-luna'):
@@ -50,34 +44,6 @@ class TextDraft(DTO):
     skills: Annotated[list[Skill], Field(max_length=100)]
     payment: Payment | None
 
-
-def validate_payment(payment, source):
-    if payment is None:
-        return
-    quote = payment.evidence
-    if quote not in source:
-        raise ValueError('Payment evidence must be copied exactly from the task')
-    contexts = []
-    for match in re.finditer(re.escape(quote), source):
-        start = source.rfind('\n', 0, match.start()) + 1
-        end = source.find('\n', match.end())
-        contexts.append(source[start:end if end >= 0 else len(source)])
-    if any(UNSUPPORTED_PERIOD.search(context) for context in contexts):
-        raise ValueError('This payment period cannot be represented')
-    if any((payment.kind == 'hourly') != bool(EXPLICIT_HOURLY.search(context)) for context in contexts):
-        raise ValueError('Preserve the explicitly stated payment period')
-    numbers = {amount(match[0]) for match in re.finditer(NUMBER, quote)}
-    if any(value is not None and value not in numbers for value in (payment.minimum, payment.maximum)):
-        raise ValueError('Payment amounts must occur in the evidence')
-    currencies = {value for match in re.finditer(CURRENCY, quote, re.I) if (value := currency(match[0]))}
-    if currencies != ({payment.currency} if payment.currency else set()):
-        raise ValueError('Preserve the explicitly stated currency')
-    recognized = extract_description_fields(quote)
-    lower = recognized.get('hourlyRateMin' if payment.kind == 'hourly' else 'fixedBudget')
-    upper = recognized.get('hourlyRateMax' if payment.kind == 'hourly' else 'fixedBudgetMax')
-    if lower is not None and upper is not None and lower != upper:
-        if (payment.minimum, payment.maximum) != (lower, upper):
-            raise ValueError('Preserve both ends of the payment range')
 
 
 class TextExtractor:

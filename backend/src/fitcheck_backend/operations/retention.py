@@ -15,6 +15,11 @@ def cleanup(engine, *, now, execute=False, limit=100):
         session.execute(text("SET LOCAL statement_timeout='10s'"))
         session.execute(text("SET LOCAL lock_timeout='1s'"))
         maintenance_guard(session)
+        from ..storage.provider_recovery import recover_extractions
+        from ..storage.quota_repository import QuotaRepository
+        counts['abandoned_extractions'] = recover_extractions(session, now=now, limit=limit, execute=execute)
+        if execute:
+            QuotaRepository(session).reap_extractions(now, limit=limit)
         active = exists().where(Job.owner_id==Owner.id,Job.status.in_(['queued','running']))
         quota = exists().where(QuotaReservation.owner_id==Owner.id,QuotaReservation.status=='reserved')
         extraction = exists().where(ExtractionReservation.owner_id==Owner.id,ExtractionReservation.status=='reserved')

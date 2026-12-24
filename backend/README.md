@@ -793,7 +793,26 @@ Text parsing has a 22-second deadline (inside the relay's 30-second timeout),
 at most two structured output attempts, and separate configurable budgets:
 `FITCHECK_BUDGET_EXTRACTION_CALLS=2`, `FITCHECK_BUDGET_EXTRACTION_TOKENS=150000`,
 `FITCHECK_BUDGET_EXTRACTION_USD=0.02`. Owner/deployment spending limits still apply.
-Account drafts accept optional `rawSource` (up to 20,000 characters), stored with
-the vacancy in the existing JSONB draft column; older direct-vacancy rows remain
-readable. Returning to input preserves source text and review corrections;
-changing the source requests a new draft.
+Apply additive migration `0017` before starting the updated API/worker. It moves
+source metadata into `drafts.source` and unwraps envelopes written by the initial
+DEV-1054 version, leaving `drafts.vacancy` readable by the previous strict Vacancy
+codec. Account drafts accept optional `rawSource` (up to 20,000 characters). Omission
+preserves the source for the same vacancy id; an explicit empty string clears it.
+A different vacancy id never inherits an old source, including writes from an
+older website/API that does not know this metadata. Returning to input preserves
+source text and review corrections; changing the source requests a new draft.
+
+The API's strict schema-head check still requires a compatible API image for
+revision `0017`. Keep that API during a website rollback; do not downgrade the
+schema to roll back an image, because dropping `drafts.source` loses the original
+text. A release must verify migration/backfill, loading a head-written draft,
+and a legacy-client update that omits `rawSource` before enabling traffic.
+
+Synchronous provider attempts older than two minutes (well beyond the pinned
+22-second extraction deadline) are reconciled on the next extraction admission
+for that owner and by `operations cleanup --execute`. Recovery uses owner locks,
+marks the attempt/reservations unknown and retains the full reserved financial
+exposure; a late completion cannot refund that exposure. Cleanup then reaps
+expired product extraction slots and can apply normal guest retention. Dry-run
+reports abandoned attempts without changing them; live/contended attempts are
+left alone.

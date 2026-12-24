@@ -87,3 +87,24 @@ describe("VacancySource", () => {
     expect(onInputStarted.mock.calls).toEqual([["text"]])
   })
 })
+
+it.each([false, true])("waits for draft persistence before allowing another text submission (existing: %s)", async existing => {
+  const user = userEvent.setup(), onLoadText = vi.fn(textDraft)
+  const draft = await textDraft("Build an API for the operations team using Python.")
+  let finish!: () => void
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  const onReview = vi.fn(async () => { await pending })
+  render(<VacancySource copy={webMessages.en} initialDraft={existing ? draft : null} onLoadUrl={vi.fn()} onLoadText={onLoadText} onReview={onReview} />)
+  if (!existing) {
+    await user.click(screen.getByRole("button", { name: "Paste text" }))
+    await user.type(screen.getByLabelText("Task description"), draft.description)
+  }
+  await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+  await waitFor(() => expect(onReview).toHaveBeenCalledOnce())
+  expect(screen.getByRole("button", { name: "Reading task…" })).toBeDisabled()
+  await user.click(screen.getByRole("button", { name: "Reading task…" }))
+  expect(onReview).toHaveBeenCalledOnce()
+  expect(onLoadText).toHaveBeenCalledTimes(existing ? 0 : 1)
+  finish()
+  await waitFor(() => expect(screen.getByRole("button", { name: "Fill draft with AI" })).toBeEnabled())
+})

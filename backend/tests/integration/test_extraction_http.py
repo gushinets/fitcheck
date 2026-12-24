@@ -201,3 +201,26 @@ def test_ai_budget_is_checked_before_provider_and_returns_extraction_slot(profil
     assert result.status_code == 429 and result.json()['error']['code'] == 'budget_exceeded'
     assert ai_extraction == []
     assert client.get('/v1/quota').json()['operations']['extraction']['consumed'] == 0
+
+
+def test_older_client_preserves_source_but_new_task_does_not_inherit_it(profile_http):
+    from test_profile_http import DATA
+    from fitcheck_backend.contracts.domain import Vacancy
+    from fitcheck_backend.storage.models import Draft
+    a, client, _, issued, headers = profile_http
+    original = {**DATA['vacancy'], 'id': 'source-task'}
+    initial = {'vacancy': original, 'locale': 'en', 'rawSource': TEXT}
+    assert client.put('/v1/draft', headers=headers, json=initial).status_code == 200
+    corrected = {**original, 'description': 'Corrected by an older website without rawSource support.'}
+    saved = client.put('/v1/draft', headers=headers, json={'vacancy': corrected, 'locale': 'en'})
+    assert saved.status_code == 200 and saved.json()['rawSource'] == TEXT
+    assert client.get('/v1/draft').json()['rawSource'] == TEXT
+    with unit_of_work(a.engine) as session:
+        row = session.get(Draft, issued.principal.owner_id)
+        # The previous API's strict Vacancy reader can still open this row.
+        assert Vacancy.model_validate(row.vacancy).description == corrected['description']
+    cleared = client.put('/v1/draft', headers=headers, json={'vacancy': corrected, 'locale': 'en', 'rawSource': ''})
+    assert cleared.status_code == 200 and 'rawSource' not in cleared.json()
+    client.put('/v1/draft', headers=headers, json=initial)
+    changed = client.put('/v1/draft', headers=headers, json={'vacancy': {**corrected, 'id': 'new-task'}, 'locale': 'en'})
+    assert changed.status_code == 200 and 'rawSource' not in changed.json()
