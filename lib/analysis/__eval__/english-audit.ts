@@ -2,6 +2,7 @@
  * References are human fixture annotations, never an NLP oracle in admission.
  */
 import { englishAuditSchema, englishAuditConflict } from "../english-audit"
+import { defaultProfile } from "@/lib/mock-data"
 import type { AnalysisRequest, EnglishLevel, FreelancerProfile } from "@/lib/types"
 import corpus from "@/test-fixtures/english-audit-regressions.json"
 import legacyData from "@/test-fixtures/english-audit-evaluation-legacy.json"
@@ -35,6 +36,12 @@ export const englishEvaluationCases: EvaluationCase[] = [
   ...corpus as unknown as EvaluationCase[],
   ...legacy.cases.map(item => ({...item, job: restore(legacy.bases.job, item.jobPatch) as unknown as AnalysisRequest["job"], profileData: restore(legacy.bases.profile, item.profilePatch) as unknown as FreelancerProfile})),
 ]
+
+/** Shared by offline consistency checks and the opt-in live audit. */
+export function englishEvaluationRequest(item: EvaluationCase): AnalysisRequest {
+  return {profile: {...defaultProfile, ...item.profileData, englishLevel: item.profile},
+    job: item.job, locale: item.locale ?? "en", memory: []}
+}
 
 // A final full stop may be omitted from an otherwise identical citation.
 // This does not admit shorter phrases or word prefixes; source checks stay exact.

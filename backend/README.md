@@ -750,6 +750,10 @@ Website integration remains ANY-579/ANY-653.
 Stored profiles remain readable with fewer than three skills or a zero rate.
 New saves and analyses require specialization, three distinct skills and a positive
 rate. Experience and English may be null; an empty workFormats list is unknown.
+The guest request DTO also accepts legacy profiles so an authenticated replay
+with the original owner, idempotency key and request hash can recover its existing
+job. Readiness is enforced only after that lookup for a new admission, before rate
+limiting, profile writes or quota reservation. New saves still use the strict DTO.
 Generated unverified requirements are checked against an independent structured
 audit list, including explicit empty lists when optional profile fields are unknown.
 The audit assigns each independent requirement a unique reportIndex; the server

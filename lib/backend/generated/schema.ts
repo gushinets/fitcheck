@@ -954,7 +954,8 @@ export interface components {
              * @enum {string}
              */
             mode: "guest";
-            profile: components["schemas"]["AnalysisReadyProfile"];
+            /** @description Legacy profiles are accepted for matching authenticated idempotent replays. New jobs require at least three distinct skills and a positive rate at admission. */
+            profile: components["schemas"]["FreelancerProfile"];
             vacancy: components["schemas"]["Vacancy"];
         };
         /** GuestClaimResult */

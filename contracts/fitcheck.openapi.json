@@ -1060,7 +1060,8 @@
             "type": "string"
           },
           "profile": {
-            "$ref": "#/components/schemas/AnalysisReadyProfile"
+            "$ref": "#/components/schemas/FreelancerProfile",
+            "description": "Legacy profiles are accepted for matching authenticated idempotent replays. New jobs require at least three distinct skills and a positive rate at admission."
           },
           "vacancy": {
             "$ref": "#/components/schemas/Vacancy"

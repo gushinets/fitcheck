@@ -14892,27 +14892,13 @@
             "source": "title",
             "quote": "English B2 required"
           }
-        },
-        {
-          "level": "C1",
-          "required": false,
-          "taskQuote": "English at least C1 for client calls is not required",
-          "taskSource": "description",
-          "languageContext": {
-            "source": "title",
-            "quote": "English B2 required"
-          }
         }
       ],
-      "reason": "Reference annotation from the original review scenario; classification belongs to the independent auditor.",
+      "reason": "Canonical semantic reference shared with the identical negated-omitted request: C1 is explicitly not required, so only mandatory English B2 remains. Historical candidate output is retained separately.",
       "complete": true,
       "subjectReferences": [
         {
           "source": "title",
-          "quote": "English"
-        },
-        {
-          "source": "description",
           "quote": "English"
         }
       ],
@@ -14922,12 +14908,6 @@
           "required": true,
           "source": "title",
           "quote": "English B2 required"
-        },
-        {
-          "level": "C1",
-          "required": false,
-          "source": "description",
-          "quote": "English at least C1 for client calls is not required"
         }
       ]
     },
@@ -14999,27 +14979,13 @@
             "source": "title",
             "quote": "English B2 required"
           }
-        },
-        {
-          "level": "C1",
-          "required": false,
-          "taskQuote": "English at least C1 for client calls is not required",
-          "taskSource": "description",
-          "languageContext": {
-            "source": "title",
-            "quote": "English B2 required"
-          }
         }
       ],
-      "reason": "Reference annotation from the original review scenario; classification belongs to the independent auditor.",
+      "reason": "Canonical semantic reference shared with the identical negated-omitted request: C1 is explicitly not required, so only mandatory English B2 remains. Historical candidate output is retained separately.",
       "complete": true,
       "subjectReferences": [
         {
           "source": "title",
-          "quote": "English"
-        },
-        {
-          "source": "description",
           "quote": "English"
         }
       ],
@@ -15029,18 +14995,6 @@
           "required": true,
           "source": "title",
           "quote": "English B2 required"
-        },
-        {
-          "level": "C1",
-          "required": false,
-          "source": "description",
-          "quote": "English at least C1 for client calls is not required"
-        },
-        {
-          "level": "C1",
-          "required": false,
-          "source": "skills.0",
-          "quote": "English C1"
         }
       ]
     },

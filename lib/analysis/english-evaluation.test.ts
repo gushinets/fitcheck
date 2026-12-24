@@ -1,11 +1,11 @@
 import { expect, it } from "vitest"
 import { defaultProfile } from "@/lib/mock-data"
-import { englishEvaluationCases, assessEnglishExtraction } from "./__eval__/english-audit"
+import { englishEvaluationCases, assessEnglishExtraction, englishEvaluationRequest } from "./__eval__/english-audit"
 import corpus from "@/test-fixtures/english-audit-regressions.json"
 import { englishAuditSchema } from "./english-audit"
 
 it.each(englishEvaluationCases)("semantic reference fixture is internally consistent: $id", item => {
-  const request = {profile: {...defaultProfile, ...item.profileData, englishLevel: item.profile}, job: item.job, locale: "en" as const, memory: []}
+  const request = englishEvaluationRequest(item)
   const reference = {supported: item.evaluation.reportSupported ?? true, englishRequirementsComplete: item.evaluation.complete, englishRequirements: item.evaluation.englishRequirements}
   expect(assessEnglishExtraction(request, item.evaluation, reference)).toMatchObject({passed: true})
 })
@@ -66,7 +66,7 @@ it.each([
   {level: false, context: true}, {level: true, context: false}, {level: true, context: true},
 ])("accepts omission of a final period in an otherwise identical citation: %j", change => {
   const item = englishEvaluationCases.find(item => item.id === "test_linked_citations_can_share_a_source_without_a_single_combined_quote:0")!
-  const request = {profile: {...defaultProfile, ...item.profileData, englishLevel: item.profile}, job: item.job, locale: "en" as const, memory: []}
+  const request = englishEvaluationRequest(item)
   const proof = englishAuditSchema.parse({englishRequirementsComplete: true, englishRequirements: structuredClone(item.evaluation.englishRequirements)})
   if (change.level) proof.englishRequirements[0].taskQuote = "Required CEFR level B2"
   if (change.context) proof.englishRequirements[0].languageContext.quote = "English customer support"
@@ -79,4 +79,32 @@ it("does not treat a longer word as the same context after omitting punctuation"
   const reference = {complete: true, englishRequirements: requirements}
   const proof = {englishRequirementsComplete: true, englishRequirements: [{...requirements[0], languageContext: {source: "description", quote: "English customer supportive"}}]}
   expect(assessEnglishExtraction(request, reference, proof)).toMatchObject({sourceGrounded: true, evidenceAgrees: false, passed: false})
+})
+
+
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item) => item && typeof item === "object" && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item)
+}
+
+it("gives identical live extraction requests consistent gold inventories", () => {
+  const requests = new Map<string, {id: string; signature: string}>()
+  for (const item of englishEvaluationCases) {
+    const request = stableJson(englishEvaluationRequest(item))
+    const gold = englishAuditSchema.parse({englishRequirementsComplete: item.evaluation.complete, englishRequirements: item.evaluation.englishRequirements})
+    const signature = stableJson({complete: gold.englishRequirementsComplete, inventory: gold.englishRequirements.map(requirement => `${requirement.level}:${requirement.required}`).sort()})
+    const previous = requests.get(request)
+    if (previous) expect(signature, `${previous.id} and ${item.id} have identical live inputs`).toBe(previous.signature)
+    else requests.set(request, {id: item.id, signature})
+  }
+})
+
+it.each(["False", "True"])("accepts the same canonical audit for both negated C1 fixtures (skill=%s)", skill => {
+  const names = [`optional-qualifier-3-skill-${skill}`, `negated-omitted-1-skill-${skill}`]
+  const cases = names.map(name => englishEvaluationCases.find(item => item.id === name)!)
+  const proof = {englishRequirementsComplete: true, englishRequirements: cases[1].evaluation.englishRequirements}
+  expect(englishEvaluationRequest(cases[0])).toEqual(englishEvaluationRequest(cases[1]))
+  for (const item of cases) expect(assessEnglishExtraction(englishEvaluationRequest(item), item.evaluation, proof).passed).toBe(true)
+  // Keep the historical candidate returning preferred C1 as a semantic negative.
+  expect(assessEnglishExtraction(englishEvaluationRequest(cases[0]), cases[0].evaluation, cases[0].contractAudit)).toMatchObject({requirementsAgree: false, passed: false})
 })

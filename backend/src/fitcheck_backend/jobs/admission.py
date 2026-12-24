@@ -80,6 +80,13 @@ class JobAdmission:
                     if existing.request_hash != digest:
                         raise JobError('conflict')
                     return AdmissionResult(existing.id, existing.type, existing.status)
+                if kind == 'analysis' and mode == 'guest':
+                    # Recover the original admission before applying current
+                    # readiness rules; never admit a new job with legacy inputs.
+                    try:
+                        AnalysisReadyProfile.model_validate(request.profile.model_dump(mode='json', by_alias=True))
+                    except ValidationError:
+                        raise JobError('invalid_request') from None
                 if analysis_id is not None:
                     original = s.scalar(select(AnalysisRecord).where(
                         AnalysisRecord.id == analysis_id, AnalysisRecord.owner_id == owner_id))

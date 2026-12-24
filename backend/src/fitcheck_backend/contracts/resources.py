@@ -56,7 +56,7 @@ class AccountAnalysisStart(DTO):
 class GuestAnalysisStart(DTO):
     mode: Literal["guest"]
     vacancy: Vacancy
-    profile: AnalysisReadyProfile
+    profile: FreelancerProfile = Field(description="Legacy profiles are accepted for matching authenticated idempotent replays. New jobs require at least three distinct skills and a positive rate at admission.")
     locale: Locale
 
 

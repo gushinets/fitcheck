@@ -16,8 +16,8 @@ from fitcheck_backend.analysis.schemas import EnglishGroundingAudit, RawFitAnaly
 from fitcheck_backend.llm.types import ProviderReply
 
 ROOT = Path(__file__).resolve().parents[3]
-CASES = json.loads((ROOT / 'test-fixtures/english-audit-regressions.json').read_text())
-LEGACY = json.loads((ROOT / 'test-fixtures/english-audit-evaluation-legacy.json').read_text())
+CASES = json.loads((ROOT / 'test-fixtures/english-audit-regressions.json').read_text(encoding='utf-8'))
+LEGACY = json.loads((ROOT / 'test-fixtures/english-audit-evaluation-legacy.json').read_text(encoding='utf-8'))
 
 
 def restore(base, patch):

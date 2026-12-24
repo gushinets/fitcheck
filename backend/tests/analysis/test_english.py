@@ -8,7 +8,7 @@ from fitcheck_backend.analysis.english import required_english_rank
 from fitcheck_backend.analysis.grounding import build_strength_evidence
 
 
-CORPUS = json.loads((Path(__file__).resolve().parents[3] / 'test-fixtures/english-requirements.json').read_text())
+CORPUS = json.loads((Path(__file__).resolve().parents[3] / 'test-fixtures/english-requirements.json').read_text(encoding='utf-8'))
 
 
 @pytest.mark.parametrize('case', CORPUS, ids=lambda case: ' | '.join(case['texts']))

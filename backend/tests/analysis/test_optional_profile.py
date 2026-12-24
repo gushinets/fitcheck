@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 from analysis_fixtures import DATA, input_value
-from fitcheck_backend.contracts.domain import FreelancerProfile
+from fitcheck_backend.contracts.domain import FreelancerProfile, AnalysisReadyProfile
 from fitcheck_backend.contracts.resources import GuestAnalysisStart, ProfileUpdate
 from fitcheck_backend.storage.payloads import encode_profile, decode_profile
 from fitcheck_backend.analysis.grounding import build_strength_evidence
@@ -25,11 +25,13 @@ def test_minimal_profile_roundtrip_does_not_invent_optional_values():
 def test_new_analysis_and_save_require_three_unique_skills_and_positive_rate(changes):
     profile = {**minimal(), **changes}
     for validate in [lambda: ProfileUpdate(expectedRevision=None, profile=profile),
-                     lambda: GuestAnalysisStart(mode='guest', profile=profile, vacancy=DATA['vacancy'], locale='en')]:
+                     lambda: AnalysisReadyProfile.model_validate(profile)]:
         with pytest.raises(ValidationError):
             validate()
     # Old data must still be readable.
     FreelancerProfile.model_validate(profile)
+    # The transport DTO must allow legacy replay; readiness is checked for new admission.
+    GuestAnalysisStart(mode='guest', profile=profile, vacancy=DATA['vacancy'], locale='en')
 
 
 @pytest.mark.parametrize('level,confirmed', [(None, False), ('Basic', False), ('Advanced', True)])

@@ -277,3 +277,16 @@ it('does not restore a completed demo into a different guest session', async () 
   const second = h.server(); await second.createGuest()
   expect(second.hasPendingAnalysis()).toBe(false)
 })
+
+it('recovers a completed legacy demo from the pending body when admission response was lost', async () => {
+  const h = harness(); const server = h.server(); await server.createGuest()
+  const profile = {...defaultProfile, skills: defaultProfile.skills.slice(0, 2), preferredRate: 0}
+  const body = {mode: 'guest', profile, vacancy: detectedJob, locale: 'en'}
+  localStorage.setItem('fitcheck.pending-analysis.guest', JSON.stringify({key: 'legacy-demo-key', body}))
+  h.overrides.set('v1/jobs/job-1', () => Response.json({jobId: 'job-1', type: 'analysis', status: 'succeeded', analysisId: 'analysis-1', result: {...resource, snapshot: {...resource.snapshot, profile}}}))
+  const result = await server.resumeAnalysis()
+  expect(result?.entry.profile).toEqual(profile)
+  const admission = h.calls.find(call => call.path === 'v1/analysis-jobs')!
+  expect(admission.body).toEqual(body)
+  expect(admission.headers.get('idempotency-key')).toBe('legacy-demo-key')
+})
