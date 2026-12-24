@@ -1,3 +1,4 @@
+import { textDraft } from "@/test-fixtures/text-draft"
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -49,7 +50,7 @@ vi.mock('./analysis-result', () => ({ AnalysisResult: ({ entry, onSaveFeedback }
         onSaveFeedback: (v: unknown) => void;
     }) => <><p>result {entry.analysis.score}</p><button onClick={() => onSaveFeedback({ correctedScore: 25, note: 'private note' })}>feedback</button></> }));
 const operationId = '11111111-1111-4111-8111-111111111111';
-const api = { analyzeVacancy: vi.fn(async () => goAnalysis), analyzeVacancyWithContext: vi.fn(async () => ({ analysis: goAnalysis, operationId })), extractVacancy: vi.fn(async () => draft), suggestSkills: vi.fn(async () => ['TypeScript']) };
+const api = { analyzeVacancy: vi.fn(async () => goAnalysis), analyzeVacancyWithContext: vi.fn(async () => ({ analysis: goAnalysis, operationId })), extractVacancyText: textDraft, extractVacancy: vi.fn(async () => draft), suggestSkills: vi.fn(async () => ['TypeScript']) };
 const names = () => metrics.track.mock.calls.map(call => (call as unknown[])[0]);
 async function seeded() {
     const repository = createMemoryWebsiteRepository();
@@ -179,7 +180,7 @@ it('registration counts committed creation even when preference save fails', asy
 });
 it('legacy injected APIs remain unlinked and produce no fabricated server success', async () => {
     const { repository } = await seeded();
-    const legacyApi: WebsiteApi = { analyzeVacancy: async () => goAnalysis, extractVacancy: api.extractVacancy, suggestSkills: api.suggestSkills };
+    const legacyApi: WebsiteApi = { analyzeVacancy: async () => goAnalysis, extractVacancyText: textDraft, extractVacancy: api.extractVacancy, suggestSkills: api.suggestSkills };
     render(<WebsiteApp repository={repository} api={legacyApi} metricsEnabled/>);
     fireEvent.click(await screen.findByText('review'));
     fireEvent.click(await screen.findByText('analyze'));

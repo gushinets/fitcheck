@@ -67,10 +67,9 @@ async function profile(page: Page, locale: Locale = "en") {
 async function task(page: Page, title: string, locale: Locale = "en", description = "Build a React application with TypeScript and accessible forms for customers.", onScreen?: (screen: string) => Promise<void>) {
   const copy = webMessages[locale]
   await page.getByRole("button", { name: copy.pasteText, exact: true }).click()
-  await page.getByLabel(copy.vacancyTitle, { exact: true }).fill(title)
-  await page.getByLabel(copy.vacancyDescription, { exact: true }).fill(description)
+  await page.getByLabel(copy.vacancyDescription, { exact: true }).fill(`${title}\n${description}`)
   await onScreen?.("manual-input")
-  await page.getByRole("button", { name: copy.reviewVacancy, exact: true }).click()
+  await page.getByRole("button", { name: copy.parseText, exact: true }).click()
   await onScreen?.("review")
   // Hold the real admission request at the browser boundary while capturing the waiting UI.
   // Release it before the recovery/reload assertions, which still exercise the real server.
@@ -406,7 +405,7 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
   const screenshot = async (screen: string) => {
     await checkLayout(page, locale, screen)
     if (screen === "manual-input") {
-      await checkMobileFocus(page, locale, screen, page.getByLabel(copy.vacancyDescription, { exact: true }), page.getByLabel(copy.vacancySkills, { exact: true }))
+      await checkMobileFocus(page, locale, screen, page.getByLabel(copy.vacancyDescription, { exact: true }), page.getByRole("button", { name: copy.parseText, exact: true }))
     }
   }
   const errors: string[] = []
@@ -725,6 +724,81 @@ for (const locale of ["en", "ru"] as const) {
         await page.getByRole("button", { name: /English B2 profile check, 85/ }).click()
         await expect(page.getByRole("heading", { name: copy.unverifiedRequirements })).toBeVisible()
       }
+    })
+  }
+}
+
+for (const locale of ["en", "ru"] as const) {
+  for (const flow of ["demo", "account"] as const) {
+    test(`AI text draft, retry, corrections and explicit analysis (${flow}, ${locale})`, async ({ page }) => {
+      const copy = webMessages[locale], ru = locale === "ru"
+      if (flow === "account") await register(page, `text-draft-${locale}-${Date.now()}@example.com`, locale)
+      else {
+        await page.goto("/")
+        if (ru) await page.getByRole("button", { name: "RU", exact: true }).click()
+        await page.getByRole("button", { name: copy.tryDemo }).click()
+      }
+      await profile(page, locale)
+      await page.getByRole("button", { name: copy.pasteText, exact: true }).click()
+      const source = ru ? "Интеграция React\nСоздайте интерфейс на React и TypeScript для отдела продаж. Бюджет обсудим." : "React integration\nBuild a React and TypeScript interface for the sales team. No budget stated."
+      await expect(page.getByLabel(copy.vacancyTitle, { exact: true })).toHaveCount(0)
+      await expect(page.getByLabel(copy.vacancySkills, { exact: true })).toHaveCount(0)
+      await page.getByLabel(copy.vacancyDescription, { exact: true }).fill(source)
+      let analyses = 0, extractions = 0
+      page.on("request", request => {
+        if (request.method() !== "POST") return
+        if (request.url().endsWith("/v1/analysis-jobs")) analyses++
+        if (request.url().endsWith("/v1/extractions")) extractions++
+      })
+      let release!: () => void
+      const gate = new Promise<void>(resolve => { release = resolve })
+      await page.route("**/api/backend/v1/extractions", async route => {
+        await gate
+        await route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "upstream", message: "Try again", details: [] } }) })
+      }, { times: 1 })
+      await page.getByRole("button", { name: copy.parseText, exact: true }).click()
+      await expect(page.getByRole("button", { name: copy.parsingText, exact: true })).toBeDisabled()
+      release()
+      await expect(page.getByRole("alert")).toBeVisible()
+      await expect(page.getByLabel(copy.vacancyDescription, { exact: true })).toHaveValue(source)
+      await page.getByRole("button", { name: copy.retry, exact: true }).click()
+      await expect(page.getByRole("heading", { name: copy.reviewTitle })).toBeVisible()
+      for (const field of [copy.fixedBudget, copy.fixedBudgetMax, copy.hourlyRateMin, copy.hourlyRateMax]) await expect(page.getByLabel(field, { exact: true })).toHaveValue("")
+      await expect(page.getByLabel(copy.budgetCurrency, { exact: true })).toHaveValue("")
+      expect(analyses).toBe(0)
+      const correctedTitle = ru ? "Исправленная задача" : "Corrected task"
+      await page.getByLabel(copy.vacancyTitle, { exact: true }).fill(correctedTitle)
+      await page.getByLabel(copy.vacancyDescription, { exact: true }).fill("Corrected requirements for a production React application.")
+      await page.getByLabel(copy.vacancySkills, { exact: true }).fill("React, TypeScript, Docker")
+      await page.getByRole("button", { name: copy.backToSelection, exact: true }).click()
+      await expect(page.getByLabel(copy.vacancyDescription, { exact: true })).toHaveValue(source)
+      if (flow === "account") {
+        await page.reload()
+        await expect(page.getByLabel(copy.vacancyDescription, { exact: true })).toHaveValue(source)
+      }
+      await page.getByRole("button", { name: copy.parseText, exact: true }).click()
+      await expect(page.getByLabel(copy.vacancyTitle, { exact: true })).toHaveValue(correctedTitle)
+      await expect(page.getByLabel(copy.vacancyDescription, { exact: true })).toHaveValue("Corrected requirements for a production React application.")
+      expect(extractions).toBe(2)
+      await page.getByRole("button", { name: copy.backToSelection, exact: true }).click()
+      await expect(page.getByRole("heading", { name: copy.chooseVacancyTitle })).toBeVisible()
+      const paidSource = source + (ru ? "\nБюджет: 20 000–50 000 руб." : "\nFixed budget: €250–750")
+      await page.getByLabel(copy.vacancyDescription, { exact: true }).fill(paidSource)
+      await page.getByRole("button", { name: copy.parseText, exact: true }).click()
+      await expect(page.getByLabel(copy.fixedBudget, { exact: true })).toHaveValue(ru ? "20000" : "250")
+      await expect(page.getByLabel(copy.fixedBudgetMax, { exact: true })).toHaveValue(ru ? "50000" : "750")
+      await expect(page.getByLabel(copy.hourlyRateMin, { exact: true })).toHaveValue("")
+      await expect(page.getByLabel(copy.budgetCurrency, { exact: true })).toHaveValue(ru ? "RUB" : "EUR")
+      expect(analyses).toBe(0)
+      await page.getByLabel(copy.vacancyTitle, { exact: true }).fill(correctedTitle)
+      await page.getByLabel(copy.fixedBudget, { exact: true }).fill("300")
+      await page.getByLabel(copy.vacancyDescription, { exact: true }).fill("Final corrected requirements for a production React application.")
+      await page.getByLabel(copy.vacancySkills, { exact: true }).fill("React, TypeScript, Docker")
+      const admitted = page.waitForRequest(request => request.url().endsWith("/v1/analysis-jobs") && request.method() === "POST")
+      await page.getByRole("button", { name: copy.analyzeVacancy, exact: true }).click()
+      expect((await admitted).postDataJSON().vacancy).toMatchObject({ title: correctedTitle, description: "Final corrected requirements for a production React application.", skills: ["React", "TypeScript", "Docker"], fixedBudget: 300, fixedBudgetMax: ru ? 50000 : 750, budgetCurrency: ru ? "RUB" : "EUR" })
+      await expect(page.getByText(correctedTitle, { exact: true })).toBeVisible({ timeout: 15_000 })
+      expect(analyses).toBe(1)
     })
   }
 }

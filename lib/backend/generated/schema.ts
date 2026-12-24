@@ -789,6 +789,8 @@ export interface components {
              * @enum {string}
              */
             locale: "en" | "ru";
+            /** Rawsource */
+            rawSource?: string;
             vacancy: components["schemas"]["Vacancy"];
         };
         /** DraftResponse */

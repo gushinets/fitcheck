@@ -120,3 +120,84 @@ def test_extraction_rate_limits_survive_failed_fetches(profile_http, monkeypatch
         assert client.post('/v1/extractions', headers=headers, json=body).status_code == 502
     limited = client.post('/v1/extractions', headers=headers, json=body)
     assert limited.status_code == 429 and int(limited.headers['retry-after']) > 0
+
+
+@pytest.fixture(autouse=True)
+def ai_extraction(profile_http, monkeypatch):
+    """Use the real structured executor and ledger; replace only external I/O."""
+    import json
+    from decimal import Decimal
+    from fitcheck_backend.extraction.ai import TextExtractor, extraction_policy
+    from fitcheck_backend.extraction.fields import extract_description_fields
+    from fitcheck_backend.llm.gateway import ProviderGateway
+    from fitcheck_backend.llm.types import ProviderReply
+    from fitcheck_backend.llm.pricing import RATE_VERSION
+    from fitcheck_backend.storage.provider_repository import ProviderLedger
+    from fitcheck_backend.quotas.policy import QuotaPolicy
+    a, _, runtime, _, _ = profile_http
+    calls = []
+    class CapturedAdapter:
+        def available(self): return True
+        async def complete(self, **kwargs):
+            calls.append(kwargs)
+            source = json.loads(kwargs['messages'][1]['content'])['text']
+            fields = extract_description_fields(source)
+            hourly = 'hourlyRateMin' in fields
+            minimum = fields.get('hourlyRateMin' if hourly else 'fixedBudget')
+            maximum = fields.get('hourlyRateMax' if hourly else 'fixedBudgetMax')
+            payment = None if minimum is None and maximum is None else dict(kind='hourly' if hourly else 'fixed',
+                minimum=minimum, maximum=maximum, currency=fields.get('budgetCurrency'), evidence=source)
+            output = dict(title=source.splitlines()[0][:300], skills=fields['skills'], payment=payment)
+            return ProviderReply(json.dumps(output), 100, 40, Decimal('0.00003'), 'USD',
+                cached_input_tokens=0, cache_write_tokens=0, cost_basis='estimated', rate_version=RATE_VERSION,
+                service_tier='default', processing_region='global', response_model='gpt-6-luna')
+    gateway = ProviderGateway(CapturedAdapter(), ProviderLedger(a.engine, policy=QuotaPolicy.from_settings(runtime.settings), clock=a.clock))
+    monkeypatch.setattr(runtime.extraction, 'text_extractor', TextExtractor(gateway, extraction_policy()).extract)
+    return calls
+
+
+def test_text_extraction_failure_keeps_draft_and_retry_succeeds(profile_http, monkeypatch, ai_extraction):
+    from fitcheck_backend.llm.errors import LlmError
+    _, client, runtime, _, headers = profile_http
+    extractor = runtime.extraction.text_extractor
+    async def failed(*args): raise LlmError('upstream')
+    monkeypatch.setattr(runtime.extraction, 'text_extractor', failed)
+    body = {'type': 'text', 'text': TEXT}
+    response = client.post('/v1/extractions', headers=headers, json=body)
+    assert response.status_code == 502 and response.json()['error']['code'] == 'upstream'
+    assert client.get('/v1/draft').json() is None
+    assert client.get('/v1/quota').json()['operations']['extraction']['consumed'] == 0
+    monkeypatch.setattr(runtime.extraction, 'text_extractor', extractor)
+    assert client.post('/v1/extractions', headers=headers, json=body).status_code == 200
+    assert len(ai_extraction) == 1
+    assert client.get('/v1/quota').json()['operations']['analysis']['consumed'] == 0
+
+
+def test_raw_source_survives_corrected_draft_and_reload(profile_http):
+    _, client, _, _, headers = profile_http
+    vacancy = client.post('/v1/extractions', headers=headers, json={'type': 'text', 'text': TEXT}).json()['vacancy']
+    vacancy['description'] = 'Corrected task requirements.'
+    body = {'vacancy': vacancy, 'locale': 'en', 'rawSource': TEXT}
+    assert client.put('/v1/draft', headers=headers, json=body).status_code == 200
+    assert client.get('/v1/draft').json() == body
+
+
+def test_legacy_direct_vacancy_drafts_remain_readable(profile_http):
+    from fitcheck_backend.storage.models import Draft
+    from test_profile_http import DATA
+    a, client, _, issued, _ = profile_http
+    with unit_of_work(a.engine) as session:
+        session.add(Draft(owner_id=issued.principal.owner_id, vacancy=DATA['vacancy'], locale='en'))
+    assert client.get('/v1/draft').json() == {'vacancy': DATA['vacancy'], 'locale': 'en'}
+
+
+def test_ai_budget_is_checked_before_provider_and_returns_extraction_slot(profile_http, ai_extraction):
+    from dataclasses import replace
+    from decimal import Decimal
+    _, client, runtime, _, headers = profile_http
+    ledger = runtime.extraction.text_extractor.__self__.structured.gateway.ledger
+    ledger.policy = replace(ledger.policy, extraction_usd=Decimal('0.000000001'))
+    result = client.post('/v1/extractions', headers=headers, json={'type': 'text', 'text': TEXT})
+    assert result.status_code == 429 and result.json()['error']['code'] == 'budget_exceeded'
+    assert ai_extraction == []
+    assert client.get('/v1/quota').json()['operations']['extraction']['consumed'] == 0

@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState } from "react"
-import { FileText, Link2 } from "lucide-react"
+import { FileText, Link2, LoaderCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -10,20 +10,20 @@ import { WebApiError } from "@/lib/web/api"
 import { BackendApiError, BackendTransportError } from "@/lib/backend/client"
 import { WebsiteServerError } from "@/lib/web/server"
 import { serverErrorMessage } from "@/lib/web/server-errors"
-import { vacancyDraftSchema } from "@/lib/web/schemas"
-import { extractDescriptionFields } from "@/lib/extraction/fields"
 import type { VacancyDraft, VacancySourceMode } from "@/lib/web/types"
 
 export function VacancySource({
   copy,
   initialDraft = null,
   onLoadUrl,
+  onLoadText,
   onReview,
   onInputStarted,
 }: {
   copy: WebMessages
   initialDraft?: VacancyDraft | null
   onLoadUrl: (url: string) => Promise<VacancyDraft>
+  onLoadText: (text: string) => Promise<VacancyDraft>
   onReview: (draft: VacancyDraft) => void
   onInputStarted?: (mode: VacancySourceMode) => void
 }) {
@@ -35,14 +35,13 @@ export function VacancySource({
   }
   const [mode, setMode] = useState<VacancySourceMode>(initialDraft?.sourceMode ?? "url")
   const [url, setUrl] = useState(initialDraft?.sourceUrl ?? "")
-  const [title, setTitle] = useState(initialDraft?.sourceMode === "text" ? initialDraft.title : "")
-  const [description, setDescription] = useState(initialDraft?.sourceMode === "text" ? initialDraft.description : "")
-  const [skills, setSkills] = useState(initialDraft?.sourceMode === "text" ? initialDraft.skills.join(", ") : "")
+  const [description, setDescription] = useState(initialDraft?.sourceMode === "text" ? (initialDraft.rawSource ?? initialDraft.description) : "")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function loadUrl(event: React.FormEvent) {
     event.preventDefault()
+    if (busy) return
     setBusy(true)
     setError(null)
     try {
@@ -54,21 +53,24 @@ export function VacancySource({
     }
   }
 
-  function reviewText(event: React.FormEvent) {
+  async function reviewText(event: React.FormEvent) {
     event.preventDefault()
-    const extracted = extractDescriptionFields(description)
-    const manualSkills = skills.split(",").map((skill) => skill.trim()).filter(Boolean)
-    const parsed = vacancyDraftSchema.safeParse({
-      ...extracted,
-      ...(initialDraft?.sourceMode === "text" ? initialDraft : {}),
-      id: initialDraft?.id ?? crypto.randomUUID(),
-      sourceMode: "text",
-      title,
-      description,
-      skills: manualSkills.length ? manualSkills : extracted.skills,
-      updatedAt: new Date().toISOString(),
-    })
-    if (parsed.success) onReview(parsed.data)
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      // Returning without changing the source keeps all review corrections.
+      if (initialDraft?.sourceMode === "text" && description === (initialDraft.rawSource ?? initialDraft.description)) {
+        onReview(initialDraft)
+      } else {
+        const draft = await onLoadText(description)
+        onReview({ ...draft, sourceMode: "text", rawSource: description })
+      }
+    } catch (reason) {
+      setError(apiErrorMessage(reason, copy))
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -83,7 +85,7 @@ export function VacancySource({
           { id: "url" as const, label: copy.fromUrl, icon: Link2 },
           { id: "text" as const, label: copy.pasteText, icon: FileText },
         ]).map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" onClick={() => { setMode(id); setError(null) }} aria-pressed={mode === id} className={`glass-panel flex items-center gap-3 rounded-2xl p-4 text-left text-[17px] font-semibold sm:flex-col sm:items-start sm:p-6 ${mode === id ? "ring-2 ring-primary" : "hover:ring-1 hover:ring-primary/40"}`}>
+          <button key={id} type="button" disabled={busy} onClick={() => { setMode(id); setError(null) }} aria-pressed={mode === id} className={`glass-panel flex items-center gap-3 rounded-2xl p-4 text-left text-[17px] font-semibold sm:flex-col sm:items-start sm:p-6 ${mode === id ? "ring-2 ring-primary" : "hover:ring-1 hover:ring-primary/40"}`}>
             <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${mode === id ? "primary-fill" : "bg-secondary text-primary"}`}><Icon className="size-6" aria-hidden="true" /></span>{label}
           </button>
         ))}
@@ -93,7 +95,7 @@ export function VacancySource({
           <form onSubmit={loadUrl} className="space-y-5">
             <div className="space-y-1.5">
               <Label htmlFor="vacancy-url">{copy.vacancyUrl}</Label>
-              <Input id="vacancy-url" type="url" required value={url} placeholder={copy.vacancyUrlPlaceholder} onChange={(event) => setUrl(event.target.value)} />
+              <Input id="vacancy-url" type="url" required disabled={busy} value={url} placeholder={copy.vacancyUrlPlaceholder} onChange={(event) => setUrl(event.target.value)} />
             </div>
             {error ? <div role="alert" className="error-notice text-sm">{error}</div> : null}
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -102,11 +104,11 @@ export function VacancySource({
             </div>
           </form>
         ) : (
-          <form onSubmit={reviewText} className="space-y-5">
-            <div className="space-y-1.5"><Label htmlFor="manual-title">{copy.vacancyTitle}</Label><Input id="manual-title" required value={title} onChange={(event) => setTitle(event.target.value)} /></div>
-            <div className="space-y-1.5"><Label htmlFor="manual-description">{copy.vacancyDescription}</Label><textarea id="manual-description" required value={description} onChange={(event) => setDescription(event.target.value)} className="min-h-56 w-full field-surface rounded-xl px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></div>
-            <div className="space-y-1.5"><Label htmlFor="manual-skills">{copy.vacancySkills}</Label><Input id="manual-skills" value={skills} onChange={(event) => setSkills(event.target.value)} /></div>
-            <Button type="submit" disabled={!title.trim() || !description.trim()} className="h-11 sm:min-w-44">{copy.reviewVacancy}</Button>
+          <form onSubmit={reviewText} aria-busy={busy} className="space-y-5">
+            <div className="space-y-1.5"><Label htmlFor="manual-description">{copy.vacancyDescription}</Label><textarea id="manual-description" required maxLength={20_000} disabled={busy} value={description} onChange={(event) => setDescription(event.target.value)} className="min-h-56 w-full field-surface rounded-xl px-3 py-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" /></div>
+            <p className="text-sm text-muted-foreground">{copy.parseTextHint}</p>
+            {error ? <div role="alert" className="error-notice text-sm">{error}</div> : null}
+            <Button type="submit" disabled={busy || !description.trim()} className="h-11 sm:min-w-44">{busy ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}{busy ? copy.parsingText : error ? copy.retry : copy.parseText}</Button>
           </form>
         )}
       </div>

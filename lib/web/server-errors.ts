@@ -16,6 +16,7 @@ const messages: Record<string, [string, string]> = {
   conflict: ["The data changed. Reload and try again.", "Данные изменились. Обновите страницу и повторите попытку."],
   not_found: ["This job or result is no longer available. Start a new analysis.", "Задача или результат больше недоступны. Начните новый анализ."],
   poll_timeout: ["The job is still pending. Use Retry to continue waiting without starting another analysis.", "Ожидание затянулось. Нажмите «Попробовать снова», чтобы продолжить без нового анализа."],
+  extraction_insufficient: ["Paste a fuller task description (at least 30 characters) and try again.", "Вставьте более полное описание задачи (от 30 символов) и попробуйте снова."],
   timeout: ["Processing timed out. Try again.", "Время обработки истекло. Попробуйте снова."],
   invalid_request: ["Check your input. New passwords need at least 15 characters.", "Проверьте данные. Новый пароль должен содержать не менее 15 символов."],
   forbidden: ["The request could not be authorized. Reload the page.", "Запрос не авторизован. Обновите страницу."],

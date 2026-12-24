@@ -1,3 +1,4 @@
+import { textDraft } from "@/test-fixtures/text-draft"
 import { beforeEach, expect, it } from "vitest"
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -27,7 +28,11 @@ function setupServer({ text = false, extraction, analysis, profile = defaultProf
       return Response.json(draft)
     }
     if (path === "v1/history?limit=100") return Response.json({ items: [original], hasMore: false, nextCursor: null })
-    if (path === "v1/extractions") { await extraction; return Response.json({ vacancy: detectedJob }) }
+    if (path === "v1/extractions") {
+      await extraction
+      const body = JSON.parse(String(init?.body))
+      return Response.json({ vacancy: body.type === "text" ? { ...detectedJob, url: undefined, title: "New independent task", description: body.text } : detectedJob })
+    }
     if (path === "v1/analysis-jobs") {
       const jobId = `job-${++jobNumber}`
       jobs.set(jobId, JSON.parse(String(init?.body)).vacancy)
@@ -49,9 +54,9 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
 async function expectEmptySource(user: ReturnType<typeof userEvent.setup>) {
   expect(await screen.findByLabelText("Task URL")).toHaveValue("")
   await user.click(screen.getByRole("button", { name: "Paste text" }))
-  expect(screen.getByLabelText("Task title")).toHaveValue("")
+  expect(screen.queryByLabelText("Task title")).not.toBeInTheDocument()
   expect(screen.getByLabelText("Task description")).toHaveValue("")
-  expect(screen.getByLabelText("Required skills")).toHaveValue("")
+  expect(screen.queryByLabelText("Required skills")).not.toBeInTheDocument()
 }
 
 it.each([false, true])("clears a stored task and preserves profile and history (text: %s)", async text => {
@@ -81,7 +86,6 @@ it("clears unsaved input even when task selection is already mounted", async () 
   await user.clear(await screen.findByLabelText("Task URL"))
   await user.type(screen.getByLabelText("Task URL"), "https://jobs.example/unsaved")
   await user.click(screen.getByRole("button", { name: "Paste text" }))
-  await user.type(screen.getByLabelText("Task title"), "Unsaved task")
   await user.type(screen.getByLabelText("Task description"), "Unsaved task requirements")
   await user.click(screen.getAllByRole("button", { name: "New analysis" })[0])
   await expectEmptySource(user)
@@ -98,7 +102,7 @@ it("does not restore a previous task when its extraction finishes after reset", 
   await expectEmptySource(user)
   await act(async () => { finish() })
   expect(screen.queryByRole("heading", { name: "Review the task" })).not.toBeInTheDocument()
-  expect(screen.getByLabelText("Task title")).toHaveValue("")
+  expect(screen.queryByLabelText("Task title")).not.toBeInTheDocument()
   expect((await server.repository.loadSnapshot()).draft).toBeNull()
 })
 
@@ -111,16 +115,16 @@ it("keeps the new form empty when a previous analysis completes", async () => {
   let finish!: () => void
   const analysis = new Promise<void>(resolve => { finish = resolve })
   render(<WebsiteApp repository={repository} api={{
-    extractVacancy: async () => { throw new Error("Unexpected extraction") },
+    extractVacancyText: textDraft, extractVacancy: async () => { throw new Error("Unexpected extraction") },
     suggestSkills: async () => { throw new Error("Unexpected suggestions") },
     analyzeVacancy: async () => { await analysis; return goAnalysis },
   }} />)
-  await user.click(await screen.findByRole("button", { name: "Review task" }))
+  await user.click(await screen.findByRole("button", { name: "Fill draft with AI" }))
   await user.click(screen.getByRole("button", { name: "Analyze task" }))
   await user.click(screen.getAllByRole("button", { name: "New analysis" })[0])
   await expectEmptySource(user)
   await act(async () => { finish() })
-  expect(screen.getByLabelText("Task title")).toHaveValue("")
+  expect(screen.queryByLabelText("Task title")).not.toBeInTheDocument()
   expect(screen.queryByLabelText("Fit score 82 out of 100")).not.toBeInTheDocument()
   expect((await repository.loadSnapshot()).history).toHaveLength(1)
 })
@@ -136,7 +140,7 @@ it("does not reopen an automatically resumed result after starting a new task", 
   await expectEmptySource(user)
   expect(server.hasPendingAnalysis()).toBe(false)
   await act(async () => { finish() })
-  expect(screen.getByLabelText("Task title")).toHaveValue("")
+  expect(screen.queryByLabelText("Task title")).not.toBeInTheDocument()
   expect(screen.queryByLabelText("Fit score 82 out of 100")).not.toBeInTheDocument()
 })
 
@@ -145,13 +149,12 @@ it("submits the new task independently while the old server analysis is pending"
   let finish!: () => void
   const analysis = new Promise<void>(resolve => { finish = resolve })
   render(<WebsiteApp server={setupServer({ text: true, analysis })} />)
-  await user.click(await screen.findByRole("button", { name: "Review task" }))
+  await user.click(await screen.findByRole("button", { name: "Fill draft with AI" }))
   await user.click(screen.getByRole("button", { name: "Analyze task" }))
   await user.click(screen.getAllByRole("button", { name: "New analysis" })[0])
   await expectEmptySource(user)
-  await user.type(screen.getByLabelText("Task title"), "New independent task")
   await user.type(screen.getByLabelText("Task description"), "Build a different application with accessible forms.")
-  await user.click(screen.getByRole("button", { name: "Review task" }))
+  await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
   expect(screen.getByLabelText("Fixed budget")).toHaveValue(null)
   await user.click(screen.getByRole("button", { name: "Analyze task" }))
   expect(await screen.findByText("New independent task", { exact: true })).toBeVisible()
@@ -179,7 +182,7 @@ it("preserves review corrections before redirecting an incomplete profile", asyn
   const user = userEvent.setup()
   const server = setupServer({text: true, profile: {...defaultProfile, skills: ["React"]}})
   render(<WebsiteApp server={server} />)
-  await user.click(await screen.findByRole("button", {name: "Review task"}))
+  await user.click(await screen.findByRole("button", {name: "Fill draft with AI"}))
   await user.clear(screen.getByLabelText("Task description"))
   await user.type(screen.getByLabelText("Task description"), "Corrected requirements to keep after profile completion.")
   await user.click(screen.getByRole("button", {name: "Analyze task"}))

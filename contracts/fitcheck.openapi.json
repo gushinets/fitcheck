@@ -540,6 +540,11 @@
             "title": "Locale",
             "type": "string"
           },
+          "rawSource": {
+            "maxLength": 20000,
+            "title": "Rawsource",
+            "type": "string"
+          },
           "vacancy": {
             "$ref": "#/components/schemas/Vacancy"
           }

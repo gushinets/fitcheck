@@ -1,88 +1,89 @@
 import { describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { webMessages } from "@/lib/i18n/web-messages"
 import { WebApiError } from "@/lib/web/api"
+import { textDraft } from "@/test-fixtures/text-draft"
 import { VacancySource } from "./vacancy-source"
 
 describe("VacancySource", () => {
-  it("extracts fields from pasted task text before review", async () => {
+  it.each(["en", "ru"] as const)("needs only text and shows loading before review (%s)", async locale => {
+    const copy = webMessages[locale]
     const onReview = vi.fn()
-    render(<VacancySource copy={webMessages.en} onLoadUrl={vi.fn()} onReview={onReview} />)
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    const onLoadText = vi.fn(async (text: string) => { await pending; return textDraft(text) })
+    render(<VacancySource copy={copy} onLoadUrl={vi.fn()} onLoadText={onLoadText} onReview={onReview} />)
     const user = userEvent.setup()
-    await user.click(screen.getByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "Lead Generation")
-    await user.type(screen.getByLabelText("Task description"), "Budget: €250–750\nSkills: Lead generation, Cold outreach")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
-    expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ skills: ["Lead generation", "Cold outreach"], fixedBudget: 250, fixedBudgetMax: 750, budgetCurrency: "EUR" }))
+    await user.click(screen.getByRole("button", { name: copy.pasteText }))
+    expect(screen.queryByLabelText(copy.vacancyTitle)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(copy.vacancySkills)).not.toBeInTheDocument()
+    const text = locale === "ru" ? "Нужен Python разработчик для API, бюджет не указан." : "Build production APIs using Python. Budget not specified."
+    await user.type(screen.getByLabelText(copy.vacancyDescription), text)
+    await user.click(screen.getByRole("button", { name: copy.parseText }))
+    expect(screen.getByRole("button", { name: copy.parsingText })).toBeDisabled()
+    expect(onReview).not.toHaveBeenCalled()
+    release()
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ sourceMode: "text", rawSource: text })))
+    expect(onLoadText).toHaveBeenCalledExactlyOnceWith(text)
   })
-  it("retains the reviewed manual budget and currency when returning to review", async () => {
-    const onReview = vi.fn()
-    render(<VacancySource copy={webMessages.en} onLoadUrl={vi.fn()} onReview={onReview} initialDraft={{
-      id: "manual", sourceMode: "text", title: "Backend role", description: "Build production APIs.", skills: [],
-      hourlyRateMin: 25, hourlyRateMax: 50, budgetCurrency: "EUR", updatedAt: new Date().toISOString(),
-    }} />)
-    await userEvent.setup().click(screen.getByRole("button", { name: "Review task" }))
-    expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ hourlyRateMin: 25, hourlyRateMax: 50, budgetCurrency: "EUR" }))
+
+  it("keeps review corrections when returning with unchanged original text, and reparses changed text", async () => {
+    const user = userEvent.setup(), onReview = vi.fn(), onLoadText = vi.fn(textDraft)
+    const initialDraft = { ...await textDraft("Original task text with sufficient requirements."), title: "Corrected title", description: "Corrected requirements", fixedBudget: 600, budgetCurrency: "EUR" as const }
+    render(<VacancySource copy={webMessages.en} initialDraft={initialDraft} onLoadUrl={vi.fn()} onLoadText={onLoadText} onReview={onReview} />)
+    expect(screen.getByLabelText("Task description")).toHaveValue(initialDraft.rawSource)
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    expect(onReview).toHaveBeenCalledWith(initialDraft)
+    expect(onLoadText).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText("Task description"), " Changed source.")
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    expect(onLoadText).toHaveBeenCalledWith(initialDraft.rawSource + " Changed source.")
   })
+
+  it.each(["en", "ru"] as const)("preserves text and allows retry after an error (%s)", async locale => {
+    const copy = webMessages[locale], user = userEvent.setup(), onReview = vi.fn()
+    const onLoadText = vi.fn().mockRejectedValueOnce(new Error("unavailable")).mockImplementation(textDraft)
+    render(<VacancySource copy={copy} onLoadUrl={vi.fn()} onLoadText={onLoadText} onReview={onReview} />)
+    await user.click(screen.getByRole("button", { name: copy.pasteText }))
+    await user.type(screen.getByLabelText(copy.vacancyDescription), "Original task text with sufficient requirements.")
+    await user.click(screen.getByRole("button", { name: copy.parseText }))
+    expect(await screen.findByRole("alert")).toBeVisible()
+    expect(screen.getByLabelText(copy.vacancyDescription)).toHaveValue("Original task text with sufficient requirements.")
+    await user.click(screen.getByRole("button", { name: copy.retry }))
+    await waitFor(() => expect(onReview).toHaveBeenCalledOnce())
+    expect(onLoadText).toHaveBeenCalledTimes(2)
+  })
+
   it("preserves URL and text buffers while switching input modes", async () => {
     const user = userEvent.setup()
-    const onReview = vi.fn()
-    render(<VacancySource copy={webMessages.en} onLoadUrl={vi.fn()} onReview={onReview} />)
-
+    render(<VacancySource copy={webMessages.en} onLoadUrl={vi.fn()} onLoadText={textDraft} onReview={vi.fn()} />)
     await user.click(screen.getByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "Backend role")
-    await user.type(
-      screen.getByLabelText("Task description"),
-      "Build production APIs for a fast-growing SaaS platform.",
-    )
+    await user.type(screen.getByLabelText("Task description"), "Pasted task")
     await user.click(screen.getByRole("button", { name: "From URL" }))
-    await user.type(
-      screen.getByLabelText("Task URL"),
-      "https://jobs.example/backend",
-    )
+    await user.type(screen.getByLabelText("Task URL"), "https://jobs.example/task")
     await user.click(screen.getByRole("button", { name: "Paste text" }))
-
-    expect(screen.getByLabelText("Task title")).toHaveValue("Backend role")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
-    expect(onReview).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceMode: "text", title: "Backend role" }),
-    )
+    expect(screen.getByLabelText("Task description")).toHaveValue("Pasted task")
+    await user.click(screen.getByRole("button", { name: "From URL" }))
+    expect(screen.getByLabelText("Task URL")).toHaveValue("https://jobs.example/task")
   })
 
-  it.each(["extraction_insufficient", "fetch_failed"] as const)("offers manual paste after %s", async (code) => {
+  it.each(["extraction_insufficient", "fetch_failed"] as const)("offers paste after URL error %s", async code => {
     const user = userEvent.setup()
-    render(
-      <VacancySource
-        copy={webMessages.en}
-        onLoadUrl={async () => {
-          throw new WebApiError(code)
-        }}
-        onReview={vi.fn()}
-      />,
-    )
-
-    await user.type(
-      screen.getByLabelText("Task URL"),
-      "https://www.freelancer.com/projects/n8n/deleted",
-    )
+    render(<VacancySource copy={webMessages.en} onLoadUrl={async () => { throw new WebApiError(code) }} onLoadText={textDraft} onReview={vi.fn()} />)
+    await user.type(screen.getByLabelText("Task URL"), "https://jobs.example/task")
     await user.click(screen.getByRole("button", { name: "Load task" }))
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      code === "extraction_insufficient" ? /could not find enough task text/i : /could not be loaded/i,
-    )
+    expect(await screen.findByRole("alert")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Paste text instead" }))
     expect(screen.getByLabelText("Task description")).toBeVisible()
   })
-})
 
-it("observes first edited input once with its mode and without content", async () => {
-  const onInputStarted = vi.fn()
-  render(<VacancySource copy={webMessages.en} onLoadUrl={vi.fn()} onReview={vi.fn()} onInputStarted={onInputStarted} />)
-  const user = userEvent.setup()
-  await user.click(screen.getByRole("button", { name: "Paste text" }))
-  expect(onInputStarted).not.toHaveBeenCalled()
-  await user.type(screen.getByLabelText("Task title"), "private content")
-  await user.type(screen.getByLabelText("Task description"), "private description")
-  expect(onInputStarted.mock.calls).toEqual([["text"]])
+  it("observes first edited input once with its mode and without content", async () => {
+    const onInputStarted = vi.fn(), user = userEvent.setup()
+    render(<VacancySource copy={webMessages.en} onLoadUrl={vi.fn()} onLoadText={textDraft} onReview={vi.fn()} onInputStarted={onInputStarted} />)
+    await user.click(screen.getByRole("button", { name: "Paste text" }))
+    expect(onInputStarted).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText("Task description"), "private description")
+    expect(onInputStarted.mock.calls).toEqual([["text"]])
+  })
 })

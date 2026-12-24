@@ -62,6 +62,36 @@ app = create_app(settings, auth_runtime=runtime)
 domain = json.loads((Path(__file__).parents[1] / 'backend/tests/fixtures/domain.json').read_text(encoding='utf-8'))
 
 
+# Captured provider output: exercise structured validation/accounting without paid I/O.
+from decimal import Decimal
+from fitcheck_backend.extraction.ai import TextExtractor, extraction_policy
+from fitcheck_backend.extraction.fields import extract_description_fields
+from fitcheck_backend.llm.gateway import ProviderGateway
+from fitcheck_backend.llm.types import ProviderReply
+from fitcheck_backend.llm.pricing import RATE_VERSION
+from fitcheck_backend.storage.provider_repository import ProviderLedger
+
+
+class CapturedTextAdapter:
+    def available(self): return True
+    async def complete(self, **kwargs):
+        source = json.loads(kwargs['messages'][1]['content'])['text']
+        fields = extract_description_fields(source)
+        hourly = 'hourlyRateMin' in fields
+        minimum = fields.get('hourlyRateMin' if hourly else 'fixedBudget')
+        maximum = fields.get('hourlyRateMax' if hourly else 'fixedBudgetMax')
+        payment = None if minimum is None and maximum is None else dict(kind='hourly' if hourly else 'fixed',
+            minimum=minimum, maximum=maximum, currency=fields.get('budgetCurrency'), evidence=source)
+        output = dict(title=source.splitlines()[0][:300], skills=fields['skills'], payment=payment)
+        return ProviderReply(json.dumps(output), 100, 40, Decimal('0.00003'), 'USD',
+            cached_input_tokens=0, cache_write_tokens=0, cost_basis='estimated', rate_version=RATE_VERSION,
+            service_tier='default', processing_region='global', response_model='gpt-6-luna')
+
+
+runtime.extraction.text_extractor = TextExtractor(
+    ProviderGateway(CapturedTextAdapter(), ProviderLedger(runtime.engine)), extraction_policy()).extract
+
+
 def captured_task_page(url):
     if url != 'https://tasks.example.test/projects/n8n/task?ref=history#details':
         raise ExtractionError('fetch_failed')

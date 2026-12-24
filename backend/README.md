@@ -98,7 +98,8 @@ PostgreSQL. A rejection returns 429 with Retry-After.
 Safe structured errors suggest manual input when a page is blocked, unsupported,
 too large, unavailable, or contains insufficient vacancy text. Text must have at
 least a two-character title and a 30-character description; request limits are
-documented in OpenAPI. No LLM or provider credentials are needed.
+documented in OpenAPI. URL extraction needs no provider credentials; AI text drafts
+require `OPEN_AI_KEY` in the API process (see DEV-1054 below).
 
 ## LLM gateway and application services (ANY-648)
 
@@ -776,3 +777,23 @@ using their matching old worker before switching API/worker/website images. Once
 new profile/result payloads are persisted, older readers are not a rollback target.
 Keep compatible readers and repair forward; see the mandatory
 [release and rollback procedure](../ops/RUNBOOK.md#выпуск-и-откат).
+
+### AI text drafts (DEV-1054)
+
+`POST /v1/extractions` with `{ "type": "text", "text": "…" }` uses the shared
+provider gateway and requires `OPEN_AI_KEY` in the API process. URL extraction
+continues to use the page parser. Both modes retain identity/CSRF checks and the
+extraction quota; text parsing does not consume an analysis slot or start Fit Score.
+The original text becomes the editable description. Payment quotes are checked
+against the source, with separate fixed/hourly fields and no default currency.
+Provider failures return a safe error and release the product extraction slot;
+physical provider calls still count toward spending limits.
+
+Text parsing has a 22-second deadline (inside the relay's 30-second timeout),
+at most two structured output attempts, and separate configurable budgets:
+`FITCHECK_BUDGET_EXTRACTION_CALLS=2`, `FITCHECK_BUDGET_EXTRACTION_TOKENS=150000`,
+`FITCHECK_BUDGET_EXTRACTION_USD=0.02`. Owner/deployment spending limits still apply.
+Account drafts accept optional `rawSource` (up to 20,000 characters), stored with
+the vacancy in the existing JSONB draft column; older direct-vacancy rows remain
+readable. Returning to input preserves source text and review corrections;
+changing the source requests a new draft.

@@ -1,3 +1,4 @@
+import { textDraft } from "@/test-fixtures/text-draft"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -8,7 +9,7 @@ import { WebApiError } from "@/lib/web/api"
 import { WebsiteApp } from "./website-app"
 
 const api: WebsiteApi = {
-  extractVacancy: vi.fn(),
+  extractVacancyText: textDraft, extractVacancy: vi.fn(),
   analyzeVacancy: vi.fn(),
   suggestSkills: vi.fn(),
 }
@@ -128,7 +129,7 @@ describe("FitCheck profile skill suggestions", () => {
       <WebsiteApp
         repository={repository}
         api={{
-          extractVacancy: vi.fn(),
+          extractVacancyText: textDraft, extractVacancy: vi.fn(),
           analyzeVacancy: vi.fn(),
           suggestSkills: async () => {
             throw new WebApiError(code)
@@ -160,7 +161,7 @@ describe("FitCheck profile skill suggestions", () => {
     render(
       <WebsiteApp
         repository={repository}
-        api={{ extractVacancy: vi.fn(), analyzeVacancy: vi.fn(), suggestSkills }}
+        api={{ extractVacancyText: textDraft, extractVacancy: vi.fn(), analyzeVacancy: vi.fn(), suggestSkills }}
       />,
     )
 
@@ -214,7 +215,7 @@ describe("FitCheck task workflow", () => {
     render(
       <WebsiteApp
         repository={repository}
-        api={{ extractVacancy: vi.fn(), analyzeVacancy, suggestSkills: vi.fn() }}
+        api={{ extractVacancyText: textDraft, extractVacancy: vi.fn(), analyzeVacancy, suggestSkills: vi.fn() }}
       />,
     )
 
@@ -224,17 +225,16 @@ describe("FitCheck task workflow", () => {
       }),
     ).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "Backend role")
     await user.type(
       screen.getByLabelText("Task description"),
       "Build production APIs for a fast-growing SaaS platform.",
     )
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(
       screen.getByRole("button", { name: "Back to task selection" }),
     )
-    expect(screen.getByLabelText("Task title")).toHaveValue("Backend role")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    expect(screen.getByLabelText("Task description")).toHaveValue("Build production APIs for a fast-growing SaaS platform.")
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
 
     expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
@@ -269,7 +269,7 @@ describe("FitCheck task workflow", () => {
       <WebsiteApp
         repository={repository}
         api={{
-          extractVacancy: vi.fn(),
+          extractVacancyText: textDraft, extractVacancy: vi.fn(),
           analyzeVacancy: async () => {
             throw new WebApiError("analysis_upstream")
           },
@@ -278,7 +278,7 @@ describe("FitCheck task workflow", () => {
       />,
     )
 
-    await user.click(await screen.findByRole("button", { name: "Review task" }))
+    await user.click(await screen.findByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
 
     expect(

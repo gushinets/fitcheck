@@ -40,6 +40,7 @@ class Preferences(DTO):
 class DraftResource(DTO):
     vacancy: Vacancy
     locale: Locale
+    raw_source: Annotated[str, StringConstraints(strict=True, max_length=20_000)] = None
 
 
 class DraftResponse(RootModel[DraftResource | None]):
