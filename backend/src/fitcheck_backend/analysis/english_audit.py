@@ -45,9 +45,23 @@ def _cites_complete_token(source, quote, level, tokens):
 def validate_english_extraction(audit, value, *, evidence=None):
     if not audit.english_requirements_complete:
         raise ValueError('Independently complete the English requirement audit against every original task field.')
-    if value.profile.english_level is None and audit.english_requirements and not any(
-            item.field == 'englishLevel' for item in getattr(audit, 'unverified_requirements', [])):
-        raise ValueError('Verified English requirements with an unknown English profile require an audited unverifiedRequirements entry.')
+    if value.profile.english_level is None:
+        checked = getattr(audit, 'unverified_requirements', None)
+        if checked is None:
+            raise ValueError('Return the audited unverifiedRequirements list for unknown English.')
+        linked = set()
+        for item in checked:
+            index = item.english_requirement_index
+            if index is None:
+                continue
+            if item.field != 'englishLevel' or index >= len(audit.english_requirements) or index in linked:
+                raise ValueError('Correct the distinct englishRequirementIndex links in unverifiedRequirements.')
+            level = audit.english_requirements[index].level
+            if not any(match[1].upper() == level for match in CEFR_TOKEN.finditer(item.task_quote)):
+                raise ValueError('The linked unverifiedRequirements quote must contain the complete extracted CEFR token.')
+            linked.add(index)
+        if linked != set(range(len(audit.english_requirements))):
+            raise ValueError('Every extracted English requirement needs its own linked unverifiedRequirements item.')
     sources, tokens = evidence if evidence is not None else english_source_evidence(value)
     identities = set()
     for item in audit.english_requirements:

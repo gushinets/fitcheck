@@ -24,7 +24,7 @@ export function normalizeAnalysis(analysis: FitAnalysis, request?: AnalysisReque
   }
 }
 
-export type AuditedRequirement = NonNullable<FitAnalysis["unverifiedRequirements"]>[number] & {reportIndex: number | null}
+export type AuditedRequirement = NonNullable<FitAnalysis["unverifiedRequirements"]>[number] & {reportIndex: number | null; englishRequirementIndex?: number | null}
 
 export function needsRequirementAudit(request: AnalysisRequest): boolean {
   return request.profile.experienceYears == null || request.profile.englishLevel == null || !request.profile.workFormats.length

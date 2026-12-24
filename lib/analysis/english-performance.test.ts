@@ -35,10 +35,12 @@ it("bounds source indexing and repeated quote matching at input limits", () => {
   }).outputText
   const script = `
     const assert = require("node:assert/strict")
-    const subjects = {}, audit = {}
+    const subjects = {}, audit = {}, currency = {}, schemas = {}
+    new Function("require", "exports", ${JSON.stringify(compile("../currency.ts"))})(require, currency)
+    new Function("require", "exports", ${JSON.stringify(compile("./schema.ts"))})(name => name === "@/lib/currency" ? currency : require(name), schemas)
     new Function("exports", ${JSON.stringify(compile("./english.ts"))})(subjects)
     subjects.requiredEnglishRank = () => { throw new Error("legacy parser called") }
-    new Function("require", "exports", ${JSON.stringify(compile("./english-audit.ts"))})(name => name === "./english" ? subjects : require(name), audit)
+    new Function("require", "exports", ${JSON.stringify(compile("./english-audit.ts"))})(name => name === "./schema" ? schemas : name === "./english" ? subjects : require(name), audit)
     const cases = [
       ["German A2 required. English B2 required. ".repeat(450), "English B2 required.", "B2", true, true],
       ["A2 ".repeat(6500), "A2 ".repeat(160).trim(), "A2", true, true],

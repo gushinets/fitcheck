@@ -70,7 +70,7 @@ def test_optional_unknowns_and_requirements_are_included_in_independent_audit():
     item = dict(field='englishLevel', requirement='English B2 for client calls', taskQuote=value.vacancy.description, important=True)
     payload = {**DATA['analysis'], 'strengths': [], 'risks': ['English B2 needs verification'],
         'unverifiedRequirements': [item], 'fitCondition': {'clause': 'you confirm English B2', 'riskIndex': 0}}
-    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[{**item, "reportIndex": 0}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote=value.vacancy.description)])
+    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[{**item, "reportIndex": 0, "englishRequirementIndex": 0}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote=value.vacancy.description)])
     audit = audit_evidence(value, audit)
     gateway, context, _, adapter = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [payload, audit]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
@@ -222,10 +222,10 @@ def test_collapsed_requirements_are_regenerated_before_publication():
     generated = {**DATA['analysis'], 'strengths': [], 'risks': ['Verify English'],
         'fitCondition': {'clause': 'you confirm B2 for calls and C1 for presentations', 'riskIndex': 0}, 'unverifiedRequirements': [first]}
     audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True,
-        unverifiedRequirements=[{**first, 'reportIndex': 0}, {**second, 'reportIndex': 0}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 for calls'), dict(level='C1', required=True, taskQuote='English C1 for presentations')])
+        unverifiedRequirements=[{**first, 'reportIndex': 0, 'englishRequirementIndex': 0}, {**second, 'reportIndex': 0, 'englishRequirementIndex': 1}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 for calls'), dict(level='C1', required=True, taskQuote='English C1 for presentations')])
     audit = audit_evidence(value, audit)
     corrected = {**generated, 'unverifiedRequirements': [first, second]}
-    corrected_audit = {**audit, 'unverifiedRequirements': [{**first, 'reportIndex': 0}, {**second, 'reportIndex': 1}]}
+    corrected_audit = {**audit, 'unverifiedRequirements': [{**first, 'reportIndex': 0, 'englishRequirementIndex': 0}, {**second, 'reportIndex': 1, 'englishRequirementIndex': 1}]}
     gateway, context, _, adapter = components([ProviderReply(json.dumps(output), 12, 4, None, None)
         for output in [generated, audit, corrected, corrected_audit]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
@@ -258,7 +258,7 @@ def test_publication_uses_independent_audit_requirements_instead_of_generator_pa
         'fitCondition': {'clause': 'you confirm B2 for calls and C1 for presentations', 'riskIndex': 0},
         'unverifiedRequirements': [b2, paraphrase]}
     audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True,
-        unverifiedRequirements=[{**b2, 'reportIndex': 0}, {**c1, 'reportIndex': 1}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 for calls'), dict(level='C1', required=True, taskQuote='English C1 for presentations')])
+        unverifiedRequirements=[{**b2, 'reportIndex': 0, 'englishRequirementIndex': 0}, {**c1, 'reportIndex': 1, 'englishRequirementIndex': 1}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote='English B2 for calls'), dict(level='C1', required=True, taskQuote='English C1 for presentations')])
     audit = audit_evidence(value, audit)
     gateway, context, _, _ = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [raw, audit]])
     report = asyncio.run(AnalysisExecutor(gateway).run(context, value))
@@ -276,7 +276,7 @@ def test_auditor_receives_explicit_output_locale(locale, requirement):
     value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 required for calls.'}, locale=locale)
     item = dict(field='englishLevel', requirement=requirement, taskQuote=value.vacancy.description, important=True)
     raw = {**DATA['analysis'], 'strengths': [], 'risks': ['Verify B2'], 'fitCondition': {'clause': 'confirm B2', 'riskIndex': 0}, 'unverifiedRequirements': [item]}
-    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[{**item, 'reportIndex': 0}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote=value.vacancy.description)])
+    audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[{**item, 'reportIndex': 0, 'englishRequirementIndex': 0}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote=value.vacancy.description)])
     audit = audit_evidence(value, audit)
     gateway, context, _, adapter = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [raw, audit]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))

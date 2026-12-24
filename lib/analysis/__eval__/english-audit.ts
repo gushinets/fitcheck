@@ -1,7 +1,7 @@
 /** Test/evaluation tooling only. No application import may depend on this module.
  * References are human fixture annotations, never an NLP oracle in admission.
  */
-import { englishAuditSchema, englishAuditConflict } from "../english-audit"
+import { englishAuditSchema, englishAuditSourceConflict } from "../english-audit"
 import { defaultProfile } from "@/lib/mock-data"
 import type { AnalysisRequest, EnglishLevel, FreelancerProfile } from "@/lib/types"
 import corpus from "@/test-fixtures/english-audit-regressions.json"
@@ -76,7 +76,7 @@ export function assessEnglishExtraction(request: AnalysisRequest, reference: Eva
   const completeAgrees = parsed.success && parsed.data.englishRequirementsComplete === expected.englishRequirementsComplete
   const requirementsAgree = parsed.success && signature(parsed.data.englishRequirements) === signature(expected.englishRequirements)
   // Facts can be checked even when an auditor declares semantic uncertainty.
-  const sourceGrounded = parsed.success && !englishAuditConflict(request, {...parsed.data, englishRequirementsComplete: true})
+  const sourceGrounded = parsed.success && !englishAuditSourceConflict(request, {...parsed.data, englishRequirementsComplete: true})
   const refs = reference.evidenceReferences ?? expected.englishRequirements.map((gold, requirementIndex) => ({
     level: gold.level, required: gold.required, source: gold.taskSource, quote: gold.taskQuote, requirementIndex,
   }))

@@ -63,7 +63,7 @@ def validate_requirement_coverage(raw: RawFitAnalysis, audit, value: AnalysisInp
         return raw
     # Audit evidence has the same source/unknown-field constraints as generation.
     verified = raw.model_copy(update={'unverified_requirements': [
-        UnverifiedRequirement.model_validate(item.model_dump(mode='json', exclude={'report_index'})) for item in checked
+        UnverifiedRequirement.model_validate(item.model_dump(mode='json', exclude={'report_index', 'english_requirement_index'})) for item in checked
     ]})
     normalize_analysis(verified, evidence, value=value)
 

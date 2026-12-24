@@ -108,3 +108,11 @@ it.each(["False", "True"])("accepts the same canonical audit for both negated C1
   // Keep the historical candidate returning preferred C1 as a semantic negative.
   expect(assessEnglishExtraction(englishEvaluationRequest(cases[0]), cases[0].evaluation, cases[0].contractAudit)).toMatchObject({requirementsAgree: false, passed: false})
 })
+
+
+it("evaluates extraction source facts independently of unknown-profile report links", () => {
+  const item = englishEvaluationCases.find(item => item.id === "coordinated-3-Advanced")!
+  const request = {...englishEvaluationRequest(item), profile: {...defaultProfile, englishLevel: null}}
+  const output = {englishRequirementsComplete: true, englishRequirements: item.evaluation.englishRequirements}
+  expect(assessEnglishExtraction(request, item.evaluation, output)).toMatchObject({sourceGrounded: true, passed: true})
+})

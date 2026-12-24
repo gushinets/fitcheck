@@ -1,5 +1,6 @@
 import { z } from "zod"
 import type { AnalysisRequest, FitAnalysis } from "@/lib/types"
+import { unverifiedRequirementSchema } from "./schema"
 
 const ranks = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
 const profileRanks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
@@ -18,6 +19,13 @@ export const englishAuditSchema = z.object({
   englishRequirements: z.array(englishRequirementSchema).max(20),
 })
 export type EnglishAudit = z.infer<typeof englishAuditSchema>
+
+
+export const auditedRequirementSchema = unverifiedRequirementSchema.extend({
+  reportIndex: z.number().int().min(0).max(9).nullable(),
+  englishRequirementIndex: z.number().int().min(0).max(19).nullable().optional(),
+})
+const unverifiedAuditSchema = z.object({unverifiedRequirements: z.array(auditedRequirementSchema).max(10)})
 
 
 function sourceEvidence(request: AnalysisRequest) {
@@ -55,8 +63,26 @@ function extractionConflict(proof: unknown, evidence: ReturnType<typeof sourceEv
   return undefined
 }
 
-export function englishAuditConflict(request: AnalysisRequest, proof: unknown): string | undefined {
+/** Lexical source facts only; extraction evaluation does not audit report links. */
+export function englishAuditSourceConflict(request: AnalysisRequest, proof: unknown): string | undefined {
   return extractionConflict(proof, sourceEvidence(request))
+}
+
+export function englishAuditConflict(request: AnalysisRequest, proof: unknown): string | undefined {
+  const conflict = englishAuditSourceConflict(request, proof)
+  if (conflict || request.profile.englishLevel != null) return conflict
+  const english = englishAuditSchema.parse(proof).englishRequirements
+  const parsed = unverifiedAuditSchema.safeParse(proof)
+  if (!parsed.success) return "Return the audited unverifiedRequirements list for unknown English."
+  const linked = new Set<number>()
+  for (const item of parsed.data.unverifiedRequirements) {
+    const index = item.englishRequirementIndex
+    if (index == null) continue
+    if (item.field !== "englishLevel" || index >= english.length || linked.has(index)) return "Correct distinct englishRequirementIndex links in unverifiedRequirements."
+    if (![...item.taskQuote.matchAll(new RegExp(cefrToken.source, "giu"))].some(match => match[1].toUpperCase() === english[index].level)) return "The linked unverifiedRequirements quote must contain its complete extracted CEFR token."
+    linked.add(index)
+  }
+  return linked.size === english.length ? undefined : "Every extracted English requirement needs its own linked unverifiedRequirements item."
 }
 
 export const englishAuditInstructions = "Always independently return englishRequirementsComplete and englishRequirements from all original title/description/skills, even for unknown profiles; [] establishes no minimum. You classify language ownership, required/preferred, negation, headings/lists, modalities, cross-field links and completeness, distinguishing candidate proficiency from client/content language, other languages, paper sizes and B2B. Read beyond quotes; interpret skills in full context. Every entry needs level A1..C2, required, literal taskQuote containing that level, taskSource (title/description/skills.N, zero-based) and languageContext {source,quote} linking the same English requirement; inline links may repeat. Basic=A2, Intermediate=B1, Upper Intermediate=B2, Advanced=C1, Fluent=C2. Compare highest required, else highest preference. Independently check English even without an english strength. Explain known comparisons and controlling CEFR in summary/risks; a verified strength suffices for a match. Reject missing comparisons, unsupported strengths, full English fit for mandatory mismatch or zero fit for met minimum. Literal citations alone do not prove semantic correctness."
@@ -64,8 +90,7 @@ export const englishAuditInstructions = "Always independently return englishRequ
 function englishComparison(request: AnalysisRequest, proof: unknown) {
   const parsed = englishAuditSchema.safeParse(proof)
   if (!parsed.success || !parsed.data.englishRequirementsComplete) return undefined
-  const evidence = sourceEvidence(request)
-  if (extractionConflict(parsed.data, evidence)) return undefined
+  if (englishAuditConflict(request, proof)) return undefined
   const required: number[] = [], preferred: number[] = []
   for (const item of parsed.data.englishRequirements) {
     const target = item.required ? required : preferred

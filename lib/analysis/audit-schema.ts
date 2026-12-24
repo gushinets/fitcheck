@@ -1,12 +1,9 @@
 import { z } from "zod"
 import type { AnalysisRequest } from "@/lib/types"
-import { englishAuditSchema } from "./english-audit"
-import { unverifiedRequirementSchema } from "./schema"
+import { englishAuditSchema, auditedRequirementSchema } from "./english-audit"
 import { needsRequirementAudit } from "./normalize"
 
-export const auditedRequirementSchema = unverifiedRequirementSchema.extend({
-  reportIndex: z.number().int().min(0).max(9).nullable(),
-})
+export { auditedRequirementSchema } from "./english-audit"
 
 export function groundingAuditSchemaFor(request: AnalysisRequest) {
   const base = z.object({

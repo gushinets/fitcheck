@@ -23,7 +23,7 @@ def proof(value, *, complete=True, requirements=None, **changes):
     audit = dict(supported=True, unsupportedClaims=[], englishRequirementsComplete=complete,
         englishRequirements=requirements if requirements is not None else [dict(level='B2', required=True, taskQuote=value.vacancy.description)])
     if value.profile.english_level is None and audit['englishRequirements']:
-        audit['unverifiedRequirements'] = [dict(field='englishLevel', requirement='English B2', taskQuote=value.vacancy.description, important=False, reportIndex=0)]
+        audit['unverifiedRequirements'] = [dict(field='englishLevel', requirement='English B2', taskQuote=value.vacancy.description, important=False, reportIndex=0, englishRequirementIndex=0)]
     return audit_evidence(value, {**audit, **changes})
 
 
@@ -180,7 +180,7 @@ def test_all_optional_fields_unknown_keep_score_and_concrete_conditional_go(loca
     item = dict(field='englishLevel', requirement=quote, taskQuote=quote, important=True)
     clause = 'you verify English B2' if locale == 'en' else 'вы подтвердите английский B2'
     generated = raw(score=82, strengths=[], risks=[quote + ' needs verification'], unverifiedRequirements=[item], fitCondition=dict(clause=clause, riskIndex=0))
-    audit = proof(value, unverifiedRequirements=[{**item, 'reportIndex': 0}], fitConditionSupported=True)
+    audit = proof(value, unverifiedRequirements=[{**item, 'reportIndex': 0, 'englishRequirementIndex': 0}], fitConditionSupported=True)
     result, _, adapter = run(value, [generated, audit])
     assert result.score == 82 and result.unverified_requirements[0].task_quote == quote
     assert result.fit_condition.startswith('Suitable if ' if locale == 'en' else 'Подходит, если ')
@@ -235,3 +235,88 @@ def test_english_strength_sources_exclude_unmet_preferences(profile, expected):
     result, _, adapter = run(value, [raw(), proof(value, requirements=requirements)])
     assert result.strength_evidence[0].task_fields == expected
     assert len(adapter.calls) == 2
+
+
+def unknown_english_pair():
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 for calls. English C1 for presentations.'})
+    quotes = ['English B2 for calls', 'English C1 for presentations']
+    items = [dict(field='englishLevel', requirement=quote, taskQuote=quote, important=True) for quote in quotes]
+    requirements = [dict(level=level, required=True, taskQuote=quote, taskSource='description', languageContext=dict(source='description', quote=quote)) for level, quote in zip(['B2', 'C1'], quotes)]
+    audit = proof(value, requirements=requirements, fitConditionSupported=True,
+        unverifiedRequirements=[{**item, 'reportIndex': index, 'englishRequirementIndex': index} for index, item in enumerate(items)])
+    generated = raw(strengths=[], risks=['Verify B2 and C1'], unverifiedRequirements=items,
+        fitCondition=dict(clause='you confirm B2 for calls and C1 for presentations', riskIndex=0))
+    return value, generated, audit
+
+
+def test_english_inventory_cannot_be_covered_by_one_unverified_item():
+    value, _, audit = unknown_english_pair()
+    audit['unverifiedRequirements'].pop()
+    audit['unverifiedRequirements'][0].pop('englishRequirementIndex')
+    with pytest.raises(ValueError):
+        validate_english_extraction(model(audit), value)
+
+
+@pytest.mark.parametrize('bad', ['missing', 'null', 'duplicate', 'range', 'field', 'cefr', 'bool', 'negative'])
+def test_english_requirement_links_reject_missing_duplicate_or_wrong_targets(bad):
+    value, _, audit = unknown_english_pair()
+    second = audit['unverifiedRequirements'][1]
+    if bad == 'missing': second.pop('englishRequirementIndex')
+    elif bad == 'null': second['englishRequirementIndex'] = None
+    elif bad == 'duplicate': second['englishRequirementIndex'] = 0
+    elif bad == 'range': second['englishRequirementIndex'] = 2
+    elif bad == 'field': second['field'] = 'experienceYears'
+    elif bad == 'cefr': second['taskQuote'] = audit['unverifiedRequirements'][0]['taskQuote']
+    elif bad == 'bool': second['englishRequirementIndex'] = True
+    else: second['englishRequirementIndex'] = -1
+    with pytest.raises(ValueError):
+        validate_english_extraction(model(audit), value)
+
+
+def test_complete_english_links_publish_in_auditor_order_without_metadata():
+    value, generated, audit = unknown_english_pair()
+    audit['unverifiedRequirements'].reverse()
+    result, _, adapter = run(value, [generated, audit])
+    assert [item.requirement for item in result.unverified_requirements] == ['English C1 for presentations', 'English B2 for calls']
+    assert result.score == generated['score'] and len(adapter.calls) == 2
+    assert 'englishRequirementIndex' not in result.model_dump_json(by_alias=True)
+
+
+def test_repeated_partial_english_inventory_fails_closed_after_audit_retry():
+    value, generated, audit = unknown_english_pair()
+    generated['unverifiedRequirements'].pop()
+    generated['fitCondition']['clause'] = 'you confirm B2 for calls'
+    audit['unverifiedRequirements'].pop()
+    with pytest.raises(LlmError) as error:
+        run(value, [generated, audit, audit])
+    assert error.value.code == 'invalid_output'
+
+
+def test_complete_audit_can_trigger_generation_correction_for_a_missing_report_item():
+    value, generated, audit = unknown_english_pair()
+    omitted = deepcopy(generated)
+    omitted['unverifiedRequirements'].pop()
+    omitted['fitCondition']['clause'] = 'you confirm B2 for calls'
+    discovered = deepcopy(audit)
+    discovered['unverifiedRequirements'][1]['reportIndex'] = None
+    result, _, adapter = run(value, [omitted, discovered, generated, audit])
+    assert len(result.unverified_requirements) == 2 and len(adapter.calls) == 4
+    assert 'C1' in result.fit_condition
+
+
+def test_audit_correction_can_complete_english_links_without_regeneration():
+    value, generated, audit = unknown_english_pair()
+    partial = deepcopy(audit)
+    partial['unverifiedRequirements'].pop()
+    result, _, adapter = run(value, [generated, partial, audit])
+    assert len(result.unverified_requirements) == 2 and len(adapter.calls) == 3
+
+
+def test_non_cefr_english_unknown_requirement_needs_no_extraction_index():
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English customer calls required'})
+    item = dict(field='englishLevel', requirement='English customer calls', taskQuote=value.vacancy.description, important=True)
+    generated = raw(strengths=[], risks=['Verify English for calls'], unverifiedRequirements=[item], fitCondition=dict(clause='you confirm English for customer calls', riskIndex=0))
+    audit = proof(value, requirements=[], unverifiedRequirements=[{**item, 'reportIndex': 0}], fitConditionSupported=True)
+    result, _, adapter = run(value, [generated, audit])
+    assert result.score == generated['score'] and len(adapter.calls) == 2
+    assert result.unverified_requirements[0].requirement == item['requirement']

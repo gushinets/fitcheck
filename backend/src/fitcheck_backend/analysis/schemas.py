@@ -28,6 +28,7 @@ class GroundingAudit(DTO):
 
 class AuditedRequirement(UnverifiedRequirement):
     report_index: Annotated[StrictInt, Field(ge=0, le=9)] | None
+    english_requirement_index: Annotated[StrictInt, Field(ge=0, le=19)] | None = None
 
 
 class RequirementGroundingAudit(GroundingAudit):

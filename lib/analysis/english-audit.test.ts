@@ -34,7 +34,8 @@ it.each([true, false])("checks numeric contradictions independently of the Engli
 it("does not turn unknown English into either a confirmed match or automatic mismatch", () => {
   const value = request(null)
   expect(englishAuditAllowsStrength(value, proof(value))).toBe(false)
-  expect(englishAuditAllowsReport(value, {...goAnalysis, score: 100, breakdown: {...goAnalysis.breakdown, english: 100}, strengthEvidence: [], unverifiedRequirements: [{field: "englishLevel", requirement: "English B2", taskQuote: value.job.description, important: false}]}, proof(value))).toBe(true)
+  const item = {field: "englishLevel" as const, requirement: "English B2", taskQuote: value.job.description, important: false}
+  expect(englishAuditAllowsReport(value, {...goAnalysis, score: 100, breakdown: {...goAnalysis.breakdown, english: 100}, strengthEvidence: [], unverifiedRequirements: [item]}, {...proof(value), unverifiedRequirements: [{...item, reportIndex: 0, englishRequirementIndex: 0}]})).toBe(true)
 })
 
 it.each([0, 100])("does not turn an empty extraction into a threshold or score change (%s)", english => {
@@ -122,7 +123,7 @@ it.each(["en", "ru"] as const)("keeps all optional fields unknown and the score 
   const item = {field: "englishLevel" as const, requirement: "English B2", taskQuote: value.job.description, important: true}
   const raw = {...goAnalysis, strengths: [], risks: ["Verify B2"], unverifiedRequirements: [item], fitCondition: locale === "ru" ? "Подходит, если вы подтвердите B2" : "Suitable if you confirm B2"}
   const engine: AnalysisTransport = Object.assign(vi.fn(async () => raw), {structuredEnglishAudit: true as const,
-    verifyGrounding: vi.fn(async () => ({...proof(value), supported: true, unsupportedClaims: [], fitConditionSupported: true, unverifiedRequirements: [{...item, reportIndex: 0}]}))})
+    verifyGrounding: vi.fn(async () => ({...proof(value), supported: true, unsupportedClaims: [], fitConditionSupported: true, unverifiedRequirements: [{...item, reportIndex: 0, englishRequirementIndex: 0}]}))})
   const result = await analyzeJob(value, engine)
   expect(result.score).toBe(raw.score)
   expect(result.strengthEvidence).toEqual([])
@@ -187,6 +188,99 @@ it.each([
   const audit = {...proof(value), englishRequirements: [...proof(value).englishRequirements, {level: "C1" as const, required: false, taskQuote: "English C1 preferred", taskSource: "skills.1", languageContext: {source: "skills.1", quote: "English C1 preferred"}}]}
   const engine = transport({...goAnalysis, strengths: ["english"]}, [audit])
   expect((await analyzeJob(value, engine)).strengthEvidence?.[0].taskFields).toEqual(expected)
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+function unknownEnglishPair() {
+  const value = request(null)
+  const quotes = ["English B2 for calls", "English C1 for presentations"]
+  value.job.description = quotes.join(". ")
+  const items = quotes.map(taskQuote => ({field: "englishLevel" as const, requirement: taskQuote, taskQuote, important: true}))
+  const audit = {supported: true, unsupportedClaims: [], fitConditionSupported: true, englishRequirementsComplete: true,
+    englishRequirements: quotes.map((taskQuote, index) => ({level: index ? "C1" as const : "B2" as const, required: true, taskQuote, taskSource: "description", languageContext: {source: "description", quote: taskQuote}})),
+    unverifiedRequirements: items.map((item, index) => ({...item, reportIndex: index, englishRequirementIndex: index}))}
+  const raw = {...goAnalysis, strengths: [], risks: ["Verify B2 and C1"], unverifiedRequirements: items, fitCondition: "Suitable if you confirm B2 for calls and C1 for presentations"}
+  return {value, raw, audit}
+}
+
+it("does not let one unverified item cover the full English inventory", () => {
+  const {value, audit} = unknownEnglishPair()
+  audit.unverifiedRequirements.pop()
+  expect(englishAuditConflict(value, audit)).toBeTruthy()
+})
+
+
+it.each(["missing", "null", "duplicate", "range", "field", "cefr", "bool", "negative"])("rejects incorrect English extraction links: %s", bad => {
+  const {value, audit} = unknownEnglishPair()
+  const changed: Record<string, unknown> = audit.unverifiedRequirements[1]
+  if (bad === "missing") delete changed.englishRequirementIndex
+  else if (bad === "null") changed.englishRequirementIndex = null
+  else if (bad === "duplicate") changed.englishRequirementIndex = 0
+  else if (bad === "range") changed.englishRequirementIndex = 2
+  else if (bad === "field") changed.field = "experienceYears"
+  else if (bad === "cefr") changed.taskQuote = audit.unverifiedRequirements[0].taskQuote
+  else if (bad === "bool") changed.englishRequirementIndex = true
+  else changed.englishRequirementIndex = -1
+  expect(englishAuditConflict(value, audit)).toBeTruthy()
+})
+
+it("publishes both requirements in audited order without exposing extraction links", async () => {
+  const {value, raw, audit} = unknownEnglishPair()
+  audit.unverifiedRequirements.reverse()
+  const engine = transport(raw, [audit])
+  const result = await analyzeJob(value, engine)
+  expect(result.unverifiedRequirements?.map(item => item.requirement)).toEqual(["English C1 for presentations", "English B2 for calls"])
+  expect(JSON.stringify(result)).not.toContain("englishRequirementIndex")
+  expect(result.score).toBe(raw.score)
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+it("fails a repeated partial English audit without publishing the partial GO", async () => {
+  const {value, raw, audit} = unknownEnglishPair()
+  raw.unverifiedRequirements.pop()
+  raw.fitCondition = "Suitable if you confirm B2 for calls"
+  audit.unverifiedRequirements.pop()
+  const engine = transport(raw, [audit, audit])
+  await expect(analyzeJob(value, engine)).rejects.toMatchObject({code: "invalid_output"})
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it("keeps generation correction when a complete auditor finds the omitted report item", async () => {
+  const {value, raw, audit} = unknownEnglishPair()
+  const omitted = {...raw, unverifiedRequirements: raw.unverifiedRequirements.slice(0, 1), fitCondition: "Suitable if you confirm B2"}
+  const discovered = {...audit, unverifiedRequirements: audit.unverifiedRequirements.map((item, index) => ({...item, reportIndex: index ? null : 0}))}
+  let generation = 0, check = 0
+  const engine: AnalysisTransport = Object.assign(vi.fn(async () => generation++ ? raw : omitted), {structuredEnglishAudit: true as const,
+    verifyGrounding: vi.fn(async () => check++ ? audit : discovered)})
+  const result = await analyzeJob(value, engine)
+  expect(result.unverifiedRequirements).toHaveLength(2)
+  expect(result.fitCondition).toContain("C1")
+  expect(engine).toHaveBeenCalledTimes(2)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it("corrects the partial English audit without regenerating an already complete report", async () => {
+  const {value, raw, audit} = unknownEnglishPair()
+  const partial = {...audit, unverifiedRequirements: audit.unverifiedRequirements.slice(0, 1)}
+  const engine = transport(raw, [partial, audit])
+  expect((await analyzeJob(value, engine)).unverifiedRequirements).toHaveLength(2)
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it("retains non-CEFR English unknown requirements without an extraction index", async () => {
+  const value = request(null)
+  value.job.description = "English customer calls required"
+  const item = {field: "englishLevel" as const, requirement: "English customer calls", taskQuote: value.job.description, important: true}
+  const raw = {...goAnalysis, strengths: [], risks: ["Verify English for calls"], unverifiedRequirements: [item], fitCondition: "Suitable if you confirm English for customer calls"}
+  const audit = {englishRequirementsComplete: true, englishRequirements: [], unverifiedRequirements: [{...item, reportIndex: 0}], fitConditionSupported: true}
+  const engine = transport(raw, [audit])
+  const result = await analyzeJob(value, engine)
+  expect(result.unverifiedRequirements).toEqual([item])
+  expect(result.score).toBe(raw.score)
   expect(engine).toHaveBeenCalledTimes(1)
   expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
 })

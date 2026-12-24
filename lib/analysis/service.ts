@@ -69,7 +69,6 @@ export async function analyzeJob(
                 else {
                   audit = parsedAudit.data
                   feedback = englishAuditConflict(request, audit)
-                  if (!feedback && request.profile.englishLevel == null && audit.englishRequirements?.length && !("unverifiedRequirements" in audit && audit.unverifiedRequirements?.some(item => item.field === "englishLevel"))) feedback = "Unknown English with a confirmed requirement needs an audited unverifiedRequirements item."
                 }
               } else feedback = undefined
               if (!feedback) break
