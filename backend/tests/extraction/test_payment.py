@@ -142,3 +142,81 @@ def test_amount_multiplier_cannot_be_dropped_or_break_a_range(source, minimum, m
 def test_spaced_explicit_dollar_currency_cannot_become_usd(currency):
     with pytest.raises(ValueError):
         validate_payment(payment(evidence='$500'), f'Build an API. Budget: {currency} $500')
+
+
+@pytest.mark.parametrize('lead', ['', 'approximately ', 'about ', 'от ', 'around '])
+@pytest.mark.parametrize('layout', ['{label} {lead}{value}', '{label}\n{lead}{value}', '{label}\n\n{lead}{value}'])
+@pytest.mark.parametrize('label,kind', [('Budget:', 'fixed'), ('Hourly rate:', 'hourly')])
+@pytest.mark.parametrize('value,minimum,maximum,currency', [
+    ('$5–10k', 5000, 10000, 'USD'),
+    ('50–80 тыс. ₽', 50000, 80000, 'RUB'),
+    ('500–800\nUSD', 500, 800, 'USD'),
+    ('500–800\nEUR.', 500, 800, 'EUR'),
+    ('$5k–$10k', 5000, 10000, 'USD'),
+    ('$500', 500, None, 'USD'),
+])
+def test_payment_formats_compose_across_context_and_layout(lead, layout, label, kind, value, minimum, maximum, currency):
+    source = 'Build a production API.\n' + layout.format(label=label, lead=lead, value=value)
+    quote = value.splitlines()[0]
+    validate_payment(payment(kind=kind, minimum=minimum, maximum=maximum, currency=currency, evidence=quote), source)
+    with pytest.raises(ValueError):
+        validate_payment(payment(kind='fixed' if kind == 'hourly' else 'hourly', minimum=minimum, maximum=maximum,
+            currency=currency, evidence=quote), source)
+    with pytest.raises(ValueError):
+        validate_payment(payment(kind=kind, minimum=minimum, maximum=maximum, currency=None, evidence=quote), source)
+
+
+@pytest.mark.parametrize('code', ['AU', 'CA', 'NZ', 'CAD', 'AUD', 'NZD'])
+@pytest.mark.parametrize('gap', ['', ' ', '\n'])
+def test_foreign_dollar_prefix_is_preserved_in_all_layouts(code, gap):
+    source = f'Build an API. Budget: {code}{gap}$500'
+    for guessed in ['USD', None]:
+        with pytest.raises(ValueError):
+            validate_payment(payment(currency=guessed, evidence='$500'), source)
+
+
+@pytest.mark.parametrize('word', ['API', 'SQL', 'CSV', 'CRM'])
+@pytest.mark.parametrize('gap', [' ', '\n'])
+def test_technical_acronyms_do_not_become_currency_codes(word, gap):
+    validate_payment(payment(evidence='$500'), f'Build a $500{gap}{word} integration')
+
+
+@pytest.mark.parametrize('lead', ['about ', 'approximately ', 'around ', 'примерно ', ''])
+@pytest.mark.parametrize('label', ['Pay per month:', 'Hourly rate:', 'Average bid:', 'Client spend:'])
+def test_fixed_budget_cannot_escape_a_wrapped_label_through_prose(lead, label):
+    with pytest.raises(ValueError):
+        validate_payment(payment(), f'Build an API.\n{label}\n{lead}$500')
+
+
+@pytest.mark.parametrize('value,minimum,maximum', [
+    ('50–80 тыс. ₽', 50, 80000),
+    ('$5–10k', 5, 10000),
+    ('$5–10k', 5000, None),
+])
+def test_shared_multiplier_cannot_change_or_truncate_a_range(value, minimum, maximum):
+    with pytest.raises(ValueError):
+        validate_payment(payment(minimum=minimum, maximum=maximum, currency='RUB' if '₽' in value else 'USD', evidence=value),
+            'Build an API. Budget: ' + value)
+
+
+@pytest.mark.parametrize('value,minimum,maximum,currency', [
+    ('$500–1k', 500, 1000, 'USD'),
+    ('USD\n500–800', 500, 800, 'USD'),
+    ('$5–10k\nUSD', 5000, 10000, 'USD'),
+    ('5–10k', 5000, 10000, None),
+])
+def test_range_units_are_normalized_before_validation(value, minimum, maximum, currency):
+    validate_payment(payment(minimum=minimum, maximum=maximum, currency=currency, evidence=value), 'Build an API. Budget: ' + value)
+
+
+@pytest.mark.parametrize('label', ['Pay per annum:', 'Pay /month:', 'Оплата за месяц:', 'Annual salary:'])
+def test_unsupported_pay_periods_remain_excluded_through_wrapping(label):
+    with pytest.raises(ValueError):
+        validate_payment(payment(), f'Build an API.\n{label}\nabout $500')
+
+
+@pytest.mark.parametrize('code', ['CAD', 'AUD', 'NZD', 'GBP', 'BGN'])
+def test_unsupported_currency_on_its_own_line_cannot_be_omitted(code):
+    for guessed in [None, 'USD']:
+        with pytest.raises(ValueError):
+            validate_payment(payment(maximum=800, currency=guessed), f'Build an API. Budget: 500–800\n{code}')

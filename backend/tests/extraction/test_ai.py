@@ -150,10 +150,11 @@ def test_unrelated_hourly_requirement_does_not_change_fixed_payment(source):
 
 def test_repeated_evidence_checks_each_source_clause_only_once(monkeypatch):
     from fitcheck_backend.extraction import payment as module
+    from fitcheck_backend.extraction import payment_context as contexts
     from fitcheck_backend.extraction.ai import Payment
     from unittest.mock import Mock
-    rules = Mock(wraps=module._context_rules)
-    monkeypatch.setattr(module, '_context_rules', rules)
+    rules = Mock(wraps=contexts.context_rules)
+    monkeypatch.setattr(contexts, 'context_rules', rules)
     source = 'Build an API. Budget $5. ' + '$5 ' * 6000
     value = Payment(kind='fixed', minimum=6, maximum=None, currency='USD', evidence='$5')
     with pytest.raises(ValueError):
