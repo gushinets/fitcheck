@@ -1,6 +1,7 @@
 import { z } from "zod"
 import type { AnalysisRequest } from "@/lib/types"
 import { englishAuditSchema, auditedRequirementSchema } from "./english-audit"
+import { MAX_ANALYSIS_REQUIREMENTS } from "./schema"
 import { needsRequirementAudit } from "./normalize"
 
 export { auditedRequirementSchema } from "./english-audit"
@@ -13,6 +14,6 @@ export function groundingAuditSchemaFor(request: AnalysisRequest) {
     ...englishAuditSchema.shape,
   })
   return needsRequirementAudit(request)
-    ? base.extend({unverifiedRequirements: z.array(auditedRequirementSchema).max(10)})
+    ? base.extend({unverifiedRequirements: z.array(auditedRequirementSchema).max(MAX_ANALYSIS_REQUIREMENTS)})
     : base
 }

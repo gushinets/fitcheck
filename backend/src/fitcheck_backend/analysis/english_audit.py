@@ -25,26 +25,30 @@ def english_strength_task_fields(audit, value):
         for source in (item.task_source, item.language_context.source)))
 
 
-def _cites_complete_token(source, quote, level, tokens):
+def _cited_token_positions(source, quote, level, tokens):
     starts = []
     offset = source.find(quote)
     while offset >= 0:
         starts.append(offset)
         offset = source.find(quote, offset + 1)
     if not starts:
-        return False
+        return
     cursor = 0
     for start, end, grade in tokens:
         while cursor + 1 < len(starts) and starts[cursor + 1] <= start:
             cursor += 1
         if grade == level and starts[cursor] <= start and end <= starts[cursor] + len(quote):
-            return True
-    return False
+            yield (start, end)
+
+
+def _cites_complete_token(source, quote, level, tokens):
+    return next(_cited_token_positions(source, quote, level, tokens), None) is not None
 
 
 def validate_english_extraction(audit, value, *, evidence=None):
     if not audit.english_requirements_complete:
         raise ValueError('Independently complete the English requirement audit against every original task field.')
+    sources, tokens = evidence if evidence is not None else english_source_evidence(value)
     if value.profile.english_level is None:
         checked = getattr(audit, 'unverified_requirements', None)
         if checked is None:
@@ -56,13 +60,17 @@ def validate_english_extraction(audit, value, *, evidence=None):
                 continue
             if item.field != 'englishLevel' or index >= len(audit.english_requirements) or index in linked:
                 raise ValueError('Correct the distinct englishRequirementIndex links in unverifiedRequirements.')
-            level = audit.english_requirements[index].level
-            if not any(match[1].upper() == level for match in CEFR_TOKEN.finditer(item.task_quote)):
-                raise ValueError('The linked unverifiedRequirements quote must contain the complete extracted CEFR token.')
+            requirement = audit.english_requirements[index]
+            source = sources.get(requirement.task_source)
+            if source is None:
+                raise ValueError('The linked English requirement must name an existing task source.')
+            anchors = set(_cited_token_positions(source, requirement.task_quote, requirement.level, tokens[requirement.task_source]))
+            cited = set(_cited_token_positions(source, item.task_quote, requirement.level, tokens[requirement.task_source]))
+            if not anchors or not anchors.issubset(cited):
+                raise ValueError('The unverified quote must cover the same original CEFR occurrence(s) in the linked taskSource; narrow an ambiguous extraction quote.')
             linked.add(index)
         if linked != set(range(len(audit.english_requirements))):
             raise ValueError('Every extracted English requirement needs its own linked unverifiedRequirements item.')
-    sources, tokens = evidence if evidence is not None else english_source_evidence(value)
     identities = set()
     for item in audit.english_requirements:
         if not any(match[1].upper() == item.level for match in CEFR_TOKEN.finditer(item.task_quote)):

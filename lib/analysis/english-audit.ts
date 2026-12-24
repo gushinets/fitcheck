@@ -1,6 +1,6 @@
 import { z } from "zod"
 import type { AnalysisRequest, FitAnalysis } from "@/lib/types"
-import { unverifiedRequirementSchema } from "./schema"
+import { unverifiedRequirementSchema, MAX_ANALYSIS_REQUIREMENTS } from "./schema"
 
 const ranks = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 }
 const profileRanks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
@@ -16,16 +16,16 @@ export const englishRequirementSchema = z.object({
 }).strict()
 export const englishAuditSchema = z.object({
   englishRequirementsComplete: z.boolean(),
-  englishRequirements: z.array(englishRequirementSchema).max(20),
+  englishRequirements: z.array(englishRequirementSchema).max(MAX_ANALYSIS_REQUIREMENTS),
 })
 export type EnglishAudit = z.infer<typeof englishAuditSchema>
 
 
 export const auditedRequirementSchema = unverifiedRequirementSchema.extend({
-  reportIndex: z.number().int().min(0).max(9).nullable(),
-  englishRequirementIndex: z.number().int().min(0).max(19).nullable().optional(),
+  reportIndex: z.number().int().min(0).max(MAX_ANALYSIS_REQUIREMENTS - 1).nullable(),
+  englishRequirementIndex: z.number().int().min(0).max(MAX_ANALYSIS_REQUIREMENTS - 1).nullable().optional(),
 })
-const unverifiedAuditSchema = z.object({unverifiedRequirements: z.array(auditedRequirementSchema).max(10)})
+const unverifiedAuditSchema = z.object({unverifiedRequirements: z.array(auditedRequirementSchema).max(MAX_ANALYSIS_REQUIREMENTS)})
 
 
 function sourceEvidence(request: AnalysisRequest) {
@@ -34,16 +34,19 @@ function sourceEvidence(request: AnalysisRequest) {
   return {sources, tokens}
 }
 
-function citesCompleteToken(source: string, quote: string, level: string, tokens: RegExpMatchArray[]): boolean {
+function* citedTokenPositions(source: string, quote: string, level: string, tokens: RegExpMatchArray[]): Generator<number> {
   const starts: number[] = []
   for (let offset = source.indexOf(quote); offset >= 0; offset = source.indexOf(quote, offset + 1)) starts.push(offset)
-  if (!starts.length) return false
+  if (!starts.length) return
   let cursor = 0
   for (const token of tokens) {
     while (cursor + 1 < starts.length && starts[cursor + 1] <= token.index!) cursor += 1
-    if (token[1].toUpperCase() === level && starts[cursor] <= token.index! && token.index! + token[0].length <= starts[cursor] + quote.length) return true
+    if (token[1].toUpperCase() === level && starts[cursor] <= token.index! && token.index! + token[0].length <= starts[cursor] + quote.length) yield token.index!
   }
-  return false
+}
+
+function citesCompleteToken(source: string, quote: string, level: string, tokens: RegExpMatchArray[]): boolean {
+  return citedTokenPositions(source, quote, level, tokens).next().value != null
 }
 
 function extractionConflict(proof: unknown, evidence: ReturnType<typeof sourceEvidence>): string | undefined {
@@ -69,7 +72,8 @@ export function englishAuditSourceConflict(request: AnalysisRequest, proof: unkn
 }
 
 export function englishAuditConflict(request: AnalysisRequest, proof: unknown): string | undefined {
-  const conflict = englishAuditSourceConflict(request, proof)
+  const evidence = sourceEvidence(request)
+  const conflict = extractionConflict(proof, evidence)
   if (conflict || request.profile.englishLevel != null) return conflict
   const english = englishAuditSchema.parse(proof).englishRequirements
   const parsed = unverifiedAuditSchema.safeParse(proof)
@@ -79,7 +83,10 @@ export function englishAuditConflict(request: AnalysisRequest, proof: unknown): 
     const index = item.englishRequirementIndex
     if (index == null) continue
     if (item.field !== "englishLevel" || index >= english.length || linked.has(index)) return "Correct distinct englishRequirementIndex links in unverifiedRequirements."
-    if (![...item.taskQuote.matchAll(new RegExp(cefrToken.source, "giu"))].some(match => match[1].toUpperCase() === english[index].level)) return "The linked unverifiedRequirements quote must contain its complete extracted CEFR token."
+    const requirement = english[index], source = evidence.sources.get(requirement.taskSource)!, tokens = evidence.tokens.get(requirement.taskSource)!
+    const anchors = [...citedTokenPositions(source, requirement.taskQuote, requirement.level, tokens)]
+    const cited = new Set(citedTokenPositions(source, item.taskQuote, requirement.level, tokens))
+    if (!anchors.length || anchors.some(anchor => !cited.has(anchor))) return "The unverified quote must cover the same original CEFR occurrence(s) in the linked taskSource; narrow an ambiguous extraction quote."
     linked.add(index)
   }
   return linked.size === english.length ? undefined : "Every extracted English requirement needs its own linked unverifiedRequirements item."

@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 from pydantic import Field, StrictBool, StrictInt
-from ..contracts.domain import DTO, Score, FitBreakdown, UnverifiedRequirement, text
+from ..contracts.domain import DTO, Score, FitBreakdown, UnverifiedRequirement, MAX_ANALYSIS_REQUIREMENTS, text
 
 
 class RawFitCondition(DTO):
@@ -17,7 +17,7 @@ class RawFitAnalysis(DTO):
     risks: Annotated[list[text(240)], Field(max_length=3)]
     breakdown: FitBreakdown
     fit_condition: RawFitCondition | None = None
-    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=10)] = Field(default_factory=list)
+    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=MAX_ANALYSIS_REQUIREMENTS)] = Field(default_factory=list)
 
 
 class GroundingAudit(DTO):
@@ -27,12 +27,12 @@ class GroundingAudit(DTO):
 
 
 class AuditedRequirement(UnverifiedRequirement):
-    report_index: Annotated[StrictInt, Field(ge=0, le=9)] | None
-    english_requirement_index: Annotated[StrictInt, Field(ge=0, le=19)] | None = None
+    report_index: Annotated[StrictInt, Field(ge=0, le=MAX_ANALYSIS_REQUIREMENTS - 1)] | None
+    english_requirement_index: Annotated[StrictInt, Field(ge=0, le=MAX_ANALYSIS_REQUIREMENTS - 1)] | None = None
 
 
 class RequirementGroundingAudit(GroundingAudit):
-    unverified_requirements: Annotated[list[AuditedRequirement], Field(max_length=10)]
+    unverified_requirements: Annotated[list[AuditedRequirement], Field(max_length=MAX_ANALYSIS_REQUIREMENTS)]
 
 
 EnglishTaskSource = Annotated[text(32), Field(pattern=r'^(?:title|description|skills\.(?:0|[1-9][0-9]*))$')]
@@ -53,7 +53,7 @@ class EnglishRequirement(DTO):
 
 class EnglishGroundingAudit(GroundingAudit):
     english_requirements_complete: StrictBool
-    english_requirements: Annotated[list[EnglishRequirement], Field(max_length=20)]
+    english_requirements: Annotated[list[EnglishRequirement], Field(max_length=MAX_ANALYSIS_REQUIREMENTS)]
 
 
 class CompleteGroundingAudit(RequirementGroundingAudit, EnglishGroundingAudit):

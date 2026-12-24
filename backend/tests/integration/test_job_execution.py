@@ -84,7 +84,7 @@ def test_condition_survives_frozen_execution_and_publication(engine, auth_compon
     analysis_id = JobPublication(engine).succeed_analysis(lease, result)
     with unit_of_work(engine) as session:
         stored = session.get(AnalysisRecord, analysis_id)
-        assert stored.snapshot['locale'] == locale and stored.snapshot['promptVersion'] == 'fitcheck.analysis.prompt.v6'
+        assert stored.snapshot['locale'] == locale and stored.snapshot['promptVersion'] == 'fitcheck.analysis.prompt.v7'
         if conditional:
             expected = ('Подходит, если ' if locale == 'ru' else 'Suitable if ') + clause
             assert stored.analysis['fitCondition'] == expected

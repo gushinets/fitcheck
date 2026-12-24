@@ -237,11 +237,12 @@ def test_english_strength_sources_exclude_unmet_preferences(profile, expected):
     assert len(adapter.calls) == 2
 
 
-def unknown_english_pair():
-    value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 for calls. English C1 for presentations.'})
-    quotes = ['English B2 for calls', 'English C1 for presentations']
+def unknown_english_pair(quotes=None, levels=None):
+    quotes = quotes or ['English B2 for calls', 'English C1 for presentations']
+    levels = levels or ['B2', 'C1']
+    value = input_value(profile={'englishLevel': None}, vacancy={'description': '. '.join(quotes) + '.'})
     items = [dict(field='englishLevel', requirement=quote, taskQuote=quote, important=True) for quote in quotes]
-    requirements = [dict(level=level, required=True, taskQuote=quote, taskSource='description', languageContext=dict(source='description', quote=quote)) for level, quote in zip(['B2', 'C1'], quotes)]
+    requirements = [dict(level=level, required=True, taskQuote=quote, taskSource='description', languageContext=dict(source='description', quote=quote)) for level, quote in zip(levels, quotes)]
     audit = proof(value, requirements=requirements, fitConditionSupported=True,
         unverifiedRequirements=[{**item, 'reportIndex': index, 'englishRequirementIndex': index} for index, item in enumerate(items)])
     generated = raw(strengths=[], risks=['Verify B2 and C1'], unverifiedRequirements=items,
@@ -320,3 +321,61 @@ def test_non_cefr_english_unknown_requirement_needs_no_extraction_index():
     result, _, adapter = run(value, [generated, audit])
     assert result.score == generated['score'] and len(adapter.calls) == 2
     assert result.unverified_requirements[0].requirement == item['requirement']
+
+
+def test_same_grade_citations_cannot_replace_reading_with_another_calls_item():
+    value, generated, audit = unknown_english_pair(['English B2 for calls', 'English B2 for reading manuals'], ['B2', 'B2'])
+    generated['risks'] = ['Verify English B2']
+    generated['fitCondition']['clause'] = 'you confirm English B2 for calls and reading manuals'
+    audit['unverifiedRequirements'][1].update(requirement='B2 for client calls', taskQuote='English B2 for calls')
+    with pytest.raises(LlmError) as error:
+        run(value, [generated, audit, audit])
+    assert error.value.code == 'invalid_output'
+
+
+@pytest.mark.parametrize('count', [11, 20])
+def test_all_supported_english_requirements_fit_in_the_report(count):
+    quotes = [f'English B2 for task {index:02d}' for index in range(count)]
+    value, generated, audit = unknown_english_pair(quotes, ['B2'] * count)
+    generated['risks'] = ['Verify English B2']
+    generated['fitCondition']['clause'] = 'you confirm English B2 for all listed activities'
+    result, _, adapter = run(value, [generated, audit])
+    assert len(result.unverified_requirements) == count
+    assert [item.task_quote for item in result.unverified_requirements] == quotes
+    assert len(adapter.calls) == 2 and result.score == generated['score']
+
+
+@pytest.mark.parametrize('variant', ['short', 'broad', 'repeat', 'narrow_extraction', 'unicode'])
+def test_linked_citations_can_differ_in_length_but_keep_the_original_occurrence(variant):
+    quotes = ['English B2 for calls', 'English B2 for reading manuals']
+    value, generated, audit = unknown_english_pair(quotes, ['B2', 'B2'])
+    generated['risks'] = ['Verify English B2']
+    generated['fitCondition']['clause'] = 'you confirm English B2 for calls and reading manuals'
+    if variant == 'short':
+        for item in audit['unverifiedRequirements']: item['taskQuote'] = item['taskQuote'].removeprefix('English ')
+    elif variant == 'broad': audit['unverifiedRequirements'][1]['taskQuote'] = value.vacancy.description
+    elif variant == 'repeat': value = input_value(profile={'englishLevel': None}, vacancy={'description': value.vacancy.description + ' English B2 for calls.'})
+    elif variant == 'narrow_extraction': audit['englishRequirements'][1]['taskQuote'] = 'B2 for reading'
+    else: value = input_value(profile={'englishLevel': None}, vacancy={'description': '📞 ' + value.vacancy.description})
+    result, _, adapter = run(value, [generated, audit])
+    assert len(result.unverified_requirements) == 2 and len(adapter.calls) == 2
+    assert 'reading' in result.unverified_requirements[1].requirement
+
+
+@pytest.mark.parametrize('variant', ['ambiguous', 'other_source'])
+def test_linked_occurrence_cannot_be_chosen_from_another_quote_or_source(variant):
+    value, _, audit = unknown_english_pair(['English B2 for calls', 'English B2 for reading manuals'], ['B2', 'B2'])
+    if variant == 'ambiguous': audit['englishRequirements'][1]['taskQuote'] = value.vacancy.description
+    else:
+        value = input_value(profile={'englishLevel': None}, vacancy={'description': value.vacancy.description, 'skills': ['English B2 for reading manuals']})
+        audit['englishRequirements'][1]['taskSource'] = 'skills.0'
+        audit['unverifiedRequirements'][1]['taskQuote'] = 'English B2 for calls'
+    with pytest.raises(ValueError):
+        validate_english_extraction(model(audit), value)
+
+
+def test_requirement_limit_rejects_twenty_one_items():
+    quotes = [f'English B2 for task {index:02d}' for index in range(21)]
+    _, generated, audit = unknown_english_pair(quotes, ['B2'] * 21)
+    with pytest.raises(ValidationError): RawFitAnalysis.model_validate(generated)
+    with pytest.raises(ValidationError): model(audit)

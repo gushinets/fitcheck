@@ -145,3 +145,10 @@ it.each(["en", "ru"] as const)("shows concrete unverified requirements and a con
   expect(screen.getByRole("note", {name: copy.fitCondition})).toHaveTextContent("B2")
   expect(screen.getByText(copy.notEvaluated)).toBeVisible()
 })
+
+it("shows every item when the report has eleven unverified requirements", () => {
+  const requirements = Array.from({length: 11}, (_, index) => ({field: "englishLevel" as const, requirement: `English B2 for activity ${index}`, taskQuote: `English B2 for activity ${index}`, important: true}))
+  const analysis = {...goAnalysis, unverifiedRequirements: requirements, fitCondition: "Suitable if you confirm B2 for all listed activities"}
+  render(<AnalysisResult entry={{...entry, profile: {...defaultProfile, englishLevel: null}, analysis}} copy={webMessages.en} onBack={vi.fn()} onAnalyzeAnother={vi.fn()} onSaveFeedback={vi.fn()} />)
+  for (const item of requirements) expect(screen.getByText(item.requirement)).toBeVisible()
+})

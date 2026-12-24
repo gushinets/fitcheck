@@ -870,7 +870,7 @@
             "items": {
               "$ref": "#/components/schemas/UnverifiedRequirement"
             },
-            "maxItems": 10,
+            "maxItems": 20,
             "title": "Unverifiedrequirements",
             "type": "array"
           },

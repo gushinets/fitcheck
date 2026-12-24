@@ -5,8 +5,8 @@ from .grounding import build_strength_evidence
 from .currency import compare_hourly_rate
 from .competition import assess_competition
 
-PROMPT_VERSION = 'fitcheck.analysis.prompt.v6'
-AUDIT_PROMPT_VERSION = 'fitcheck.analysis.audit.v6'
+PROMPT_VERSION = 'fitcheck.analysis.prompt.v7'
+AUDIT_PROMPT_VERSION = 'fitcheck.analysis.audit.v7'
 
 ANALYSIS_INSTRUCTIONS = ' '.join([
     'You assess whether a freelance task fits one freelancer profile.',
@@ -65,7 +65,7 @@ AUDIT_INSTRUCTIONS = (
 REQUIREMENT_AUDIT_INSTRUCTIONS = (
     ' Independently enumerate unverifiedRequirements from the original profile and task, even if the report list is empty. '
     'Use the explicit input locale (ru or en) for every requirement text, regardless of the task language; preserve taskQuote verbatim in its original language. Return field, requirement, taskQuote and important for each; return [] explicitly when none apply. '
-    'For unknown English, each extracted englishRequirements entry needs one distinct unverifiedRequirements item with englishRequirementIndex (zero-based into englishRequirements); its taskQuote must include that CEFR. Use null for non-CEFR items. '
+    'For unknown English, each extracted englishRequirements entry needs one distinct unverifiedRequirements item with englishRequirementIndex (zero-based into englishRequirements); its taskQuote must cover the same original CEFR occurrence(s) in the linked taskSource; narrow ambiguous extraction quotes. Use null for non-CEFR items. '
     'Check the original task, not just the report list. Then assign reportIndex: the zero-based index of exactly one semantically equivalent report item, or null if omitted. Match meaning, not quote boundaries. Never map two independent requirements to one report item. Your independently enumerated list will be published after validation; do not copy duplicated or incomplete report wording. Check that the GO condition covers every important audited requirement.'
 )
 

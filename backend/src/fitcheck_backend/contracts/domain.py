@@ -132,6 +132,9 @@ class UnverifiedRequirement(DTO):
     important: StrictBool
 
 
+MAX_ANALYSIS_REQUIREMENTS = 20
+
+
 class FitAnalysis(DTO):
     score: Score
     status: Literal["GO", "NO_GO"]
@@ -141,6 +144,6 @@ class FitAnalysis(DTO):
     strength_evidence: Annotated[list[StrengthEvidence], Field(max_length=3)] = None
     risks: Annotated[list[text(240)], Field(max_length=3)]
     breakdown: FitBreakdown
-    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=10)] = None
+    unverified_requirements: Annotated[list[UnverifiedRequirement], Field(max_length=MAX_ANALYSIS_REQUIREMENTS)] = None
     verdict_threshold: Score = None
     fit_condition: text(300) | None = Field(default=None, exclude_if=lambda value: value is None)

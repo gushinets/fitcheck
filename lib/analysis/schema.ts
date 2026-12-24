@@ -2,6 +2,8 @@ import { z } from "zod"
 import type { FreelancerProfile } from "@/lib/types"
 import { currencySchema } from "@/lib/currency"
 
+export const MAX_ANALYSIS_REQUIREMENTS = 20
+
 const trimmedString = (max: number) => z.string().trim().min(1).max(max)
 const scoreSchema = z.number().int().min(0).max(100)
 const moneySchema = z.number().finite().min(0).max(100_000_000)
@@ -113,7 +115,7 @@ export const fitAnalysisSchema = z.object({
   strengths: z.array(trimmedString(240)).max(3),
   strengthEvidence: z.array(z.object({ id: trimmedString(120), profileFields: z.array(trimmedString(120)).min(1), taskFields: z.array(trimmedString(120)).min(1) })).max(3).optional(),
   risks: z.array(trimmedString(240)).max(3),
-  unverifiedRequirements: z.array(unverifiedRequirementSchema).max(10).optional(),
+  unverifiedRequirements: z.array(unverifiedRequirementSchema).max(MAX_ANALYSIS_REQUIREMENTS).optional(),
   fitCondition: trimmedString(300).nullable().optional(),
   breakdown: z.object({
     skills: scoreSchema,

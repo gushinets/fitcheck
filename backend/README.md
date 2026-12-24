@@ -222,7 +222,7 @@ other risks. RU/EN reports retain the existing 800-character summary and three
 the final report. Public DTOs and stored snapshot schemas are unchanged.
 
 The competition release introduced `fitcheck.analysis.prompt.v3` and
-`fitcheck.analysis.audit.v3` (DEV-1053 uses v6; see below). As with other frozen-version changes, drain active
+`fitcheck.analysis.audit.v3` (DEV-1053 uses v7; see below). As with other frozen-version changes, drain active
 jobs with the old worker before replacing API/worker together; old prompt-version
 jobs are rejected rather than silently executed with different instructions.
 Historical results remain unchanged; explicit reanalysis uses the new behavior.
@@ -763,11 +763,13 @@ Quotes may cite title, description, experienceLevel or individual skills.
 The server rejects omitted evidence, invalid quotes and importance disagreements;
 GO with important unverified requirements requires an audited fit condition.
 
-Analysis/audit prompts are v6; the internal grounding audit schema is v3.
+Analysis/audit prompts are v7; the internal grounding audit schema is v4.
 Every audit now requires a complete English inventory and explicit source/context
 links. For unknown English, each extracted requirement maps to a distinct audited
 unverified item via englishRequirementIndex, then to the report via reportIndex.
-Public reports and historical v4/v5 records remain readable without a database
+Both extraction and public unverified lists support up to 20 requirements. Linked
+quotes must cover the same original CEFR occurrence in the extraction source.
+Public reports and historical v4/v5/v6 records remain readable without a database
 migration. Old envelopes are rejected before provider calls; use their matching
 worker to drain them. See [English audit protocol](../docs/analysis-english-audit.md). Drain **all** queued/running jobs, including imports,
 using their matching old worker before switching API/worker/website images. Once

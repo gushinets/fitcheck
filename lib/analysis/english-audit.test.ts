@@ -3,6 +3,8 @@ import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
 import type { AnalysisRequest, EnglishLevel } from "@/lib/types"
 import { englishAuditAllowsStrength, englishAuditAllowsReport, englishAuditConflict, englishAuditSchema, type EnglishAudit } from "./english-audit"
 import { analyzeJob, type AnalysisTransport } from "./service"
+import { fitAnalysisSchema } from "./schema"
+import { groundingAuditSchemaFor } from "./audit-schema"
 import { validateRequirementCoverage } from "./normalize"
 
 function request(englishLevel: EnglishLevel | null = "Advanced"): AnalysisRequest {
@@ -192,13 +194,12 @@ it.each([
   expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
 })
 
-function unknownEnglishPair() {
+function unknownEnglishPair(quotes = ["English B2 for calls", "English C1 for presentations"], levels: ("B2" | "C1")[] = ["B2", "C1"]) {
   const value = request(null)
-  const quotes = ["English B2 for calls", "English C1 for presentations"]
   value.job.description = quotes.join(". ")
   const items = quotes.map(taskQuote => ({field: "englishLevel" as const, requirement: taskQuote, taskQuote, important: true}))
   const audit = {supported: true, unsupportedClaims: [], fitConditionSupported: true, englishRequirementsComplete: true,
-    englishRequirements: quotes.map((taskQuote, index) => ({level: index ? "C1" as const : "B2" as const, required: true, taskQuote, taskSource: "description", languageContext: {source: "description", quote: taskQuote}})),
+    englishRequirements: quotes.map((taskQuote, index) => ({level: levels[index], required: true, taskQuote, taskSource: "description", languageContext: {source: "description", quote: taskQuote}})),
     unverifiedRequirements: items.map((item, index) => ({...item, reportIndex: index, englishRequirementIndex: index}))}
   const raw = {...goAnalysis, strengths: [], risks: ["Verify B2 and C1"], unverifiedRequirements: items, fitCondition: "Suitable if you confirm B2 for calls and C1 for presentations"}
   return {value, raw, audit}
@@ -283,4 +284,64 @@ it("retains non-CEFR English unknown requirements without an extraction index", 
   expect(result.score).toBe(raw.score)
   expect(engine).toHaveBeenCalledTimes(1)
   expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+
+it("does not replace a reading requirement with a second calls citation of the same grade", async () => {
+  const {value, raw, audit} = unknownEnglishPair(["English B2 for calls", "English B2 for reading manuals"], ["B2", "B2"])
+  raw.risks = ["Verify English B2"]
+  raw.fitCondition = "Suitable if you confirm English B2 for calls and reading manuals"
+  audit.unverifiedRequirements[1] = {...audit.unverifiedRequirements[1], requirement: "B2 for client calls", taskQuote: "English B2 for calls"}
+  const engine = transport(raw, [audit, audit])
+  await expect(analyzeJob(value, engine)).rejects.toMatchObject({code: "invalid_output"})
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(2)
+})
+
+it.each([11, 20])("publishes every supported English requirement (%s items)", async count => {
+  const quotes = Array.from({length: count}, (_, index) => `English B2 for task ${String(index).padStart(2, "0")}`)
+  const {value, raw, audit} = unknownEnglishPair(quotes, quotes.map(() => "B2"))
+  raw.risks = ["Verify English B2"]
+  raw.fitCondition = "Suitable if you confirm English B2 for all listed activities"
+  const engine = transport(raw, [audit])
+  const result = await analyzeJob(value, engine)
+  expect(result.unverifiedRequirements?.map(item => item.taskQuote)).toEqual(quotes)
+  expect(result.score).toBe(raw.score)
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+it.each(["short", "broad", "repeat", "narrow_extraction", "unicode"])("keeps source identity across different citation boundaries: %s", async variant => {
+  const {value, raw, audit} = unknownEnglishPair(["English B2 for calls", "English B2 for reading manuals"], ["B2", "B2"])
+  raw.risks = ["Verify English B2"]
+  raw.fitCondition = "Suitable if you confirm English B2 for calls and reading manuals"
+  if (variant === "short") for (const item of audit.unverifiedRequirements) item.taskQuote = item.taskQuote.slice("English ".length)
+  else if (variant === "broad") audit.unverifiedRequirements[1].taskQuote = value.job.description
+  else if (variant === "repeat") value.job.description += ". English B2 for calls."
+  else if (variant === "narrow_extraction") audit.englishRequirements[1].taskQuote = "B2 for reading"
+  else value.job.description = "📞 " + value.job.description
+  const engine = transport(raw, [audit])
+  const result = await analyzeJob(value, engine)
+  expect(result.unverifiedRequirements).toHaveLength(2)
+  expect(result.unverifiedRequirements?.[1].requirement).toContain("reading")
+  expect(engine).toHaveBeenCalledTimes(1)
+  expect(engine.verifyGrounding).toHaveBeenCalledTimes(1)
+})
+
+it.each(["ambiguous", "other_source"])("rejects unmatched original CEFR anchors: %s", variant => {
+  const {value, audit} = unknownEnglishPair(["English B2 for calls", "English B2 for reading manuals"], ["B2", "B2"])
+  if (variant === "ambiguous") audit.englishRequirements[1].taskQuote = value.job.description
+  else {
+    value.job.skills = ["English B2 for reading manuals"]
+    audit.englishRequirements[1].taskSource = "skills.0"
+    audit.unverifiedRequirements[1].taskQuote = "English B2 for calls"
+  }
+  expect(englishAuditConflict(value, audit)).toBeTruthy()
+})
+
+it("rejects twenty-one report or audit requirements", () => {
+  const quotes = Array.from({length: 21}, (_, index) => `English B2 for task ${String(index).padStart(2, "0")}`)
+  const {value, raw, audit} = unknownEnglishPair(quotes, quotes.map(() => "B2"))
+  expect(fitAnalysisSchema.safeParse(raw).success).toBe(false)
+  expect(groundingAuditSchemaFor(value).safeParse(audit).success).toBe(false)
 })
