@@ -4,9 +4,9 @@ import { resolveVisitor, VISITOR_COOKIE, VISITOR_LIFETIME_MS } from '@/lib/metri
 const origin = 'https://website.example'
 const event = () => ({ eventId: crypto.randomUUID(), name: 'page_viewed', schemaVersion: 1, occurredAt: new Date().toISOString(), sessionId: crypto.randomUUID(), properties: {} })
 const request = (body: unknown, headers: Record<string, string> = {}, method = 'POST') => new Request(`${origin}/api/metrics`, { method, headers: { origin, 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
-const setup = () => {
+const setup = (now?: () => number) => {
   const fetcher = vi.fn(async (_url: RequestInfo | URL, options?: RequestInit) => options?.method === 'DELETE' ? Response.json({deleted:0}) : Response.json({accepted:JSON.parse(String(options?.body)).events.length,duplicates:0}))
-  const handlers = createMetricsHandlers({ secret: 'test-secret', allowedOrigins: [origin], bridge: { backendUrl: 'https://collector.example', bridgeKey: 'secret', environment: 'development', runtime: 'production' }, fetchImpl: fetcher })
+  const handlers = createMetricsHandlers({ secret: 'test-secret', now, allowedOrigins: [origin], bridge: { backendUrl: 'https://collector.example', bridgeKey: 'secret', environment: 'development', runtime: 'production' }, fetchImpl: fetcher })
   return { ...handlers, fetcher }
 }
 describe('browser metrics boundary', () => {
@@ -122,17 +122,25 @@ it('preserves backend rate-limit delay and visitor cookie on an uncommitted batc
 })
 
 it('isolates a noisy signed visitor without spending the aggregate budget on rejected requests', async () => {
-  const { POST, fetcher } = setup()
-  const visitor = resolveVisitor(undefined, 'test-secret', Date.now())!
-  const headers = { cookie: `${VISITOR_COOKIE}=${visitor.cookieValue}` }
-  for (let i = 0; i < 30; i++) expect((await POST(request({ events: [event()] }, headers))).status).toBe(202)
-  for (let i = 0; i < 650; i++) {
-    const rejected = await POST(request({ events: [event()] }, headers))
-    expect(rejected.status).toBe(429)
-    expect(Number(rejected.headers.get('Retry-After'))).toBeGreaterThan(0)
-  }
-  expect((await POST(request({ events: [event()] }))).status).toBe(202)
-  expect(fetcher).toHaveBeenCalledTimes(31)
+  const time = Date.parse('2026-10-25T00:00:59.990Z')
+  let wallTime = time
+  const wallClock = vi.spyOn(Date, 'now').mockImplementation(() => wallTime)
+  try {
+    const { POST, fetcher } = setup(() => time)
+    const visitor = resolveVisitor(undefined, 'test-secret', time)!
+    const headers = { cookie: `${VISITOR_COOKIE}=${visitor.cookieValue}` }
+    for (let i = 0; i < 30; i++) expect((await POST(request({ events: [event()] }, headers))).status).toBe(202)
+    // A slow runner can cross the real minute boundary during this loop. This
+    // test covers one rate-limit window; the reset behavior has its own test.
+    wallTime += 60000
+    for (let i = 0; i < 650; i++) {
+      const rejected = await POST(request({ events: [event()] }, headers))
+      expect(rejected.status).toBe(429)
+      expect(Number(rejected.headers.get('Retry-After'))).toBeGreaterThan(0)
+    }
+    expect((await POST(request({ events: [event()] }))).status).toBe(202)
+    expect(fetcher).toHaveBeenCalledTimes(31)
+  } finally { wallClock.mockRestore() }
 })
 
 it('admits 31 visitors with two pulses and two additional page/action batches each minute', async () => {

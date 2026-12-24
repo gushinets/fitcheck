@@ -36,7 +36,7 @@ def lease(kind='analysis'):
 
 def replies():
     return [ProviderReply(json.dumps({**DATA['analysis'],'strengths':['skill:0']}),12,4,None,None),
-        ProviderReply('{"supported":true,"unsupportedClaims":[]}',8,2,None,None)]
+        ProviderReply('{"supported":true,"unsupportedClaims":[],"englishRequirementsComplete":true,"englishRequirements":[]}',8,2,None,None)]
 
 
 def test_execution_uses_admitted_memory_profile_and_versions():
@@ -45,14 +45,14 @@ def test_execution_uses_admitted_memory_profile_and_versions():
     job = lease()
     result = asyncio.run(FrozenJobExecutor(value).execute(job))
     assert result.snapshot.profile_revision == '1' and result.snapshot.profile.preferred_rate == 50
-    assert result.snapshot.prompt_version == 'fitcheck.analysis.prompt.v3'
+    assert result.snapshot.prompt_version == 'fitcheck.analysis.prompt.v7'
     assert result.analysis.verdict_threshold == 70
     assert 'Small tasks' in json.dumps(adapter.calls[0]['messages'])
     assert all(row['attempt'].execution_token == job.execution_token for row in ledger.rows.values())
     assert len({row['attempt'].operation_id for row in ledger.rows.values()}) == 1
 
 
-@pytest.mark.parametrize('bad', ['version','legacy','old_prompt','old_audit'])
+@pytest.mark.parametrize('bad', ['version','legacy','old_prompt','old_audit','v4_prompt','v4_audit','v1_audit_schema','v5_prompt','v5_audit','v2_audit_schema','v6_prompt','v6_audit','v3_audit_schema'])
 def test_unsupported_version_spends_zero_calls(bad):
     from fitcheck_backend.jobs.execution import FrozenJobExecutor
     value, _, adapter = runtime([])
@@ -60,6 +60,15 @@ def test_unsupported_version_spends_zero_calls(bad):
     if bad == 'version': job.input['versions']['policyVersion'] = 'unknown'
     elif bad == 'legacy': job = replace(job,input=job.input['request'])
     elif bad == 'old_prompt': job.input['versions']['promptVersion'] = 'fitcheck.analysis.prompt.v2'
+    elif bad == 'v4_prompt': job.input['versions']['promptVersion'] = 'fitcheck.analysis.prompt.v4'
+    elif bad == 'v4_audit': job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v4'
+    elif bad == 'v5_prompt': job.input['versions']['promptVersion'] = 'fitcheck.analysis.prompt.v5'
+    elif bad == 'v5_audit': job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v5'
+    elif bad == 'v2_audit_schema': job.input['versions']['auditSchemaVersion'] = 'fitcheck.grounding.v2'
+    elif bad == 'v6_prompt': job.input['versions']['promptVersion'] = 'fitcheck.analysis.prompt.v6'
+    elif bad == 'v6_audit': job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v6'
+    elif bad == 'v3_audit_schema': job.input['versions']['auditSchemaVersion'] = 'fitcheck.grounding.v3'
+    elif bad == 'v1_audit_schema': job.input['versions']['auditSchemaVersion'] = 'fitcheck.grounding.v1'
     else: job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v2'
     with pytest.raises(JobError): asyncio.run(FrozenJobExecutor(value).execute(job))
     assert adapter.calls == []

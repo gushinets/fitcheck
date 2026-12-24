@@ -1,5 +1,7 @@
 "use client"
 
+import { analysisReadyProfileSchema } from "@/lib/analysis/schema"
+
 import { LoadingState } from "./loading-state"
 
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -293,8 +295,12 @@ export function WebsiteApp({
     const task = taskGeneration.current
     await store.saveDraft(snapshot.user.id, nextDraft)
     if (generation !== observationGeneration.current || task !== taskGeneration.current) return
-    observe("analysis_requested", { flow: "account", locale, inputMode: nextDraft.sourceMode })
     setDraft(nextDraft)
+    if (!analysisReadyProfileSchema.safeParse(snapshot.profile).success) {
+      setView("profile")
+      return
+    }
+    observe("analysis_requested", { flow: "account", locale, inputMode: nextDraft.sourceMode })
     setAnalysisStep("analyzing")
     setAnalysisError(null)
     try {
@@ -384,6 +390,10 @@ export function WebsiteApp({
   }
 
   async function reanalyze(entry: WebHistoryEntry) {
+    if (!analysisReadyProfileSchema.safeParse(snapshot.profile).success) {
+      setView("profile")
+      return
+    }
     if (!server) return
     const generation = observationGeneration.current
     const navigation = navigationGeneration.current

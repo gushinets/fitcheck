@@ -17,7 +17,12 @@ const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)
 
 function profileExport(value: unknown): Record<string, unknown> | undefined {
   if (value == null) return undefined
-  try { return { ...normalizeFreelancerProfile(value) } } catch { return {} }
+  try {
+    const profile: Record<string, unknown> = { ...normalizeFreelancerProfile(value) }
+    // Omission is source provenance for receipts created by older importers.
+    if (typeof value === "object" && !Object.hasOwn(value, "workFormats")) delete profile.workFormats
+    return profile
+  } catch { return {} }
 }
 
 const rowMetadata=z.object({

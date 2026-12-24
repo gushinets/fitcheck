@@ -277,3 +277,68 @@ it('does not restore a completed demo into a different guest session', async () 
   const second = h.server(); await second.createGuest()
   expect(second.hasPendingAnalysis()).toBe(false)
 })
+
+it('recovers a completed legacy demo from the pending body when admission response was lost', async () => {
+  const h = harness(); const server = h.server(); await server.createGuest()
+  const profile = {...defaultProfile, skills: defaultProfile.skills.slice(0, 2), preferredRate: 0}
+  const body = {mode: 'guest', profile, vacancy: detectedJob, locale: 'en'}
+  localStorage.setItem('fitcheck.pending-analysis.guest', JSON.stringify({key: 'legacy-demo-key', body}))
+  h.overrides.set('v1/jobs/job-1', () => Response.json({jobId: 'job-1', type: 'analysis', status: 'succeeded', analysisId: 'analysis-1', result: {...resource, snapshot: {...resource.snapshot, profile}}}))
+  const result = await server.resumeAnalysis()
+  expect(result?.entry.profile).toEqual(profile)
+  const admission = h.calls.find(call => call.path === 'v1/analysis-jobs')!
+  expect(admission.body).toEqual(body)
+  expect(admission.headers.get('idempotency-key')).toBe('legacy-demo-key')
+})
+
+it.each(['resume', 'analyze'] as const)('discards a definitively rejected legacy receipt during %s and accepts corrected input', async path => {
+  const h = harness(); const server = h.server(); await server.createGuest()
+  const body = {mode: 'guest', profile: {...defaultProfile, skills: defaultProfile.skills.slice(0, 2), preferredRate: 0}, vacancy: detectedJob, locale: 'en'}
+  localStorage.setItem('fitcheck.pending-analysis.guest', JSON.stringify({key: 'legacy-never-admitted', body}))
+  h.overrides.set('v1/analysis-jobs', () => error(400, 'invalid_request'))
+  await expect(path === 'resume' ? server.resumeAnalysis() : server.analyzeGuest(input)).rejects.toMatchObject({code: 'invalid_request'})
+  expect(server.hasPendingAnalysis()).toBe(false)
+  h.overrides.delete('v1/analysis-jobs')
+  expect((await server.analyzeGuest(input)).entry.id).toBe('analysis-1')
+  const admissions = h.calls.filter(call => call.path === 'v1/analysis-jobs')
+  expect(admissions).toHaveLength(2)
+  expect(admissions[0].headers.get('idempotency-key')).toBe('legacy-never-admitted')
+  expect(admissions[1].headers.get('idempotency-key')).not.toBe('legacy-never-admitted')
+  expect(admissions[1].body).toMatchObject({profile: defaultProfile})
+})
+
+it.each(['resume', 'analyze'] as const)('retains the exact replay proof through transient failures during %s', async path => {
+  const h = harness(); const server = h.server(); await server.createGuest()
+  const body = {mode: 'guest', profile: defaultProfile, vacancy: detectedJob, locale: 'en'}
+  const receipt = JSON.stringify({key: 'accepted-response-may-be-lost', body})
+  localStorage.setItem('fitcheck.pending-analysis.guest', receipt)
+  for (const fail of [() => { throw new TypeError('network failure') }, () => error(503, 'service_unavailable'), () => error(429, 'quota_exceeded')]) {
+    h.overrides.set('v1/analysis-jobs', fail)
+    await expect(path === 'resume' ? server.resumeAnalysis() : server.analyzeGuest(input)).rejects.toThrow()
+    expect(localStorage.getItem('fitcheck.pending-analysis.guest')).toBe(receipt)
+  }
+  h.overrides.delete('v1/analysis-jobs')
+  expect((await server.resumeAnalysis())?.entry.id).toBe('analysis-1')
+  const admissions = h.calls.filter(call => call.path === 'v1/analysis-jobs')
+  expect(admissions).toHaveLength(4)
+  expect(admissions.every(call => call.headers.get('idempotency-key') === 'accepted-response-may-be-lost')).toBe(true)
+})
+
+it.each(['resume', 'analyze'] as const)('does not erase a newer receipt when the old %s replay is rejected', async path => {
+  const h = harness(); const server = h.server(); await server.createGuest()
+  const body = {mode: 'guest', profile: defaultProfile, vacancy: detectedJob, locale: 'en'}
+  localStorage.setItem('fitcheck.pending-analysis.guest', JSON.stringify({key: 'old-key', body}))
+  let release!: (response: Response) => void
+  const delayed = new Promise<Response>(resolve => { release = resolve })
+  h.overrides.set('v1/analysis-jobs', () => delayed)
+  const replay = path === 'resume' ? server.resumeAnalysis() : server.analyzeGuest(input)
+  const rejected = expect(replay).rejects.toMatchObject({code: 'invalid_request'})
+  const newer = JSON.stringify({key: 'new-key', body: {...body, locale: 'ru'}})
+  localStorage.setItem('fitcheck.pending-analysis.guest', newer)
+  release(error(400, 'invalid_request'))
+  await rejected
+  expect(localStorage.getItem('fitcheck.pending-analysis.guest')).toBe(newer)
+  h.overrides.delete('v1/analysis-jobs')
+  expect((await server.resumeAnalysis())?.entry.id).toBe('analysis-1')
+  expect(h.calls.filter(call => call.path === 'v1/analysis-jobs').at(-1)?.headers.get('idempotency-key')).toBe('new-key')
+})

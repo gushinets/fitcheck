@@ -115,3 +115,68 @@ def test_guest_concurrent_admission_and_active_cap(profile_http):
     with ThreadPoolExecutor(2) as pool:results=list(pool.map(lambda _:start(),range(2)))
     assert results[0].job_id==results[1].job_id
     with pytest.raises(JobError):service.start_suggestions(identity=identity,request=SkillSuggestionStart(specialization='React',locale='en'),idempotency_key='other',client_ip='127.0.0.1')
+
+
+@pytest.mark.parametrize('changes', [dict(skills=['React', 'TypeScript']), dict(preferredRate=0), dict(skills=['React', 'TypeScript'], preferredRate=0)])
+def test_completed_legacy_demo_replay_survives_new_readiness_rules(profile_http, changes):
+    from fitcheck_backend.analysis.service import AnalysisResult
+    from fitcheck_backend.contracts.domain import FreelancerProfile, Vacancy, FitAnalysis
+    from fitcheck_backend.contracts.resources import AnalysisSnapshot
+    from fitcheck_backend.guests.sessions import guest_cookie_name
+    from fitcheck_backend.jobs.envelope import AnalysisEnvelopeV2, FrozenLimits, execution_versions
+    from fitcheck_backend.storage.payloads import canonical_hash
+    from fitcheck_backend.storage.profile_repository import create_profile, get_profile
+    from fitcheck_backend.storage.quota_repository import QuotaRepository
+    a, c, r, headers, body = prepare(profile_http)
+    identity = r.guests.resolve(c.cookies.get(guest_cookie_name(r.settings)))
+    profile = FreelancerProfile.model_validate({**body['profile'], **changes})
+    body = {**body, 'profile': profile.model_dump(mode='json', by_alias=True),
+        'vacancy': Vacancy.model_validate(body['vacancy']).model_dump(mode='json', by_alias=True)}
+    # Seed an admission made by the pre-DEV-1053 service, then publish its drained
+    # result. The current worker must not be used to execute the old envelope.
+    versions = execution_versions('analysis').model_copy(update={'prompt_version': 'fitcheck.analysis.prompt.v3',
+        'audit_prompt_version': 'fitcheck.analysis.audit.v3', 'audit_schema_version': 'fitcheck.grounding.v1'})
+    with unit_of_work(a.engine) as session:
+        saved = create_profile(session, identity.owner_id, profile)
+        envelope = AnalysisEnvelopeV2(envelopeVersion=2, mode='guest', sessionId=identity.session_id,
+            profileRevision=saved.revision, profile=profile, vacancy=body['vacancy'], locale=body['locale'], memory=[],
+            versions=versions, limits=FrozenLimits(calls=r.quota_policy.analysis_calls, tokens=r.quota_policy.analysis_tokens, usd=r.quota_policy.analysis_usd))
+        job = Job(owner_id=identity.owner_id, type='analysis', idempotency_key=headers['Idempotency-Key'],
+            request_hash=canonical_hash({'type': 'analysis', 'input': body}), input=envelope.model_dump(mode='json', by_alias=True))
+        session.add(job); session.flush()
+        job_id = job.id
+        QuotaRepository(session).reserve_job(identity.owner_id, job.id, 'analysis', r.quota_policy, a.clock())
+    lease = JobQueue(a.engine).claim()
+    snapshot = AnalysisSnapshot(profileRevision=saved.revision, profile=profile, vacancy=envelope.vacancy, locale=envelope.locale,
+        promptVersion=versions.prompt_version, schemaVersion=versions.schema_version, policyVersion=versions.policy_version)
+    analysis_id = JobPublication(a.engine).succeed_analysis(lease, AnalysisResult(FitAnalysis.model_validate(DATA['analysis']), snapshot))
+    before = c.get('/v1/quota?mode=guest').json()
+    assert before['operations']['analysis']['consumed'] == 1
+    replay = c.post('/v1/analysis-jobs', json=body, headers=headers)
+    assert replay.status_code == 202, replay.text
+    assert replay.json() == dict(jobId=str(job_id), type='analysis', status='succeeded')
+    result = c.get(f'/v1/jobs/{job_id}?mode=guest').json()
+    assert result['analysisId'] == str(analysis_id)
+    assert result['result']['snapshot']['profile'] == body['profile']
+    assert c.post('/v1/analysis-jobs', json={**body, 'locale': 'ru'}, headers=headers).status_code == 409
+    assert c.post('/v1/analysis-jobs', json=body, headers={**headers, 'Idempotency-Key': 'new'}).status_code == 400
+    assert c.post('/v1/analysis-jobs', json=body, headers={**headers, 'X-CSRF-Token': 'wrong'}).status_code == 403
+    assert c.get('/v1/quota?mode=guest').json() == before
+    with unit_of_work(a.engine) as session:
+        assert session.scalar(select(func.count()).select_from(Job)) == 1
+        assert get_profile(session, identity.owner_id) == saved
+
+
+@pytest.mark.parametrize('changes', [dict(skills=['React', 'TypeScript']), dict(skills=['React', 'react', 'TypeScript']), dict(preferredRate=0)])
+def test_new_guest_analysis_still_requires_a_ready_profile(profile_http, changes):
+    from fitcheck_backend.guests.sessions import guest_cookie_name
+    from fitcheck_backend.storage.profile_repository import get_profile
+    a, c, r, headers, body = prepare(profile_http)
+    identity = r.guests.resolve(c.cookies.get(guest_cookie_name(r.settings)))
+    before = c.get('/v1/quota?mode=guest').json()
+    response = c.post('/v1/analysis-jobs', json={**body, 'profile': {**body['profile'], **changes}}, headers=headers)
+    assert response.status_code == 400, response.text
+    assert c.get('/v1/quota?mode=guest').json() == before
+    with unit_of_work(a.engine) as session:
+        assert get_profile(session, identity.owner_id) is None
+        assert session.scalar(select(func.count()).select_from(Job)) == 0

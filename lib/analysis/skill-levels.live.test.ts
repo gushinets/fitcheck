@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import type { AnalysisRequest, SkillLevel } from "@/lib/types"
 import { createOpenAITransport } from "./openai"
 import { analyzeJob } from "./service"
+import { proficiencyEvaluationProfile } from "./live-fixtures"
 
 // Explicit opt-in: this evaluation calls the real provider and consumes API credits.
 const enabled = process.env.FITCHECK_RUN_LIVE_EVAL === "1"
@@ -14,12 +15,7 @@ describe.skipIf(!enabled)("live skill proficiency scoring", () => {
     if (!apiKey) throw new Error("OPEN_AI_KEY is required for the live evaluation")
     const transport = createOpenAITransport({ apiKey, model: process.env.OPEN_AI_MODEL })
     const request: AnalysisRequest = {
-      profile: {
-        specialization: "Automation developer",
-        skills: ["Make.com", "n8n"],
-        experienceYears: 3, preferredRate: 25,
-        workFormats: ["remote"], englishLevel: "Advanced",
-      },
+      profile: proficiencyEvaluationProfile,
       job: {
         id: "proficiency-eval-n8n", title: "Production n8n automation developer",
         description: "Independently design, deploy and maintain complex production n8n workflows with API authentication, webhooks, branching and error recovery. Strong hands-on n8n proficiency is essential; Make.com experience alone is insufficient. Work remotely, communicate in English. Budget is $25 per hour.",

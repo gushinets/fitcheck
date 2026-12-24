@@ -33,7 +33,7 @@ def test_worker_crash_recovers_once_and_preserves_repeat_cost(engine,auth_compon
     reference = JobAdmission(engine,auth_components.limiter).start_analysis(owner_id=owner.id,
         request=request(),idempotency_key='one',client_ip='127.0.0.1')
     replies = [ProviderReply(json.dumps({**DATA['analysis'],'strengths':['skill:0']}),12,4,Decimal('0.01'),'USD'),
-        ProviderReply('{"supported":true,"unsupportedClaims":[]}',8,2,Decimal('0.01'),'USD')]*2
+        ProviderReply('{"supported":true,"unsupportedClaims":[],"englishRequirementsComplete":true,"englishRequirements":[]}',8,2,Decimal('0.01'),'USD')]*2
     adapter = Adapter(replies)
     runtime = SimpleNamespace(analysis=AnalysisService(engine,AnalysisExecutor(ProviderGateway(adapter,ProviderLedger(engine))),analysis_policy()))
     class Health:

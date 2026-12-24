@@ -2,6 +2,7 @@ from uuid import UUID
 from sqlalchemy import select, func, text
 from sqlalchemy.exc import SQLAlchemyError
 from pydantic import ValidationError
+from ..contracts.domain import AnalysisReadyProfile
 from ..contracts.resources import AccountAnalysisStart, GuestAnalysisStart, SkillSuggestionStart
 from ..storage.database import unit_of_work
 from ..storage.models import Owner, User, Job, AnalysisRecord, Preference
@@ -79,6 +80,13 @@ class JobAdmission:
                     if existing.request_hash != digest:
                         raise JobError('conflict')
                     return AdmissionResult(existing.id, existing.type, existing.status)
+                if kind == 'analysis' and mode == 'guest':
+                    # Recover the original admission before applying current
+                    # readiness rules; never admit a new job with legacy inputs.
+                    try:
+                        AnalysisReadyProfile.model_validate(request.profile.model_dump(mode='json', by_alias=True))
+                    except ValidationError:
+                        raise JobError('invalid_request') from None
                 if analysis_id is not None:
                     original = s.scalar(select(AnalysisRecord).where(
                         AnalysisRecord.id == analysis_id, AnalysisRecord.owner_id == owner_id))
@@ -114,6 +122,10 @@ class JobAdmission:
                         if not 1 <= revision <= 2_147_483_647:raise JobError('invalid_request')
                         profile=get_profile(s,owner_id,revision)
                         if profile is None:raise JobError('not_found')
+                    try:
+                        AnalysisReadyProfile.model_validate(profile.profile.model_dump(mode='json', by_alias=True))
+                    except ValidationError:
+                        raise JobError('invalid_request') from None
                     envelope=AnalysisEnvelopeV2(envelopeVersion=2,mode=mode,sessionId=identity.session_id if identity else None,
                         profileRevision=profile.revision,profile=profile.profile,vacancy=with_competition(request.vacancy),locale=request.locale,
                         memory=[] if mode=='guest' else get_calibration(s,owner_id),limits=limits,

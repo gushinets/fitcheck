@@ -6,7 +6,7 @@ import { createServerWebsite } from "@/lib/web/server"
 import { WebsiteApp } from "./website-app"
 import { createMemoryWebsiteRepository } from "@/lib/web/memory-repository"
 
-function setupServer({ text = false, extraction, analysis }: { text?: boolean; extraction?: Promise<void>; analysis?: Promise<void> } = {}) {
+function setupServer({ text = false, extraction, analysis, profile = defaultProfile }: { text?: boolean; extraction?: Promise<void>; analysis?: Promise<void>; profile?: typeof defaultProfile } = {}) {
   let draft: { vacancy: typeof detectedJob; locale: string } | null = {
     vacancy: { ...detectedJob, ...(text ? { url: undefined } : { url: "https://jobs.example/old" }) }, locale: "en",
   }
@@ -20,7 +20,7 @@ function setupServer({ text = false, extraction, analysis }: { text?: boolean; e
   const fetcher: typeof fetch = async (url, init) => {
     const path = String(url).replace("/api/backend/", "")
     if (path === "v1/auth/session") return Response.json({ user: { id: "account", email: "test@example.com", emailVerified: true }, csrfToken: "csrf-test" })
-    if (path === "v1/profile") return Response.json({ profile: defaultProfile, revision: "1" })
+    if (path === "v1/profile") return Response.json({ profile, revision: "1" })
     if (path === "v1/preferences") return Response.json({ locale: "en" })
     if (path === "v1/draft") {
       if (init?.method === "PUT") draft = JSON.parse(String(init.body))
@@ -157,4 +157,32 @@ it("submits the new task independently while the old server analysis is pending"
   expect(await screen.findByText("New independent task", { exact: true })).toBeVisible()
   await act(async () => { finish() })
   expect(screen.getByText("New independent task", { exact: true })).toBeVisible()
+})
+
+
+it("keeps legacy history readable and explains missing profile data before reanalysis", async () => {
+  const user = userEvent.setup()
+  render(<WebsiteApp server={setupServer({profile: {...defaultProfile, skills: ["Python", "Django"], preferredRate: 0}})} />)
+  await screen.findByRole("heading", {name: "Choose how to add a task"})
+  await user.click(screen.getAllByRole("button", {name: "History"})[0])
+  await user.click(screen.getByRole("button", {name: /Senior Python Backend Developer, 82/}))
+  expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
+  await user.click(screen.getByRole("button", {name: "Reanalyze with current profile"}))
+  expect(await screen.findByRole("heading", {name: "Complete your freelancer profile"})).toBeVisible()
+  expect(screen.getByText("Add at least three different skills.")).toBeVisible()
+  expect(screen.getByText("Enter an hourly rate greater than zero.")).toBeVisible()
+  await user.click(screen.getAllByRole("button", {name: "History"})[0])
+  expect(screen.getByRole("button", {name: /Senior Python Backend Developer, 82/})).toBeVisible()
+})
+
+it("preserves review corrections before redirecting an incomplete profile", async () => {
+  const user = userEvent.setup()
+  const server = setupServer({text: true, profile: {...defaultProfile, skills: ["React"]}})
+  render(<WebsiteApp server={server} />)
+  await user.click(await screen.findByRole("button", {name: "Review task"}))
+  await user.clear(screen.getByLabelText("Task description"))
+  await user.type(screen.getByLabelText("Task description"), "Corrected requirements to keep after profile completion.")
+  await user.click(screen.getByRole("button", {name: "Analyze task"}))
+  await screen.findByRole("heading", {name: "Complete your freelancer profile"})
+  expect((await server.repository.loadSnapshot()).draft?.description).toBe("Corrected requirements to keep after profile completion.")
 })

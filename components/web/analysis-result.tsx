@@ -35,11 +35,12 @@ export function AnalysisResult({
   const currencyNotice = rateComparison === "conversion_required" ? copy.rateConversionRequired
     : rateComparison === "unknown_currency" ? copy.rateCurrencyUnknown
       : (entry.job.fixedBudget !== undefined || entry.job.fixedBudgetMax !== undefined) && rateComparison === "no_hourly_budget" ? copy.noHourlyBudget : null
+  const unverified = analysis.unverifiedRequirements ?? []
   const breakdown = [
     [copy.skills, analysis.breakdown.skills],
-    [copy.experience, analysis.breakdown.experience],
+    [copy.experience, entry.profile && entry.profile.experienceYears == null ? null : analysis.breakdown.experience],
     [copy.rate, analysis.breakdown.rate],
-    [copy.english, analysis.breakdown.english],
+    [copy.english, entry.profile && entry.profile.englishLevel == null ? null : analysis.breakdown.english],
     [copy.requirements, analysis.breakdown.requirements],
   ] as const
 
@@ -92,13 +93,14 @@ export function AnalysisResult({
         <ListCard title={copy.strengths} items={analysis.strengths} tone="success" emptyMessage={copy.noConfirmedStrengths} />
         <ListCard title={copy.risks} items={analysis.risks} tone="warning" emptyMessage={copy.noIdentifiedRisks} />
       </div>
+      {unverified.length ? <ListCard title={copy.unverifiedRequirements} items={unverified.map(item => item.requirement)} tone="warning" /> : null}
       <div className="glass-panel rounded-3xl p-4 sm:p-8">
         <h2 className="text-xl font-semibold">{copy.fitBreakdown}</h2>
         <div className="mt-6 space-y-4">
           {breakdown.map(([label, value]) => (
             <div key={label}>
-              <div className="mb-2 flex justify-between text-sm"><span>{label}</span><strong>{value}</strong></div>
-              <div className="progress-track h-2 overflow-hidden rounded-full"><div className="progress-value h-full rounded-full" style={{ width: `${value}%` }} /></div>
+              <div className="mb-2 flex justify-between text-sm"><span>{label}</span><strong>{value ?? copy.notEvaluated}</strong></div>
+              {value !== null ? <div className="progress-track h-2 overflow-hidden rounded-full"><div className="progress-value h-full rounded-full" style={{ width: `${value}%` }} /></div> : null}
             </div>
           ))}
         </div>

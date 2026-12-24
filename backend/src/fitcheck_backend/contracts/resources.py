@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from pydantic import AfterValidator, Field, RootModel, StringConstraints, field_validator
 from email_validator import validate_email, EmailNotValidError
-from fitcheck_backend.contracts.domain import DTO, FreelancerProfile, Vacancy, FitAnalysis, Identifier, Revision, Locale, Score, Skill, PublicUrl, text
+from fitcheck_backend.contracts.domain import DTO, FreelancerProfile, AnalysisReadyProfile, Vacancy, FitAnalysis, Identifier, Revision, Locale, Score, Skill, PublicUrl, text
 
 
 class ProfileResource(DTO):
@@ -24,7 +24,7 @@ ProfileRevisionNumber = Annotated[str, StringConstraints(strict=True, max_length
 class ProfileUpdate(DTO):
     expected_revision: ProfileRevisionNumber | None = Field(
         description='Required. Null creates the first profile; otherwise the current revision must match.')
-    profile: FreelancerProfile
+    profile: AnalysisReadyProfile
 
 
 class ProfileComparison(DTO):
@@ -56,7 +56,7 @@ class AccountAnalysisStart(DTO):
 class GuestAnalysisStart(DTO):
     mode: Literal["guest"]
     vacancy: Vacancy
-    profile: FreelancerProfile
+    profile: FreelancerProfile = Field(description="Legacy profiles are accepted for matching authenticated idempotent replays. New jobs require at least three distinct skills and a positive rate at admission.")
     locale: Locale
 
 

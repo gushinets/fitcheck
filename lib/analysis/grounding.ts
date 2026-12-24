@@ -1,4 +1,5 @@
 import type { AnalysisRequest } from "@/lib/types"
+import { requiredEnglishRank } from "./english"
 import { compareHourlyRate } from "./currency"
 import { formatMoney } from "@/lib/currency"
 
@@ -14,14 +15,15 @@ function mentions(text: string, value: string) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "iu").test(text)
 }
 
-export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] {
+export function buildStrengthEvidence(request: AnalysisRequest, {englishAudit = false}: {englishAudit?: boolean} = {}): StrengthFact[] {
   const { profile, job, locale } = request
   const ru = locale === "ru"
   const facts: StrengthFact[] = []
   const taskText = `${job.title}\n${job.description}`
-  const matchingFields = (pattern: RegExp) => [
+  const matchingFields = (pattern: RegExp, includeSkills = false) => [
     ...(pattern.test(job.title) ? ["title"] : []),
     ...(pattern.test(job.description) ? ["description"] : []),
+    ...(includeSkills ? job.skills.flatMap((skill, index) => pattern.test(skill) ? [`skills.${index}`] : []) : []),
   ]
   profile.skills.forEach((skill, index) => {
     const key = skill.trim().toLowerCase()
@@ -43,11 +45,15 @@ export function buildStrengthEvidence(request: AnalysisRequest): StrengthFact[] 
       profileFields: [`skills.${index}`, ...(level ? [`skillLevels.${key}`] : [])], taskFields,
     })
   })
-  if (profile.experienceYears > 0 && (job.experienceLevel || /experienc|опыт/i.test(taskText))) {
+  if (profile.experienceYears != null && profile.experienceYears > 0 && (job.experienceLevel || /experienc|опыт/i.test(taskText))) {
     facts.push({ id: "experience", text: ru ? `В профиле указан общий опыт: ${profile.experienceYears} лет. Опыт именно в этой задаче не подтверждён.` : `Your profile reports ${profile.experienceYears} years of overall experience; task-specific experience is not established.`, profileFields: ["experienceYears"], taskFields: job.experienceLevel ? ["experienceLevel"] : matchingFields(/experienc|опыт/i) })
   }
-  if (/\bEnglish\b|английск/i.test(taskText)) {
-    facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: matchingFields(/\bEnglish\b|английск/i) })
+  const englishFields = englishAudit ? ["title", "description", ...job.skills.map((_, index) => `skills.${index}`)] : matchingFields(/\bEnglish\b|английск/i, true)
+  const ranks = { Basic: 2, Intermediate: 3, "Upper Intermediate": 4, Advanced: 5, Fluent: 6 }
+  // Provisional profile facts are admitted only after the structured audit.
+  const required = englishAudit ? 0 : requiredEnglishRank([job.title, job.description, ...job.skills])
+  if (englishFields.length && profile.englishLevel && required !== null && ranks[profile.englishLevel] >= required) {
+    facts.push({ id: "english", text: ru ? `Указанный в профиле уровень английского: ${profile.englishLevel}.` : `Your reported English level is ${profile.englishLevel}.`, profileFields: ["englishLevel"], taskFields: englishFields })
   }
   const remoteFields = matchingFields(/\b(?:work(?:ing)?\s+remotely|remote\s+(?:work|job|role|position)|work\s*(?:format|mode|location)\s*:\s*remote)\b|удал[её]нн\p{L}*\s+(?:работ|формат)/iu)
   if (profile.workFormats.includes("remote") && remoteFields.length) {

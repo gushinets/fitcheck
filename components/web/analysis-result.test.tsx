@@ -134,3 +134,21 @@ describe("AnalysisResult", () => {
     expect(screen.getByRole("note", { name: "Fit condition" })).toHaveTextContent("Suitable if you can cover the client's US working hours")
   })
 })
+
+it.each(["en", "ru"] as const)("shows concrete unverified requirements and a conditional GO (%s)", locale => {
+  const copy = webMessages[locale]
+  const requirement = locale === "ru" ? "Английский B2 для звонков" : "English B2 for calls"
+  const analysis = {...goAnalysis, unverifiedRequirements: [{field: "englishLevel" as const, requirement, taskQuote: "English B2 required", important: true}], fitCondition: locale === "ru" ? "Подходит, если вы подтвердите английский B2" : "Suitable if you confirm English B2"}
+  render(<AnalysisResult entry={{...entry, profile: {...defaultProfile, englishLevel: null}, analysis}} copy={copy} onBack={vi.fn()} onAnalyzeAnother={vi.fn()} onSaveFeedback={vi.fn()} />)
+  expect(screen.getByRole("heading", {name: copy.unverifiedRequirements})).toBeVisible()
+  expect(screen.getByText(requirement)).toBeVisible()
+  expect(screen.getByRole("note", {name: copy.fitCondition})).toHaveTextContent("B2")
+  expect(screen.getByText(copy.notEvaluated)).toBeVisible()
+})
+
+it("shows every item when the report has eleven unverified requirements", () => {
+  const requirements = Array.from({length: 11}, (_, index) => ({field: "englishLevel" as const, requirement: `English B2 for activity ${index}`, taskQuote: `English B2 for activity ${index}`, important: true}))
+  const analysis = {...goAnalysis, unverifiedRequirements: requirements, fitCondition: "Suitable if you confirm B2 for all listed activities"}
+  render(<AnalysisResult entry={{...entry, profile: {...defaultProfile, englishLevel: null}, analysis}} copy={webMessages.en} onBack={vi.fn()} onAnalyzeAnother={vi.fn()} onSaveFeedback={vi.fn()} />)
+  for (const item of requirements) expect(screen.getByText(item.requirement)).toBeVisible()
+})

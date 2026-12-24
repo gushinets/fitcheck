@@ -112,6 +112,112 @@
         "title": "AnalysisQueued",
         "type": "object"
       },
+      "AnalysisReadyProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "englishLevel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Basic",
+                  "Intermediate",
+                  "Upper Intermediate",
+                  "Advanced",
+                  "Fluent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Englishlevel"
+          },
+          "experienceYears": {
+            "anyOf": [
+              {
+                "maximum": 60,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Experienceyears"
+          },
+          "preferredRate": {
+            "exclusiveMinimum": 0,
+            "maximum": 100000000,
+            "title": "Preferredrate",
+            "type": "number"
+          },
+          "rateCurrency": {
+            "enum": [
+              "USD",
+              "EUR",
+              "RUB"
+            ],
+            "title": "Ratecurrency",
+            "type": "string"
+          },
+          "skillLevels": {
+            "additionalProperties": {
+              "enum": [
+                "primary",
+                "confident",
+                "basic"
+              ],
+              "type": "string"
+            },
+            "propertyNames": {
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "title": "Skilllevels",
+            "type": "object"
+          },
+          "skills": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 3,
+            "title": "Skills",
+            "type": "array"
+          },
+          "specialization": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Specialization",
+            "type": "string"
+          },
+          "workFormats": {
+            "items": {
+              "enum": [
+                "remote",
+                "office",
+                "hybrid"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Workformats",
+            "type": "array"
+          }
+        },
+        "required": [
+          "specialization",
+          "skills",
+          "preferredRate"
+        ],
+        "title": "AnalysisReadyProfile",
+        "type": "object"
+      },
       "AnalysisResource": {
         "additionalProperties": false,
         "properties": {
@@ -760,6 +866,14 @@
             "title": "Summary",
             "type": "string"
           },
+          "unverifiedRequirements": {
+            "items": {
+              "$ref": "#/components/schemas/UnverifiedRequirement"
+            },
+            "maxItems": 20,
+            "title": "Unverifiedrequirements",
+            "type": "array"
+          },
           "verdictThreshold": {
             "maximum": 100,
             "minimum": 0,
@@ -827,21 +941,37 @@
         "additionalProperties": false,
         "properties": {
           "englishLevel": {
-            "enum": [
-              "Basic",
-              "Intermediate",
-              "Upper Intermediate",
-              "Advanced",
-              "Fluent"
+            "anyOf": [
+              {
+                "enum": [
+                  "Basic",
+                  "Intermediate",
+                  "Upper Intermediate",
+                  "Advanced",
+                  "Fluent"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Englishlevel",
-            "type": "string"
+            "default": null,
+            "title": "Englishlevel"
           },
           "experienceYears": {
-            "maximum": 60,
-            "minimum": 0,
-            "title": "Experienceyears",
-            "type": "number"
+            "anyOf": [
+              {
+                "maximum": 60,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Experienceyears"
           },
           "preferredRate": {
             "maximum": 100000000,
@@ -901,7 +1031,6 @@
               "type": "string"
             },
             "maxItems": 3,
-            "minItems": 1,
             "title": "Workformats",
             "type": "array"
           }
@@ -909,10 +1038,7 @@
         "required": [
           "specialization",
           "skills",
-          "experienceYears",
-          "preferredRate",
-          "workFormats",
-          "englishLevel"
+          "preferredRate"
         ],
         "title": "FreelancerProfile",
         "type": "object"
@@ -934,7 +1060,8 @@
             "type": "string"
           },
           "profile": {
-            "$ref": "#/components/schemas/FreelancerProfile"
+            "$ref": "#/components/schemas/FreelancerProfile",
+            "description": "Legacy profiles are accepted for matching authenticated idempotent replays. New jobs require at least three distinct skills and a positive rate at admission."
           },
           "vacancy": {
             "$ref": "#/components/schemas/Vacancy"
@@ -2195,7 +2322,7 @@
             "title": "Expectedrevision"
           },
           "profile": {
-            "$ref": "#/components/schemas/FreelancerProfile"
+            "$ref": "#/components/schemas/AnalysisReadyProfile"
           }
         },
         "required": [
@@ -2740,6 +2867,44 @@
           "token"
         ],
         "title": "TokenRequest",
+        "type": "object"
+      },
+      "UnverifiedRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "experienceYears",
+              "englishLevel",
+              "workFormats"
+            ],
+            "title": "Field",
+            "type": "string"
+          },
+          "important": {
+            "title": "Important",
+            "type": "boolean"
+          },
+          "requirement": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          },
+          "taskQuote": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Taskquote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "requirement",
+          "taskQuote",
+          "important"
+        ],
+        "title": "UnverifiedRequirement",
         "type": "object"
       },
       "UserResource": {

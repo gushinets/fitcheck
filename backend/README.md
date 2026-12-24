@@ -221,8 +221,8 @@ other risks. RU/EN reports retain the existing 800-character summary and three
 240-character risk limits. Grounding audit sees the same resolved statistics and
 the final report. Public DTOs and stored snapshot schemas are unchanged.
 
-Analysis generation/audit prompts are now `fitcheck.analysis.prompt.v3` and
-`fitcheck.analysis.audit.v3`. As with other frozen-version changes, drain active
+The competition release introduced `fitcheck.analysis.prompt.v3` and
+`fitcheck.analysis.audit.v3` (DEV-1053 uses v7; see below). As with other frozen-version changes, drain active
 jobs with the old worker before replacing API/worker together; old prompt-version
 jobs are rejected rather than silently executed with different instructions.
 Historical results remain unchanged; explicit reanalysis uses the new behavior.
@@ -743,3 +743,36 @@ deletion removes personal links while retaining anonymous deployment exposure.
 
 See [the rollout record](../docs/deployments/2026-10-17-any-651-guest-quotas.md).
 Website integration remains ANY-579/ANY-653.
+
+
+## DEV-1053 profile/readiness and release compatibility
+
+Stored profiles remain readable with fewer than three skills or a zero rate.
+New saves and analyses require specialization, three distinct skills and a positive
+rate. Experience and English may be null; an empty workFormats list is unknown.
+The guest request DTO also accepts legacy profiles so an authenticated replay
+with the original owner, idempotency key and request hash can recover its existing
+job. Readiness is enforced only after that lookup for a new admission, before rate
+limiting, profile writes or quota reservation. New saves still use the strict DTO.
+Generated unverified requirements are checked against an independent structured
+audit list, including explicit empty lists when optional profile fields are unknown.
+The audit assigns each independent requirement a unique reportIndex; the server
+requires a complete one-to-one index mapping with matching fields and importance.
+The auditor, rather than a local text parser, checks semantic correspondence.
+Quotes may cite title, description, experienceLevel or individual skills.
+The server rejects omitted evidence, invalid quotes and importance disagreements;
+GO with important unverified requirements requires an audited fit condition.
+
+Analysis/audit prompts are v7; the internal grounding audit schema is v4.
+Every audit now requires a complete English inventory and explicit source/context
+links. For unknown English, each extracted requirement maps to a distinct audited
+unverified item via englishRequirementIndex, then to the report via reportIndex.
+Both extraction and public unverified lists support up to 20 requirements. Linked
+quotes must cover the same original CEFR occurrence in the extraction source.
+Public reports and historical v4/v5/v6 records remain readable without a database
+migration. Old envelopes are rejected before provider calls; use their matching
+worker to drain them. See [English audit protocol](../docs/analysis-english-audit.md). Drain **all** queued/running jobs, including imports,
+using their matching old worker before switching API/worker/website images. Once
+new profile/result payloads are persisted, older readers are not a rollback target.
+Keep compatible readers and repair forward; see the mandatory
+[release and rollback procedure](../ops/RUNBOOK.md#выпуск-и-откат).

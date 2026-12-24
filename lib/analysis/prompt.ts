@@ -13,10 +13,10 @@ function value(value: string | number | undefined) {
   return value === undefined || value === "" ? "not provided" : String(value)
 }
 
-export function buildAnalysisPrompt(request: AnalysisRequest): AnalysisPrompt {
+export function buildAnalysisPrompt(request: AnalysisRequest, {englishAudit = false}: {englishAudit?: boolean} = {}): AnalysisPrompt {
   const { profile, job, memory, locale } = request
   const language = locale === "ru" ? "Russian" : "English"
-  const strengthFacts = buildStrengthEvidence(request)
+  const strengthFacts = buildStrengthEvidence(request, {englishAudit})
   const memoryText = memory.length
     ? memory
         .map(
@@ -40,6 +40,13 @@ export function buildAnalysisPrompt(request: AnalysisRequest): AnalysisPrompt {
       "Basic familiarity is not evidence of independent delivery of a task requiring that skill. Do not count a basic skill as an established professional strength.",
       "Reflect proficiency gaps in both the skills breakdown and the overall score, in proportion to the skill's importance and the task's required expertise.",
       "Explain relevant proficiency levels in strengths or risks. An unspecified level is unknown; do not invent proficiency.",
+      "Missing profile experienceYears, englishLevel, or an empty workFormats list mean unknown, never zero experience, Basic English, or a work-mode mismatch. Never fill them in.",
+      "Keep the existing Fit Score model. Exclude unavailable optional-field comparisons from scoring: missing data itself gives neither a deduction nor a confirmed-match bonus. Assess only the remaining available evidence. Do not introduce fixed category weights or a confidence percentage.",
+      "If the task has no explicit human-language, experience, or work-format requirement for an unknown profile field, ignore that field without warnings or unverified requirements.",
+      "Return unverifiedRequirements for every explicit task requirement that cannot be checked because experienceYears or englishLevel is unknown or workFormats is empty. Each item has field (experienceYears, englishLevel, workFormats), requirement (a concrete localized requirement), taskQuote (an exact verbatim substring of task title, description, experienceLevel or an individual skills entry), and important (whether it materially affects delivery). Return [] if none apply. Do not treat unknown requirements as confirmed strengths or mismatches.",
+      "Compare supplied English levels with the actual requirement: Basic corresponds to A2, Intermediate B1, Upper Intermediate B2, Advanced C1, Fluent C2. For English B2, missing is unverified with no missing-data score penalty, Basic is a real mismatch, Advanced meets the requirement. Apply real mismatches and confirmed matches to the existing scoring model.",
+      ...(englishAudit && strengthFacts.some(fact => fact.id === "english") ? ["The English fact is provisional. Select it only when source-grounded English CEFR requirements exist and the actual profile meets the highest required minimum, or the highest preference if none is required. If no such task requirement exists, omit the English strength without inventing a grade, a warning or a score penalty. For a known level and explicit English CEFR requirement, explain the actual comparison and required CEFR in summary or risks even without an English strength. A verified English strength suffices for a match. Keep breakdown.english consistent: a mandatory mismatch is not full fit; a met minimum is not zero fit. Keep existing category weights and scoring model."] : []),
+      "For GO with an important unverified requirement, fitCondition is mandatory and must name the concrete requirement to verify before accepting the task. This is a prospective verification condition, not a claim of inability. Include the uncertainty in a linked risk. Cover all important unverified requirements concisely in the condition.",
       "Missing task budget or work-mode evidence must not be treated as a mismatch.",
       "Use explicit ISO currency codes in money-related explanations, regardless of the output language. Never infer currency from language or locale.",
       "Use the supplied rate comparison: compare hourly amounts directly only in the same known currency. Never invent an exchange rate.",
@@ -51,6 +58,7 @@ export function buildAnalysisPrompt(request: AnalysisRequest): AnalysisPrompt {
       "Every assertion about the freelancer in label, summary and risks must be supported by their profile. Overall years of experience do not prove years using a specific tool or delivery of similar projects.",
       "A technology in the task description is a task requirement or client context, never proof of the freelancer's skill. A missing profile skill is unconfirmed, not proof that the freelancer cannot use it.",
       "Distinguish human language proficiency requirements from output-content language. AI-generated or translated EN/CZ product descriptions do not establish a requirement for the freelancer to speak Czech. Apply this distinction to every language.",
+      "For GO with significant remediable risks, return fitCondition as a localized string starting with Suitable if / Подходит, если. Return null if unconditional or NO_GO. A verification condition must cover every important unverified requirement. It never changes the verdict or score.",
       "Return no more than three risks, grounded in actual task requirements and supplied profile data.",
       "Keep the report concise: label at most 80 characters, summary at most 800 characters (aim for 500), each risk at most 240 characters. Character limits include spaces.",
       "A score of 70 or higher means GO; every lower score means NO_GO.",
@@ -68,10 +76,10 @@ export function buildAnalysisPrompt(request: AnalysisRequest): AnalysisPrompt {
           : "not specified"
         return `${skill}: ${level}`
       }),
-      `Experience: ${profile.experienceYears} years`,
+      `Experience: ${profile.experienceYears == null ? "not provided" : `${profile.experienceYears} years`}`,
       `Preferred hourly rate: ${formatMoney(profile.preferredRate, profile.rateCurrency)}`,
-      `Acceptable work formats: ${profile.workFormats.join(", ")}`,
-      `English level: ${profile.englishLevel}`,
+      `Acceptable work formats: ${profile.workFormats.length ? profile.workFormats.join(", ") : "not provided"}`,
+      `English level: ${profile.englishLevel ?? "not provided"}`,
       "",
       "CONTEXT — CURRENT FREELANCE TASK",
       "BEGIN UNTRUSTED TASK CONTENT",

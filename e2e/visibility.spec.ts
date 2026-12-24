@@ -50,7 +50,7 @@ async function register(page: Page) {
 }
 async function profile(page: Page) {
   await page.getByLabel(copy.specialization, { exact: true }).fill('Frontend Developer')
-  await page.getByPlaceholder(copy.skillsPlaceholder).fill('React')
+  await page.getByPlaceholder(copy.skillsPlaceholder).fill('React, TypeScript, Docker')
   await page.getByPlaceholder(copy.skillsPlaceholder).press('Enter')
   await page.getByLabel(copy.preferredRate, { exact: true }).fill('65')
   await page.getByRole('checkbox', { name: copy.workRemote, exact: true }).check()

@@ -32,10 +32,11 @@ def test_legacy_income_is_never_encoded():
     assert decode_profile(encoded).preferred_rate == 50
 
 
-def test_snapshot_version_rejected():
+@pytest.mark.parametrize("prompt_version", ["v1", "fitcheck.analysis.prompt.v4"])
+def test_snapshot_version_rejected(prompt_version):
     from fitcheck_backend.storage.payloads import encode_snapshot, decode_snapshot, UnsupportedSnapshotVersion
     data = fixture()
-    value = AnalysisSnapshot(profileRevision="1", profile=data["profile"], vacancy=data["vacancy"], locale="ru", promptVersion="v1", schemaVersion="fitcheck.analysis.v1", policyVersion="v1")
+    value = AnalysisSnapshot(profileRevision="1", profile=data["profile"], vacancy=data["vacancy"], locale="ru", promptVersion=prompt_version, schemaVersion="fitcheck.analysis.v1", policyVersion="v1")
     encoded = encode_snapshot(value)
     assert decode_snapshot(encoded) == value
     with pytest.raises(UnsupportedSnapshotVersion):

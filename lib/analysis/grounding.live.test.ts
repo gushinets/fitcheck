@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { extractVacancyContent } from "@/lib/extraction/content"
 import { createOpenAITransport } from "./openai"
 import { analyzeJob } from "./service"
+import { groundingEvaluationProfile } from "./live-fixtures"
 
 const enabled = process.env.FITCHECK_RUN_LIVE_EVAL === "1"
 
@@ -23,7 +24,7 @@ describe.skipIf(!enabled)("ANY-531 live report grounding", () => {
     }
     const extracted = extractVacancyContent({ finalUrl: "https://www.freelancer.com/projects/test/" + name, contentType: "text/html", body: readFileSync(new URL(`../extraction/__fixtures__/freelancer-${name}.html`, import.meta.url), "utf8") })
     const result = await analyzeJob({
-      profile: { specialization: "Make.com automation specialist", skills: ["Make.com", "n8n"], skillLevels: { "make.com": "primary", n8n: "basic" }, experienceYears: 3, preferredRate: 25, rateCurrency: "USD", englishLevel: "Advanced", workFormats: ["remote"] },
+      profile: groundingEvaluationProfile,
       job: { id: name, ...extracted }, locale: "en", memory: [],
     }, createOpenAITransport({ apiKey: process.env.OPEN_AI_KEY, model: process.env.OPEN_AI_MODEL }))
     expect(result.strengths.join(" ")).not.toMatch(/ESP32|LoRa|Rhino|Shopify|Czech/)

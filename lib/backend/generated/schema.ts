@@ -640,6 +640,36 @@ export interface components {
              */
             type: "analysis";
         };
+        /** AnalysisReadyProfile */
+        AnalysisReadyProfile: {
+            /**
+             * Englishlevel
+             * @default null
+             */
+            englishLevel: ("Basic" | "Intermediate" | "Upper Intermediate" | "Advanced" | "Fluent") | null;
+            /**
+             * Experienceyears
+             * @default null
+             */
+            experienceYears: number | null;
+            /** Preferredrate */
+            preferredRate: number;
+            /**
+             * Ratecurrency
+             * @enum {string}
+             */
+            rateCurrency?: "USD" | "EUR" | "RUB";
+            /** Skilllevels */
+            skillLevels?: {
+                [key: string]: "primary" | "confident" | "basic";
+            };
+            /** Skills */
+            skills: string[];
+            /** Specialization */
+            specialization: string;
+            /** Workformats */
+            workFormats?: ("remote" | "office" | "hybrid")[];
+        };
         /** AnalysisResource */
         AnalysisResource: {
             analysis: components["schemas"]["FitAnalysis"];
@@ -864,6 +894,8 @@ export interface components {
             strengths: string[];
             /** Summary */
             summary: string;
+            /** Unverifiedrequirements */
+            unverifiedRequirements?: components["schemas"]["UnverifiedRequirement"][];
             /** Verdictthreshold */
             verdictThreshold?: number;
         };
@@ -884,11 +916,14 @@ export interface components {
         FreelancerProfile: {
             /**
              * Englishlevel
-             * @enum {string}
+             * @default null
              */
-            englishLevel: "Basic" | "Intermediate" | "Upper Intermediate" | "Advanced" | "Fluent";
-            /** Experienceyears */
-            experienceYears: number;
+            englishLevel: ("Basic" | "Intermediate" | "Upper Intermediate" | "Advanced" | "Fluent") | null;
+            /**
+             * Experienceyears
+             * @default null
+             */
+            experienceYears: number | null;
             /** Preferredrate */
             preferredRate: number;
             /**
@@ -905,7 +940,7 @@ export interface components {
             /** Specialization */
             specialization: string;
             /** Workformats */
-            workFormats: ("remote" | "office" | "hybrid")[];
+            workFormats?: ("remote" | "office" | "hybrid")[];
         };
         /** GuestAnalysisStart */
         GuestAnalysisStart: {
@@ -919,6 +954,7 @@ export interface components {
              * @enum {string}
              */
             mode: "guest";
+            /** @description Legacy profiles are accepted for matching authenticated idempotent replays. New jobs require at least three distinct skills and a positive rate at admission. */
             profile: components["schemas"]["FreelancerProfile"];
             vacancy: components["schemas"]["Vacancy"];
         };
@@ -1393,7 +1429,7 @@ export interface components {
              * @description Required. Null creates the first profile; otherwise the current revision must match.
              */
             expectedRevision: string | null;
-            profile: components["schemas"]["FreelancerProfile"];
+            profile: components["schemas"]["AnalysisReadyProfile"];
         };
         /** QuotaResource */
         QuotaResource: {
@@ -1605,6 +1641,20 @@ export interface components {
         TokenRequest: {
             /** Token */
             token: string;
+        };
+        /** UnverifiedRequirement */
+        UnverifiedRequirement: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "experienceYears" | "englishLevel" | "workFormats";
+            /** Important */
+            important: boolean;
+            /** Requirement */
+            requirement: string;
+            /** Taskquote */
+            taskQuote: string;
         };
         /** UserResource */
         UserResource: {

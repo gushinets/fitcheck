@@ -62,8 +62,11 @@ def test_extracted_competition_survives_draft_frozen_execution_and_history(profi
     admitted = client.post('/v1/analysis-jobs', headers={**headers, 'Idempotency-Key': name},
         json={'mode': 'account', 'vacancy': manual, 'profileRevision': '1', 'locale': 'en'})
     assert admitted.status_code == 202, admitted.text
+    # Every current audit returns an explicit inventory, including empty.
+    audit_proof = {'supported': True, 'unsupportedClaims': [],
+        'englishRequirementsComplete': True, 'englishRequirements': []}
     application, adapter = service(a.engine, [model_reply({**DATA['analysis'], 'score': 74, 'strengths': [], 'risks': []}),
-        model_reply({'supported': True, 'unsupportedClaims': []})])
+        model_reply(audit_proof)])
     lease = JobQueue(a.engine).claim()
     result = asyncio.run(FrozenJobExecutor(SimpleNamespace(analysis=application)).execute(lease))
     analysis_id = JobPublication(a.engine).succeed_analysis(lease, result)

@@ -111,3 +111,17 @@ def test_admission_rollback_has_no_job(engine, auth_components, monkeypatch):
         start(value, owner)
     with unit_of_work(engine) as s:
         assert s.scalar(select(func.count()).select_from(Job)) == 0
+
+
+def test_new_analysis_rejects_legacy_incomplete_profile_without_hiding_it(engine, auth_components):
+    from fitcheck_backend.storage.profile_repository import update_profile, get_profile
+    from fitcheck_backend.contracts.domain import FreelancerProfile
+    owner, _ = account(engine)
+    with unit_of_work(engine) as session:
+        update_profile(session, owner.id, 1, FreelancerProfile.model_validate({**DATA['profile'], 'skills': ['React'], 'preferredRate': 0}))
+    with pytest.raises(JobError) as error:
+        start(service(engine, auth_components), owner, req=request(profileRevision='2'))
+    assert error.value.code == 'invalid_request'
+    with unit_of_work(engine) as session:
+        assert get_profile(session, owner.id).profile.preferred_rate == 0
+        assert session.scalar(select(func.count()).select_from(Job)) == 0

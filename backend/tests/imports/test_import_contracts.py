@@ -31,7 +31,7 @@ def test_row_preserves_feedback_evidence_and_rejects_credentials():
     assert parsed.created_at.year==2025 and parsed.feedback.corrected_score==62
     assert parsed.profile.skills==DATA['profile']['skills']
     legacy=deepcopy(DATA['profile']);legacy.pop('workFormats',None);legacy['desiredMonthlyIncome']=5000
-    assert m.parse_import_row(value|{'profile':legacy}).profile.work_formats==['remote']
+    assert m.parse_import_row(value|{'profile':legacy}).profile.work_formats==[]
     for change in [dict(password='secret'),dict(createdAt='2025-01-01T00:00:00'),dict(analysis={'score':True})]:
         with pytest.raises(ValidationError):m.parse_import_row(value|change)
 

@@ -67,7 +67,7 @@ def test_queued_v1_account_job_survives_0008(engine):
     with unit_of_work(engine) as session:
         session.add(Job(owner_id=owner.id,type='analysis',input=frozen.model_dump(mode='json',by_alias=True),request_hash='a'*64,idempotency_key='old'))
     run_migrations(Settings(database_url=engine.url.render_as_string(hide_password=False)))
-    adapter=Adapter([ProviderReply(json.dumps({**DATA['analysis'],'strengths':['skill:0']}),12,4,None,None),ProviderReply('{"supported":true,"unsupportedClaims":[]}',8,2,None,None)])
+    adapter=Adapter([ProviderReply(json.dumps({**DATA['analysis'],'strengths':['skill:0']}),12,4,None,None),ProviderReply('{"supported":true,"unsupportedClaims":[],"englishRequirementsComplete":true,"englishRequirements":[]}',8,2,None,None)])
     runtime=SimpleNamespace(analysis=AnalysisService(engine,AnalysisExecutor(ProviderGateway(adapter,ProviderLedger(engine))),analysis_policy()))
     lease=JobQueue(engine).claim()
     result=asyncio.run(FrozenJobExecutor(runtime).execute(lease))

@@ -50,12 +50,5 @@
     "typescript": "5.7.3",
     "vite": "^8.3.7",
     "vitest": "^4.1.12"
-  },
-  "pnpm": {
-    "overrides": {
-      "@typescript-eslint/typescript-estree>minimatch": "^11.0.12",
-      "eslint>cross-spawn": "^7.1.2",
-      "jsdom>ws": "^8.23.1"
-    }
   }
 }

@@ -103,6 +103,17 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     if (!user) demoReceipt(JSON.stringify({ jobId }))
     return { analysis: job.result.analysis, entry: entry(job.result), jobId }
   }
+  async function replayAdmission(key: string, receipt: string, saved: {key: string; body: unknown; jobId?: string}) {
+    if (saved.jobId != null) return saved.jobId
+    try {
+      return (await request("v1/analysis-jobs", s.admissionSchema, "POST", saved.body, { "Idempotency-Key": saved.key })).jobId
+    } catch (error) {
+      // Only a definitive rejection can discard this admission proof. A newer
+      // request, a transient failure or an admitted job keeps its own receipt.
+      if (error instanceof BackendApiError && error.status === 400 && error.code === "invalid_request" && read(key) === receipt) write(key, null)
+      throw error
+    }
+  }
   async function analyze(input: AnalysisRequest, guest = false, onRequest?: (requestId: string) => void) {
     const observeRequest = (id: string) => { try { onRequest?.(id) } catch { /* Telemetry cannot prevent admission. */ } }
     const started = generation
@@ -113,7 +124,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       const saved = z.object({ key: z.string(), body: z.unknown(), jobId: z.string().optional() }).safeParse(JSON.parse(existing))
       if (saved.success) {
         observeRequest(saved.data.key)
-        const jobId = saved.data.jobId ?? (await request("v1/analysis-jobs", s.admissionSchema, "POST", saved.data.body, { "Idempotency-Key": saved.data.key })).jobId
+        const jobId = await replayAdmission(key, existing, saved.data)
         return completed(jobId, existing)
       }
     }
@@ -215,10 +226,11 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     repository, api,
     hasPendingAnalysis: () => Boolean(read(pendingKey()) ?? (!user ? demoReceipt() : null)),
     async resumeAnalysis() {
-      const value = read(pendingKey()) ?? (!user ? demoReceipt() : null)
+      const key = pendingKey()
+      const value = read(key) ?? (!user ? demoReceipt() : null)
       if (!value) return null
       const saved = JSON.parse(value)
-      const jobId = saved.jobId ?? (await request("v1/analysis-jobs", s.admissionSchema, "POST", saved.body, { "Idempotency-Key": saved.key })).jobId
+      const jobId = await replayAdmission(key, value, saved)
       return completed(jobId, value)
     },
     forgetPendingAnalysis() { pendingGeneration++; write(pendingKey(), null); if (!user) demoReceipt(null) },
