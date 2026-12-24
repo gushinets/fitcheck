@@ -1,0 +1,1322 @@
+[
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. \\u0411\\u044e\\u0434\\u0436\\u0435\\u0442 \\u043e\\u0442 50 000 \\u0434\\u043e 80 000 \\u20bd-payment0-expected0-account]",
+    "source": "Build a production API. Бюджет от 50 000 до 80 000 ₽",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 50000,
+      "maximum": 80000,
+      "currency": "RUB",
+      "evidence": "50 000"
+    },
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. \\u0411\\u044e\\u0434\\u0436\\u0435\\u0442 \\u043e\\u0442 50 000 \\u0434\\u043e 80 000 \\u20bd-payment0-expected0-guest]",
+    "source": "Build a production API. Бюджет от 50 000 до 80 000 ₽",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 50000,
+      "maximum": 80000,
+      "currency": "RUB",
+      "evidence": "50 000"
+    },
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $500 to $800-payment1-expected1-account]",
+    "source": "Build a production API. Budget: $500 to $800",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $500 to $800-payment1-expected1-guest]",
+    "source": "Build a production API. Budget: $500 to $800",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\n$25\\u201350-payment2-expected2-account]",
+    "source": "Build a production API.\nHourly rate:\n$25–50",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\n$25\\u201350-payment2-expected2-guest]",
+    "source": "Build a production API.\nHourly rate:\n$25–50",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a dashboard that analyzes hourly sales trends for a budget of $500.-payment3-expected3-account]",
+    "source": "Build a dashboard that analyzes hourly sales trends for a budget of $500.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a dashboard that analyzes hourly sales trends for a budget of $500.-payment3-expected3-guest]",
+    "source": "Build a dashboard that analyzes hourly sales trends for a budget of $500.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: C$500-payment4-expected4-account]",
+    "source": "Build a production API. Budget: C$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: C$500-payment4-expected4-guest]",
+    "source": "Build a production API. Budget: C$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: AU$500-payment5-expected5-account]",
+    "source": "Build a production API. Budget: AU$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: AU$500-payment5-expected5-guest]",
+    "source": "Build a production API. Budget: AU$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\n\\u041f\\u043e\\u0447\\u0430\\u0441\\u043e\\u0432\\u0430\\u044f \\u0441\\u0442\\u0430\\u0432\\u043a\\u0430:\\n\\u043e\\u0442 2000 \\u0434\\u043e 3000 \\u20bd-payment6-expected6-account]",
+    "source": "Build a production API.\nПочасовая ставка:\nот 2000 до 3000 ₽",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 2000,
+      "maximum": 3000,
+      "currency": "RUB",
+      "evidence": "2000"
+    },
+    "expected": {
+      "hourlyRateMin": 2000,
+      "hourlyRateMax": 3000,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\n\\u041f\\u043e\\u0447\\u0430\\u0441\\u043e\\u0432\\u0430\\u044f \\u0441\\u0442\\u0430\\u0432\\u043a\\u0430:\\n\\u043e\\u0442 2000 \\u0434\\u043e 3000 \\u20bd-payment6-expected6-guest]",
+    "source": "Build a production API.\nПочасовая ставка:\nот 2000 до 3000 ₽",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 2000,
+      "maximum": 3000,
+      "currency": "RUB",
+      "evidence": "2000"
+    },
+    "expected": {
+      "hourlyRateMin": 2000,
+      "hourlyRateMax": 3000,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nPay per month:\\n$500-payment7-expected7-account]",
+    "source": "Build a production API.\nPay per month:\n$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nPay per month:\\n$500-payment7-expected7-guest]",
+    "source": "Build a production API.\nPay per month:\n$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\u2013800 USD.-payment8-expected8-account]",
+    "source": "Build a production API. Budget: 500–800 USD.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\u2013800 USD.-payment8-expected8-guest]",
+    "source": "Build a production API. Budget: 500–800 USD.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500 EUR.-payment9-expected9-account]",
+    "source": "Build a production API. Budget: 500 EUR.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "EUR",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "EUR"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500 EUR.-payment9-expected9-guest]",
+    "source": "Build a production API. Budget: 500 EUR.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "EUR",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "EUR"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500 RUB.-payment10-expected10-account]",
+    "source": "Build a production API. Budget: 500 RUB.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "RUB",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500 RUB.-payment10-expected10-guest]",
+    "source": "Build a production API. Budget: 500 RUB.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "RUB",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a dashboard with a $500 budget.-payment11-expected11-account]",
+    "source": "Build a dashboard with a $500 budget.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a dashboard with a $500 budget.-payment11-expected11-guest]",
+    "source": "Build a dashboard with a $500 budget.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Budget: $500\\nAPI integration required for the sales team.-payment12-expected12-account]",
+    "source": "Budget: $500\nAPI integration required for the sales team.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Budget: $500\\nAPI integration required for the sales team.-payment12-expected12-guest]",
+    "source": "Budget: $500\nAPI integration required for the sales team.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: USD 500k-payment13-expected13-account]",
+    "source": "Build a production API. Budget: USD 500k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500000,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500000,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: USD 500k-payment13-expected13-guest]",
+    "source": "Build a production API. Budget: USD 500k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500000,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500000,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5k\\u2013$10k-payment14-expected14-account]",
+    "source": "Build a production API. Budget: $5k–$10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5000,
+      "maximum": 10000,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5k\\u2013$10k-payment14-expected14-guest]",
+    "source": "Build a production API. Budget: $5k–$10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5000,
+      "maximum": 10000,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: USD 500k-payment15-expected15-account]",
+    "source": "Build a production API. Budget: USD 500k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: USD 500k-payment15-expected15-guest]",
+    "source": "Build a production API. Budget: USD 500k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5k\\u2013$10k-payment16-expected16-account]",
+    "source": "Build a production API. Budget: $5k–$10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5k\\u2013$10k-payment16-expected16-guest]",
+    "source": "Build a production API. Budget: $5k–$10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. \\u0411\\u044e\\u0434\\u0436\\u0435\\u0442: 50\\u201380 \\u0442\\u044b\\u0441. \\u20bd-payment17-expected17-account]",
+    "source": "Build a production API. Бюджет: 50–80 тыс. ₽",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 50000,
+      "maximum": 80000,
+      "currency": "RUB",
+      "evidence": "50–80"
+    },
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. \\u0411\\u044e\\u0434\\u0436\\u0435\\u0442: 50\\u201380 \\u0442\\u044b\\u0441. \\u20bd-payment17-expected17-guest]",
+    "source": "Build a production API. Бюджет: 50–80 тыс. ₽",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 50000,
+      "maximum": 80000,
+      "currency": "RUB",
+      "evidence": "50–80"
+    },
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5\\u201310k-payment18-expected18-account]",
+    "source": "Build a production API. Budget: $5–10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5000,
+      "maximum": 10000,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5\\u201310k-payment18-expected18-guest]",
+    "source": "Build a production API. Budget: $5–10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5000,
+      "maximum": 10000,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\u2013800\\nUSD-payment19-expected19-account]",
+    "source": "Build a production API. Budget: 500–800\nUSD",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": "USD",
+      "evidence": "500–800"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\u2013800\\nUSD-payment19-expected19-guest]",
+    "source": "Build a production API. Budget: 500–800\nUSD",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": "USD",
+      "evidence": "500–800"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: AU $500-payment20-expected20-account]",
+    "source": "Build a production API. Budget: AU $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: AU $500-payment20-expected20-guest]",
+    "source": "Build a production API. Budget: AU $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: CA $500-payment21-expected21-account]",
+    "source": "Build a production API. Budget: CA $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: CA $500-payment21-expected21-guest]",
+    "source": "Build a production API. Budget: CA $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: NZ $500-payment22-expected22-account]",
+    "source": "Build a production API. Budget: NZ $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: NZ $500-payment22-expected22-guest]",
+    "source": "Build a production API. Budget: NZ $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a $500 API integration for the sales team.-payment23-expected23-account]",
+    "source": "Build a $500 API integration for the sales team.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a $500 API integration for the sales team.-payment23-expected23-guest]",
+    "source": "Build a $500 API integration for the sales team.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\napproximately $25\\u201350-payment24-expected24-account]",
+    "source": "Build a production API.\nHourly rate:\napproximately $25–50",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\napproximately $25\\u201350-payment24-expected24-guest]",
+    "source": "Build a production API.\nHourly rate:\napproximately $25–50",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nPay per month:\\nabout $500-payment25-expected25-account]",
+    "source": "Build a production API.\nPay per month:\nabout $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nPay per month:\\nabout $500-payment25-expected25-guest]",
+    "source": "Build a production API.\nPay per month:\nabout $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5\\u201310k-payment26-expected26-account]",
+    "source": "Build a production API. Budget: $5–10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5,
+      "maximum": 10000,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: $5\\u201310k-payment26-expected26-guest]",
+    "source": "Build a production API. Budget: $5–10k",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 5,
+      "maximum": 10000,
+      "currency": "USD",
+      "evidence": "$5"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\u2013800\\nUSD-payment27-expected27-account]",
+    "source": "Build a production API. Budget: 500–800\nUSD",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": null,
+      "evidence": "500–800"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\u2013800\\nUSD-payment27-expected27-guest]",
+    "source": "Build a production API. Budget: 500–800\nUSD",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": 800,
+      "currency": null,
+      "evidence": "500–800"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\nFixed budget: $500-payment28-expected28-account]",
+    "source": "Build a production API.\nHourly rate:\nFixed budget: $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\nFixed budget: $500-payment28-expected28-guest]",
+    "source": "Build a production API.\nHourly rate:\nFixed budget: $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\nFixed budget: $500-payment29-expected29-account]",
+    "source": "Build a production API.\nHourly rate:\nFixed budget: $500",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nHourly rate:\\nFixed budget: $500-payment29-expected29-guest]",
+    "source": "Build a production API.\nHourly rate:\nFixed budget: $500",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Budget: $500\\nPHP experience is required for the project.-payment30-expected30-account]",
+    "source": "Budget: $500\nPHP experience is required for the project.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Budget: $500\\nPHP experience is required for the project.-payment30-expected30-guest]",
+    "source": "Budget: $500\nPHP experience is required for the project.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: MXN $500-payment31-expected31-account]",
+    "source": "Build a production API. Budget: MXN $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: MXN $500-payment31-expected31-guest]",
+    "source": "Build a production API. Budget: MXN $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: ARS $500-payment32-expected32-account]",
+    "source": "Build a production API. Budget: ARS $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: ARS $500-payment32-expected32-guest]",
+    "source": "Build a production API. Budget: ARS $500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: R$500-payment33-expected33-account]",
+    "source": "Build a production API. Budget: R$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: R$500-payment33-expected33-guest]",
+    "source": "Build a production API. Budget: R$500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nper hour\\n$25\\u201350-payment34-expected34-account]",
+    "source": "Build a production API.\nper hour\n$25–50",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nper hour\\n$25\\u201350-payment34-expected34-guest]",
+    "source": "Build a production API.\nper hour\n$25–50",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nper hour\\n$25\\u201350-payment35-expected35-account]",
+    "source": "Build a production API.\nper hour\n$25–50",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nper hour\\n$25\\u201350-payment35-expected35-guest]",
+    "source": "Build a production API.\nper hour\n$25–50",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "$25"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\nUSD per hour-payment36-expected36-account]",
+    "source": "Build a production API.\nBudget: 25–50\nUSD per hour",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\nUSD per hour-payment36-expected36-guest]",
+    "source": "Build a production API.\nBudget: 25–50\nUSD per hour",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\n\\u20bd \\u0432 \\u0447\\u0430\\u0441-payment37-expected37-account]",
+    "source": "Build a production API.\nBudget: 25–50\n₽ в час",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "RUB",
+      "evidence": "25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\n\\u20bd \\u0432 \\u0447\\u0430\\u0441-payment37-expected37-guest]",
+    "source": "Build a production API.\nBudget: 25–50\n₽ в час",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "RUB",
+      "evidence": "25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "RUB"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\nUSD/hr-payment38-expected38-account]",
+    "source": "Build a production API.\nBudget: 25–50\nUSD/hr",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\nUSD/hr-payment38-expected38-guest]",
+    "source": "Build a production API.\nBudget: 25–50\nUSD/hr",
+    "payment": {
+      "kind": "hourly",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": "USD",
+      "evidence": "25"
+    },
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\nUSD per hour-payment39-expected39-account]",
+    "source": "Build a production API.\nBudget: 25–50\nUSD per hour",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": null,
+      "evidence": "25"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nBudget: 25\\u201350\\nUSD per hour-payment39-expected39-guest]",
+    "source": "Build a production API.\nBudget: 25–50\nUSD per hour",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 25,
+      "maximum": 50,
+      "currency": null,
+      "evidence": "25"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nClient spend:\\nUSD\\nFixed budget: 500-payment40-expected40-account]",
+    "source": "Build a production API.\nClient spend:\nUSD\nFixed budget: 500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": null,
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nClient spend:\\nUSD\\nFixed budget: 500-payment40-expected40-guest]",
+    "source": "Build a production API.\nClient spend:\nUSD\nFixed budget: 500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": null,
+      "evidence": "500"
+    },
+    "expected": {
+      "fixedBudget": 500
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nClient spend:\\nUSD\\nFixed budget: 500-payment41-expected41-account]",
+    "source": "Build a production API.\nClient spend:\nUSD\nFixed budget: 500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API.\\nClient spend:\\nUSD\\nFixed budget: 500-payment41-expected41-guest]",
+    "source": "Build a production API.\nClient spend:\nUSD\nFixed budget: 500",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "500"
+    },
+    "expected": {},
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a $500 PHP integration for the sales team.-payment42-expected42-account]",
+    "source": "Build a $500 PHP integration for the sales team.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a $500 PHP integration for the sales team.-payment42-expected42-guest]",
+    "source": "Build a $500 PHP integration for the sales team.",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": "USD",
+      "evidence": "$500"
+    },
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "mode": "guest"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\nPHP per hour-payment43-expected43-account]",
+    "source": "Build a production API. Budget: 500\nPHP per hour",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": null,
+      "evidence": "500"
+    },
+    "expected": {},
+    "mode": "account"
+  },
+  {
+    "id": "tests/integration/test_extraction_http.py::test_review_payment_examples_through_http[Build a production API. Budget: 500\\nPHP per hour-payment43-expected43-guest]",
+    "source": "Build a production API. Budget: 500\nPHP per hour",
+    "payment": {
+      "kind": "fixed",
+      "minimum": 500,
+      "maximum": null,
+      "currency": null,
+      "evidence": "500"
+    },
+    "expected": {},
+    "mode": "guest"
+  }
+]

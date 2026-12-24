@@ -1,48 +1,41 @@
 """Text-to-draft extraction through the shared, metered provider gateway."""
 import json
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import uuid4
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError
 
-from ..contracts.domain import DTO, Currency, Skill, Vacancy, number, text
+from ..contracts.domain import DTO, Skill, Vacancy, text
 from ..llm.context import operation_context
 from ..llm.policy import ProviderPolicy, resolve_model
 from ..llm.structured import StructuredExecutor
 from .fields import unique_skills, extract_competition
 from .prompt import INSTRUCTIONS
-from .payment import validate_payment
+from .payment import Payment, validate_payment
 
 
 def extraction_policy(model='gpt-6-luna'):
     # The HTTP relay has a 30s deadline. Leave time for admission and settlement.
     return ProviderPolicy('extraction', model=resolve_model(model), gateway_model=f'openai/{model}',
-        schema_version='fitcheck.extraction.v1', max_calls=2, transport_attempts=1,
+        schema_version='fitcheck.extraction.v2', max_calls=2, transport_attempts=1,
         deadline_seconds=22, attempt_seconds=20, max_tokens=1600)
-
-
-class Payment(DTO):
-    kind: Literal['fixed', 'hourly']
-    minimum: number(100_000_000) | None
-    maximum: number(100_000_000) | None
-    currency: Currency | None
-    evidence: text(2000)
-
-    @model_validator(mode='after')
-    def valid_range(self):
-        if self.minimum is None and self.maximum is None:
-            raise ValueError('Payment requires an amount')
-        if self.minimum is not None and self.maximum is not None and self.maximum < self.minimum:
-            raise ValueError('Payment range must be ordered')
-        if self.kind == 'hourly' and max(self.minimum or 0, self.maximum or 0) > 100_000:
-            raise ValueError('Hourly rate is too large')
-        return self
 
 
 class TextDraft(DTO):
     title: text(300)
     skills: Annotated[list[Skill], Field(max_length=100)]
     payment: Payment | None
+
+
+def unpaid_draft(content):
+    """Only salvage valid title/skills after both structured-output attempts."""
+    try:
+        raw = json.loads(content)
+        if not isinstance(raw,dict) or set(raw)!={'title','skills','payment'}:
+            return None
+        return TextDraft.model_validate({'title':raw['title'], 'skills':raw['skills'], 'payment':None})
+    except (ValueError, KeyError, TypeError, ValidationError):
+        return None
 
 
 
@@ -58,7 +51,7 @@ class TextExtractor:
             validate_payment(output.payment, source)
         result = await self.structured.run(context=context, schema=TextDraft, operation='extraction.text',
             instructions=INSTRUCTIONS, input=json.dumps({'text': source}, ensure_ascii=False),
-            max_tokens=self.policy.max_tokens, validator=validate)
+            max_tokens=self.policy.max_tokens, validator=validate, validation_fallback=unpaid_draft)
         output = result.output
         payload = {'id': str(uuid4()), 'title': output.title, 'description': source,
             'skills': unique_skills(output.skills), **extract_competition(source)}

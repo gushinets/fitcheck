@@ -28,121 +28,9 @@ def test_text_extraction_returns_editable_vacancy_and_preserves_draft(profile_ht
 
 
 @pytest.mark.parametrize('mode', ['account', 'guest'])
-@pytest.mark.parametrize('source,payment,expected', [
-    ('Build a production API. Бюджет от 50 000 до 80 000 ₽',
-        dict(kind='fixed', minimum=50000, maximum=80000, currency='RUB', evidence='50 000'),
-        dict(fixedBudget=50000, fixedBudgetMax=80000, budgetCurrency='RUB')),
-    ('Build a production API. Budget: $500 to $800',
-        dict(kind='fixed', minimum=500, maximum=800, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD')),
-    ('Build a production API.\nHourly rate:\n$25–50',
-        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='$25'),
-        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
-    ('Build a dashboard that analyzes hourly sales trends for a budget of $500.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Build a production API. Budget: C$500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: AU$500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API.\nПочасовая ставка:\nот 2000 до 3000 ₽',
-        dict(kind='hourly', minimum=2000, maximum=3000, currency='RUB', evidence='2000'),
-        dict(hourlyRateMin=2000, hourlyRateMax=3000, budgetCurrency='RUB')),
-    ('Build a production API.\nPay per month:\n$500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: 500–800 USD.',
-        dict(kind='fixed', minimum=500, maximum=800, currency='USD', evidence='500'),
-        dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD')),
-    ('Build a production API. Budget: 500 EUR.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='EUR', evidence='500'),
-        dict(fixedBudget=500, budgetCurrency='EUR')),
-    ('Build a production API. Budget: 500 RUB.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='RUB', evidence='500'),
-        dict(fixedBudget=500, budgetCurrency='RUB')),
-    ('Build a dashboard with a $500 budget.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Budget: $500\nAPI integration required for the sales team.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Build a production API. Budget: USD 500k',
-        dict(kind='fixed', minimum=500000, maximum=None, currency='USD', evidence='500'),
-        dict(fixedBudget=500000, budgetCurrency='USD')),
-    ('Build a production API. Budget: $5k–$10k',
-        dict(kind='fixed', minimum=5000, maximum=10000, currency='USD', evidence='$5'),
-        dict(fixedBudget=5000, fixedBudgetMax=10000, budgetCurrency='USD')),
-    ('Build a production API. Budget: USD 500k',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='500'), {}),
-    ('Build a production API. Budget: $5k–$10k',
-        dict(kind='fixed', minimum=5, maximum=None, currency='USD', evidence='$5'), {}),
-    ('Build a production API. Бюджет: 50–80 тыс. ₽',
-        dict(kind='fixed', minimum=50000, maximum=80000, currency='RUB', evidence='50–80'),
-        dict(fixedBudget=50000, fixedBudgetMax=80000, budgetCurrency='RUB')),
-    ('Build a production API. Budget: $5–10k',
-        dict(kind='fixed', minimum=5000, maximum=10000, currency='USD', evidence='$5'),
-        dict(fixedBudget=5000, fixedBudgetMax=10000, budgetCurrency='USD')),
-    ('Build a production API. Budget: 500–800\nUSD',
-        dict(kind='fixed', minimum=500, maximum=800, currency='USD', evidence='500–800'),
-        dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD')),
-    ('Build a production API. Budget: AU $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: CA $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: NZ $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a $500 API integration for the sales team.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Build a production API.\nHourly rate:\napproximately $25–50',
-        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='$25'),
-        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
-    ('Build a production API.\nPay per month:\nabout $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: $5–10k',
-        dict(kind='fixed', minimum=5, maximum=10000, currency='USD', evidence='$5'), {}),
-    ('Build a production API. Budget: 500–800\nUSD',
-        dict(kind='fixed', minimum=500, maximum=800, currency=None, evidence='500–800'), {}),
-    ('Build a production API.\nHourly rate:\nFixed budget: $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Build a production API.\nHourly rate:\nFixed budget: $500',
-        dict(kind='hourly', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Budget: $500\nPHP experience is required for the project.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Build a production API. Budget: MXN $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: ARS $500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API. Budget: R$500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
-    ('Build a production API.\nper hour\n$25–50',
-        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='$25'),
-        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
-    ('Build a production API.\nper hour\n$25–50',
-        dict(kind='fixed', minimum=25, maximum=50, currency='USD', evidence='$25'), {}),
-    ('Build a production API.\nBudget: 25–50\nUSD per hour',
-        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='25'),
-        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
-    ('Build a production API.\nBudget: 25–50\n₽ в час',
-        dict(kind='hourly', minimum=25, maximum=50, currency='RUB', evidence='25'),
-        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='RUB')),
-    ('Build a production API.\nBudget: 25–50\nUSD/hr',
-        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='25'),
-        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
-    ('Build a production API.\nBudget: 25–50\nUSD per hour',
-        dict(kind='fixed', minimum=25, maximum=50, currency=None, evidence='25'), {}),
-    ('Build a production API.\nClient spend:\nUSD\nFixed budget: 500',
-        dict(kind='fixed', minimum=500, maximum=None, currency=None, evidence='500'), dict(fixedBudget=500)),
-    ('Build a production API.\nClient spend:\nUSD\nFixed budget: 500',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='500'), {}),
-    ('Build a $500 PHP integration for the sales team.',
-        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
-        dict(fixedBudget=500, budgetCurrency='USD')),
-    ('Build a production API. Budget: 500\nPHP per hour',
-        dict(kind='fixed', minimum=500, maximum=None, currency=None, evidence='500'), {}),
-])
-def test_review_payment_examples_through_http(profile_http, monkeypatch, ai_extraction, mode, source, payment, expected):
+@pytest.mark.parametrize('case', __import__('payment_evaluation').cases(), ids=lambda c:c['id'])
+def test_prepared_payment_contract_through_http(profile_http, monkeypatch, ai_extraction, mode, case):
+    """B: a supplied correct response exercises the real API, gateway and ledger."""
     import json
     from fitcheck_backend.llm.types import ProviderReply
     from test_guest_sessions_http import guest
@@ -150,23 +38,20 @@ def test_review_payment_examples_through_http(profile_http, monkeypatch, ai_extr
     if mode == 'guest':
         session, _ = guest(client)
         headers = {'Origin': WEB, 'X-CSRF-Token': session['csrfToken']}
-
     async def captured(**kwargs):
         ai_extraction.append(kwargs)
-        # Invalid payment requires a corrected second provider reply.
-        output = dict(title='Build API', skills=['Python'], payment=payment if len(ai_extraction) == 1 else None)
-        return ProviderReply(json.dumps(output), 100, 40, None, None)
-
-    adapter = runtime.extraction.text_extractor.__self__.structured.gateway.adapter
-    monkeypatch.setattr(adapter, 'complete', captured)
-    result = client.post('/v1/extractions', params={'mode': mode}, headers=headers,
-        json={'type': 'text', 'text': source})
-    assert result.status_code == 200, result.text
-    vacancy = result.json()['vacancy']
-    money_keys = {'fixedBudget', 'fixedBudgetMax', 'hourlyRateMin', 'hourlyRateMax', 'budgetCurrency'}
-    assert {key: vacancy[key] for key in money_keys if key in vacancy} == expected
-    assert vacancy['description'] == source
-    assert len(ai_extraction) == (1 if expected else 2)
+        return ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    adapter=runtime.extraction.text_extractor.__self__.structured.gateway.adapter
+    monkeypatch.setattr(adapter,'complete',captured)
+    source=case['source'] if len(case['source'])>=30 else 'Project requirements:\n'+case['source']
+    result=client.post('/v1/extractions',params={'mode':mode},headers=headers,
+        json={'type':'text','text':source})
+    assert result.status_code==200,result.text
+    vacancy=result.json()['vacancy']
+    from payment_evaluation import money
+    assert money(vacancy)==case['expected'] and vacancy['description']==source
+    assert len(ai_extraction)==1
+    assert not {'payment','proof'} & vacancy.keys()
 
 
 def test_url_extraction_preserves_final_source_and_competition(profile_http, monkeypatch):
@@ -270,7 +155,6 @@ def ai_extraction(profile_http, monkeypatch):
     import json
     from decimal import Decimal
     from fitcheck_backend.extraction.ai import TextExtractor, extraction_policy
-    from fitcheck_backend.extraction.fields import extract_description_fields
     from fitcheck_backend.llm.gateway import ProviderGateway
     from fitcheck_backend.llm.types import ProviderReply
     from fitcheck_backend.llm.pricing import RATE_VERSION
@@ -283,13 +167,9 @@ def ai_extraction(profile_http, monkeypatch):
         async def complete(self, **kwargs):
             calls.append(kwargs)
             source = json.loads(kwargs['messages'][1]['content'])['text']
-            fields = extract_description_fields(source)
-            hourly = 'hourlyRateMin' in fields
-            minimum = fields.get('hourlyRateMin' if hourly else 'fixedBudget')
-            maximum = fields.get('hourlyRateMax' if hourly else 'fixedBudgetMax')
-            payment = None if minimum is None and maximum is None else dict(kind='hourly' if hourly else 'fixed',
-                minimum=minimum, maximum=maximum, currency=fields.get('budgetCurrency'), evidence=source)
-            output = dict(title=source.splitlines()[0][:300], skills=fields['skills'], payment=payment)
+            from payment_evaluation import cases
+            output = next((c['prepared'] for c in cases() if c['source']==source), None)
+            assert output is not None, 'Unexpected test input requires an explicit prepared reply'
             return ProviderReply(json.dumps(output), 100, 40, Decimal('0.00003'), 'USD',
                 cached_input_tokens=0, cache_write_tokens=0, cost_basis='estimated', rate_version=RATE_VERSION,
                 service_tier='default', processing_region='global', response_model='gpt-6-luna')
@@ -366,3 +246,30 @@ def test_older_client_preserves_source_but_new_task_does_not_inherit_it(profile_
     client.put('/v1/draft', headers=headers, json=initial)
     changed = client.put('/v1/draft', headers=headers, json={'vacancy': {**corrected, 'id': 'new-task'}, 'locale': 'en'})
     assert changed.status_code == 200 and 'rawSource' not in changed.json()
+
+
+def test_invalid_payment_exhaustion_preserves_draft_quota_and_provider_cost(profile_http,monkeypatch,ai_extraction):
+    import json
+    from dataclasses import replace
+    from decimal import Decimal
+    from sqlalchemy import select
+    from fitcheck_backend.storage.models import ProviderCall
+    a,client,runtime,_,headers=profile_http
+    adapter=runtime.extraction.text_extractor.__self__.structured.gateway.adapter
+    original=adapter.complete
+    async def invalid(**kwargs):
+        reply=await original(**kwargs)
+        content=json.loads(reply.content);content['payment']['minimum']=999
+        return replace(reply,content=json.dumps(content))
+    monkeypatch.setattr(adapter,'complete',invalid)
+    result=client.post('/v1/extractions',headers=headers,json={'type':'text','text':TEXT})
+    assert result.status_code==200,result.text
+    vacancy=result.json()['vacancy']
+    assert vacancy['title']=='Lead Generation' and vacancy['skills']==['Lead generation','Cold outreach']
+    assert not {'fixedBudget','fixedBudgetMax','budgetCurrency'} & vacancy.keys()
+    assert len(ai_extraction)==2
+    assert client.get('/v1/quota').json()['operations']['extraction']['consumed']==1
+    with unit_of_work(a.engine) as session:
+        calls=session.scalars(select(ProviderCall).where(ProviderCall.operation=='extraction.text')).all()
+        assert len(calls)==2 and all(c.state=='failed' and c.error_code=='invalid_output' for c in calls)
+        assert sum(c.cost for c in calls)==Decimal('0.00006')

@@ -1,0 +1,240 @@
+"""A: literal evidence, arithmetic and structural checks; no NLP assertions."""
+
+import time
+
+import pytest
+from pydantic import ValidationError
+from payment_proofs import proof_payment
+from fitcheck_backend.extraction.payment import Payment, validate_payment
+
+
+def check(source, value):
+    validate_payment(Payment.model_validate(value), source)
+
+
+@pytest.mark.parametrize(
+    "expression,tokens,scales,minimum,maximum,currency,raw",
+    [
+        ("$500–$800", ["500", "800"], None, 500, 800, "USD", ("$", "$")),
+        ("50–80 тыс. ₽", ["50", "80"], [0, 0], 50000, 80000, "RUB", ("₽",)),
+        ("$5–10k", ["5", "10"], [0, 0], 5000, 10000, "USD", ("$",)),
+        ("$500–1k", ["500", "1"], [None, 0], 500, 1000, "USD", ("$",)),
+        ("$5k–$10k", ["5", "10"], [0, 1], 5000, 10000, "USD", ("$", "$")),
+        ("1 000,50 EUR", ["1 000,50"], None, 1000.5, None, "EUR", ("EUR",)),
+        ("USD 1,000.50", ["1,000.50"], None, 1000.5, None, "USD", ("USD",)),
+        ("500", ["500"], None, 500, None, None, ()),
+    ],
+)
+def test_formal_amounts_and_explicit_multiplier_links(
+    expression, tokens, scales, minimum, maximum, currency, raw
+):
+    source = "Build a production API. Budget: " + expression
+    check(
+        source,
+        proof_payment(
+            source,
+            expression,
+            tokens,
+            scales=scales,
+            minimum=minimum,
+            maximum=maximum,
+            currency=currency,
+            currency_tokens=raw,
+        ),
+    )
+
+
+def valid():
+    source = "Build a production API. Budget: $500–$800"
+    return source, proof_payment(
+        source,
+        "$500–$800",
+        ["500", "800"],
+        minimum=500,
+        maximum=800,
+        currency_tokens=("$", "$"),
+    )
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda p: p.update(minimum=501),
+        lambda p: p.update(currency="EUR"),
+        lambda p: p.update(maximum=None),
+        lambda p: p["proof"].update(numbers=[dict(token="500", multiplierIndex=None)]),
+        lambda p: p["proof"]["context"].update(text="invented"),
+        lambda p: p["proof"]["amount"].update(text="$500"),
+        lambda p: p["proof"]["amount"].update(text="$800"),
+        lambda p: p["proof"]["numbers"][0].update(token="50"),
+        lambda p: p["proof"].update(currencies=[]),
+        lambda p: p.update(kind="hourly"),
+        lambda p: p.update(minimum=-1),
+        lambda p: p.update(minimum="500"),
+        lambda p: p["proof"].update(shape="single"),
+        lambda p: p["proof"]["context"].update(occurrence=True),
+    ],
+)
+def test_rejects_tampered_or_incomplete_joint_proofs(mutate):
+    source, p = valid()
+    mutate(p)
+    with pytest.raises((ValueError, ValidationError)):
+        check(source, p)
+
+
+@pytest.mark.parametrize("raw", ["C$", "AU$", "MXN $", "ARS $", "R$", "CAD", "PHP"])
+def test_unsupported_cited_currency_cannot_be_substituted(raw):
+    expression = f"{raw}500"
+    source = "Build an API. Budget: " + expression
+    p = proof_payment(source, expression, ["500"], currency_tokens=(raw,))
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+def test_bare_dollar_cannot_be_cherry_picked_from_a_qualified_unit():
+    source = "Build an API. Budget: C$500"
+    p = proof_payment(source, "$500", ["500"])
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+def test_proof_cannot_borrow_currency_from_another_number():
+    source = "Client spend: $900. Task budget: 500"
+    p = proof_payment(source, "500", ["500"])
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+def test_number_cannot_be_borrowed_from_outside_the_selected_expression():
+    source, p = valid()
+    p["proof"]["numbers"][0]["token"] = "800"
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+@pytest.mark.parametrize(
+    "source", ["Build an API. Budget: -500", "Build an API. Budget: 1500"]
+)
+def test_numeric_fragments_and_negative_sign_cannot_be_omitted(source):
+    p = proof_payment(source, "500", ["500"], currency=None, currency_tokens=())
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+def test_multiplier_must_be_accounted_for_and_arithmetically_correct():
+    source = "Build an API. Budget: $500k"
+    p = proof_payment(source, "$500k", ["500"])
+    with pytest.raises(ValueError):
+        check(source, p)
+    p["proof"]["numbers"][0]["multiplierIndex"] = 0
+    with pytest.raises(ValueError):
+        check(source, p)
+    p["minimum"] = 500000
+    check(source, p)
+
+
+@pytest.mark.parametrize(
+    "prefix", ["$5 " * 6000, " " * 18000], ids=["many-numbers", "long-whitespace"]
+)
+def test_large_source_is_bounded_and_quotes_pin_a_specific_occurrence(prefix):
+    source = prefix + "Budget: $500"
+    p = proof_payment(source, "$500", ["500"], context="Budget: $500")
+    began = time.process_time()
+    check(source, p)
+    assert time.process_time() - began < 1
+
+
+def test_duplicate_amount_occurrence_is_explicitly_pinned():
+    source = "Old: $500. New: $500"
+    p = proof_payment(source, "$500", ["500"], context="New: $500")
+    check(source, p)
+    p["proof"]["amount"]["occurrence"] = 1
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+@pytest.mark.parametrize(
+    "source,expression",
+    [("Build an API. Budget: v500", "500"), ("Build an API. Budget: 500items", "500")],
+)
+def test_alphanumeric_identifiers_are_not_complete_numeric_tokens(source, expression):
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, expression, ["500"], currency=None, currency_tokens=()
+            ),
+        )
+
+
+def test_currency_evidence_cannot_be_a_substring_of_another_word():
+    source = "USDX system. Budget: 500"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "500", ["500"], currency_tokens=("USD",)))
+
+
+def test_period_quote_must_preserve_complete_words():
+    source = "Build an API. Hourly budget: $500"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, "$500", ["500"], kind="hourly", period_quote="Hour"),
+        )
+
+
+def test_formal_per_unit_range_preserves_both_endpoints_without_inferencing_a_period():
+    source = "Build an API. Rate: $25/h–$50/h"
+    p = proof_payment(
+        source,
+        "$25/h–$50/h",
+        ["25", "50"],
+        minimum=25,
+        maximum=50,
+        kind="hourly",
+        period_quote="/h",
+        currency_tokens=("$", "$"),
+    )
+    check(source, p)
+
+
+def test_repeated_formal_units_cannot_hide_a_cropped_range():
+    source = "Build an API. Rate: $25/h–$50/h"
+    p = proof_payment(
+        source, "$25", ["25"], minimum=25, kind="hourly", period_quote="/h"
+    )
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+def test_currency_with_a_direct_link_to_the_selected_amount_is_not_borrowed():
+    source = "Build an API. Budget: 500\nUSD\n5 years experience required."
+    check(source, proof_payment(source, "500", ["500"], currency_tokens=("USD",)))
+
+
+def test_symbol_of_another_amount_outside_the_expression_is_not_forced_into_payment():
+    source = "Fixed budget: 500\n$900 client spend."
+    check(
+        source, proof_payment(source, "500", ["500"], currency=None, currency_tokens=())
+    )
+
+
+def test_multiplier_cannot_be_a_fragment_of_an_alphanumeric_identifier():
+    source = "Build an API. Budget: $5k10"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$5k", ["5"], minimum=5000, scales=[0]))
+
+
+@pytest.mark.parametrize(
+    "raw,currency", [("U SD", "USD"), ("E UR", "EUR"), ("R UB", "RUB")]
+)
+def test_currency_letters_cannot_be_assembled_into_a_different_designation(
+    raw, currency
+):
+    source = f"Build an API. Currency text: {raw}. Budget: 500"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, "500", ["500"], currency=currency, currency_tokens=(raw,)
+            ),
+        )
