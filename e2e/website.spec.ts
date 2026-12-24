@@ -744,6 +744,16 @@ for (const locale of ["en", "ru"] as const) {
       await expect(page.getByLabel(copy.vacancyTitle, { exact: true })).toHaveCount(0)
       await expect(page.getByLabel(copy.vacancySkills, { exact: true })).toHaveCount(0)
       await page.getByLabel(copy.vacancyDescription, { exact: true }).fill(source)
+      // Next's route announcer is another alert outside the application. Keep
+      // that condition deterministic even when hydration timing differs in CI.
+      await page.evaluate(() => {
+        const announcer = document.createElement("div")
+        announcer.setAttribute("role", "alert")
+        announcer.setAttribute("aria-live", "assertive")
+        announcer.textContent = "Route announcement"
+        announcer.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"
+        document.body.append(announcer)
+      })
       let analyses = 0, extractions = 0
       page.on("request", request => {
         if (request.method() !== "POST") return
@@ -759,7 +769,7 @@ for (const locale of ["en", "ru"] as const) {
       await page.getByRole("button", { name: copy.parseText, exact: true }).click()
       await expect(page.getByRole("button", { name: copy.parsingText, exact: true })).toBeDisabled()
       release()
-      await expect(page.getByRole("alert")).toBeVisible()
+      await expect(page.locator("main").getByRole("alert")).toBeVisible()
       await expect(page.getByLabel(copy.vacancyDescription, { exact: true })).toHaveValue(source)
       await page.getByRole("button", { name: copy.retry, exact: true }).click()
       await expect(page.getByRole("heading", { name: copy.reviewTitle })).toBeVisible()
