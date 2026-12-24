@@ -45,6 +45,36 @@ def test_text_extraction_returns_editable_vacancy_and_preserves_draft(profile_ht
         dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
     ('Build a production API. Budget: AU$500',
         dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
+    ('Build a production API.\nПочасовая ставка:\nот 2000 до 3000 ₽',
+        dict(kind='hourly', minimum=2000, maximum=3000, currency='RUB', evidence='2000'),
+        dict(hourlyRateMin=2000, hourlyRateMax=3000, budgetCurrency='RUB')),
+    ('Build a production API.\nPay per month:\n$500',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
+    ('Build a production API. Budget: 500–800 USD.',
+        dict(kind='fixed', minimum=500, maximum=800, currency='USD', evidence='500'),
+        dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD')),
+    ('Build a production API. Budget: 500 EUR.',
+        dict(kind='fixed', minimum=500, maximum=None, currency='EUR', evidence='500'),
+        dict(fixedBudget=500, budgetCurrency='EUR')),
+    ('Build a production API. Budget: 500 RUB.',
+        dict(kind='fixed', minimum=500, maximum=None, currency='RUB', evidence='500'),
+        dict(fixedBudget=500, budgetCurrency='RUB')),
+    ('Build a dashboard with a $500 budget.',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
+        dict(fixedBudget=500, budgetCurrency='USD')),
+    ('Budget: $500\nAPI integration required for the sales team.',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
+        dict(fixedBudget=500, budgetCurrency='USD')),
+    ('Build a production API. Budget: USD 500k',
+        dict(kind='fixed', minimum=500000, maximum=None, currency='USD', evidence='500'),
+        dict(fixedBudget=500000, budgetCurrency='USD')),
+    ('Build a production API. Budget: $5k–$10k',
+        dict(kind='fixed', minimum=5000, maximum=10000, currency='USD', evidence='$5'),
+        dict(fixedBudget=5000, fixedBudgetMax=10000, budgetCurrency='USD')),
+    ('Build a production API. Budget: USD 500k',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='500'), {}),
+    ('Build a production API. Budget: $5k–$10k',
+        dict(kind='fixed', minimum=5, maximum=None, currency='USD', evidence='$5'), {}),
 ])
 def test_review_payment_examples_through_http(profile_http, monkeypatch, ai_extraction, mode, source, payment, expected):
     import json
@@ -57,7 +87,7 @@ def test_review_payment_examples_through_http(profile_http, monkeypatch, ai_extr
 
     async def captured(**kwargs):
         ai_extraction.append(kwargs)
-        # An unsupported currency requires a corrected second provider reply.
+        # Invalid payment requires a corrected second provider reply.
         output = dict(title='Build API', skills=['Python'], payment=payment if len(ai_extraction) == 1 else None)
         return ProviderReply(json.dumps(output), 100, 40, None, None)
 

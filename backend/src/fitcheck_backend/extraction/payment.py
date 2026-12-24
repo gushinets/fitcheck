@@ -1,6 +1,7 @@
 """Ground payment in complete amount tokens and explicit payment labels."""
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from decimal import Decimal
 import re
 import unicodedata
 
@@ -10,6 +11,7 @@ from .fields import NUMBER, BID_LABEL, UNSUPPORTED_PERIOD, amount, currency
 # whitespace run cannot repeatedly backtrack through an optional money prefix.
 TOKEN = re.compile(rf'(?P<number>{NUMBER})|(?P<word>[^\W\d_]+\.?)|(?P<symbol>\S)')
 RANGE = re.compile(r'\s*(?:[-–—]|to|до)\s*', re.I)
+MULTIPLIERS = {'k': 1000, 'тыс': 1000, 'm': 1000000, 'млн': 1000000}
 HOURLY_PAYMENT = re.compile(
     r'\bhourly\s+(?:rate|budget|pay|payment)\b|\bhourly(?=\s*:|\s*[$€₽]|\s+\d)'
     r'|per\s+hour|/\s*(?:h\b|hr\b|hour\b|час)|(?:в|за)\s+час|почасов\w*', re.I)
@@ -19,8 +21,10 @@ PAYMENT_LABEL = re.compile(
     r'|\b(?:budget|payment|price|salary)\b|\brate(?=\s*:)|\bhourly(?=\s*:)'
     r'|(?:почасов\w*\s+)?(?:бюджет|ставка|оплата)', re.I)
 FACT_LABEL = re.compile(EXCLUDED.pattern + '|' + PAYMENT_LABEL.pattern, re.I)
-LABEL_ONLY = re.compile(rf'(?:{FACT_LABEL.pattern}|hourly|rate)\s*:?\s*', re.I)
-PERIOD_ONLY = re.compile(r'(?:per\s+(?:hour|day|week|month|year)|/\s*(?:h|hr|hour|час)|(?:в|за)\s+(?:час|день|неделю|месяц|год))\s*[.!]?\s*', re.I)
+PAYMENT_PERIOD = r'(?:per\s+(?:hour|day|week|month|year)|/\s*(?:h|hr|hour|час)|(?:в|за)\s+(?:час|день|неделю|месяц|год))'
+LABEL_ONLY = re.compile(rf'(?:{FACT_LABEL.pattern}|hourly|rate|pay)(?:\s+{PAYMENT_PERIOD})?\s*:?\s*', re.I)
+PERIOD_ONLY = re.compile(rf'{PAYMENT_PERIOD}\s*[.!]?\s*', re.I)
+AMOUNT_LEAD = re.compile(r'\s*(?:(?:from|starting\s+at|up\s+to|от|до)\b\s*)?', re.I)
 # Preserve decimal separators and the period in currency/statistic abbreviations.
 BOUNDARY = re.compile(r'\n|[;!?]|(?<!руб)(?<!avg)[.,](?=\s|$)', re.I)
 
@@ -49,11 +53,12 @@ def _currency_at(tokens, index):
         word = token.text.rstrip('.')
         # Currency-qualified dollar signs are one unit: C$/AU$ are not USD.
         if (index + 1 < len(tokens) and tokens[index + 1].text == '$'
+                and (token.end == tokens[index + 1].start or (len(word) == 3 and word.isupper()))
                 and word.isascii() and 1 <= len(word) <= 3
                 and (word.isupper() or word.upper() in {'US', 'USD', 'CA', 'CAD', 'C', 'AU', 'AUD', 'A', 'NZ', 'NZD', 'HK', 'SG'})):
             return index + 2, word.upper() + '$'
-        if currency(token.text) is not None or (word.isascii() and len(word) == 3 and word.isupper()):
-            return index + 1, token.text
+        if currency(word) is not None or (word.isascii() and len(word) == 3 and word.isupper()):
+            return index + 1, word
     elif token.kind == 'symbol' and (token.text in {'$', '€', '₽'} or unicodedata.category(token.text) == 'Sc'):
         return index + 1, token.text
     return None
@@ -65,17 +70,30 @@ def _amounts(source):
         if token.kind != 'number':
             continue
         start, end, currencies = token.start, token.end, []
+        # A currency belongs to the amount on its line, not an acronym in the
+        # adjacent requirement. Short dollar qualifiers must be contiguous;
+        # explicit three-letter codes can also precede a spaced dollar sign.
         for before in (index - 2, index - 1):
             prefix = _currency_at(tokens, before)
-            if prefix is not None and prefix[0] == index:
+            if (prefix is not None and prefix[0] == index
+                    and not re.search(r'[\r\n]', source[tokens[before].end:token.start])):
                 start = tokens[before].start
                 currencies.append(prefix[1])
                 break
-        suffix = _currency_at(tokens, index + 1)
-        if suffix is not None:
+        value = amount(token.text)
+        following = index + 1
+        if following < len(tokens):
+            unit = tokens[following]
+            multiplier = MULTIPLIERS.get(unit.text.rstrip('.').casefold())
+            if multiplier and not re.search(r'[\r\n]', source[token.end:unit.start]):
+                value = float(Decimal(str(value)) * multiplier)
+                end = unit.end
+                following += 1
+        suffix = _currency_at(tokens, following)
+        if suffix is not None and not re.search(r'[\r\n]', source[end:tokens[following].start]):
             end = tokens[suffix[0] - 1].end
             currencies.append(suffix[1])
-        yield _Amount(start, end, amount(token.text), tuple(currencies))
+        yield _Amount(start, end, value, tuple(currencies))
 
 
 def _prices(source):
@@ -104,12 +122,12 @@ class _Contexts:
         self.bounds = sorted({0, len(source), *(m.end() for m in BOUNDARY.finditer(source)),
             *(m.start() for m in FACT_LABEL.finditer(source))})
         self.previous = []
-        self.labels, self.periods, self.first, self.anchors = {}, {}, {}, {}
+        self.labels, self.periods, self.anchors, self.amount_starts = {}, {}, {}, {}
         previous = None
         for index, (start, end) in enumerate(zip(self.bounds, self.bounds[1:])):
             text = source[start:end]
             self.previous.append(previous)
-            self.first[index] = start + len(text) - len(text.lstrip())
+            self.amount_starts[index] = start + AMOUNT_LEAD.match(text).end()
             self.labels[index] = bool(LABEL_ONLY.fullmatch(text.strip()))
             self.periods[index] = bool(PERIOD_ONLY.fullmatch(text.strip()))
             self.anchors[index] = self.anchors[previous] if self.labels[index] and previous is not None and self.labels[previous] else index
@@ -123,7 +141,7 @@ class _Contexts:
         previous = self.previous[left]
         # An isolated label applies to the value on the next (possibly blank)
         # line, including excluded statistics such as "Average bid:".
-        if previous is not None and self.labels[previous] and start == self.first[left]:
+        if previous is not None and self.labels[previous] and start == self.amount_starts[left]:
             left = self.anchors[previous]
         if right < len(self.bounds) - 1 and self.periods[right]:
             right += 1
