@@ -95,6 +95,7 @@ it('test_result_first_view_not_recounted_by_rerender', async () => {
     fireEvent.click(await screen.findByText('review'));
     fireEvent.click(await screen.findByText('analyze'));
     await screen.findByText('result 82');
+    await waitFor(() => expect(names().filter(n => n === 'analysis_result_viewed')).toHaveLength(1));
     view.rerender(<WebsiteApp repository={repository} api={api} metricsEnabled/>);
     fireEvent.click(screen.getByText('feedback'));
     expect(names().filter(n => n === 'analysis_result_viewed')).toHaveLength(1);
@@ -187,7 +188,7 @@ it('legacy injected APIs remain unlinked and produce no fabricated server succes
     await screen.findByText('result 82');
     const [entry] = (await repository.loadSnapshot()).history;
     expect(entry.providerOperationId).toBeUndefined();
-    expect(metrics.track).toHaveBeenCalledWith('analysis_result_viewed', { flow: 'account', resultId: entry.id, predictedScore: 82 }, {});
+    await waitFor(() => expect(metrics.track).toHaveBeenCalledWith('analysis_result_viewed', { flow: 'account', resultId: entry.id, predictedScore: 82 }, {}));
     expect(names()).not.toContain('analysis_finished');
 });
 it('pending analysis after deletion cannot associate its result with the rotated visitor', async () => {
