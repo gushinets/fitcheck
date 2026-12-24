@@ -16,6 +16,7 @@ DOLLAR_QUALIFIERS = {
     'US': 'USD', 'USD': 'USD', 'C': 'CAD', 'CA': 'CAD', 'CAD': 'CAD',
     'A': 'AUD', 'AU': 'AUD', 'AUD': 'AUD', 'NZ': 'NZD', 'NZD': 'NZD',
     'HK': 'HKD', 'HKD': 'HKD', 'SG': 'SGD', 'SGD': 'SGD',
+    'R': 'BRL',
 }
 
 
@@ -54,6 +55,10 @@ def _currency_at(tokens, index):
         code = word.upper()
         if index + 1 < len(tokens) and tokens[index + 1].text == '$':
             qualifier = DOLLAR_QUALIFIERS.get(code)
+            if qualifier is None and (currency(word) or (word.isupper() and word in ISO_CURRENCY_CODES)):
+                qualifier = currency(word) or word
+            if qualifier is None and token.end == tokens[index + 1].start and word.isascii() and 1 <= len(word) <= 3:
+                qualifier = code + '$'  # Preserve an unknown qualified dollar; never fall back to USD.
             # A/a separated from $ is an English article. A$ is AUD.
             if qualifier and (code != 'A' or token.end == tokens[index + 1].start):
                 return index + 2, qualifier
@@ -67,6 +72,20 @@ def _currency_at(tokens, index):
     elif token.kind == 'symbol' and unicodedata.category(token.text) == 'Sc':
         return index + 1, currency(token.text) or token.text
     return None
+
+
+def currency_line(text):
+    """Only a complete currency unit can declare a currency on its own line."""
+    tokens = [Token(m.start(), m.end(), m[0], m.lastgroup) for m in TOKEN.finditer(text.strip())]
+    unit = _currency_at(tokens, 0)
+    return unit[1] if unit is not None and unit[0] == len(tokens) else None
+
+
+def _whole_line(source, start, end):
+    before = source[source.rfind('\n', 0, start) + 1:start]
+    following = source.find('\n', end)
+    after = source[end:following if following >= 0 else len(source)]
+    return not before.strip() and not after.strip()
 
 
 def _amounts(source):
@@ -91,8 +110,10 @@ def _amounts(source):
                 following += 1
         suffix = _currency_at(tokens, following)
         if suffix is not None:
-            end = tokens[suffix[0] - 1].end
-            codes.append(suffix[1])
+            unit_end = tokens[suffix[0] - 1].end
+            if '\n' not in source[end:tokens[following].start] or _whole_line(source, tokens[following].start, unit_end):
+                end = unit_end
+                codes.append(suffix[1])
         yield Amount(start, end, Decimal(str(amount(token.text))), multiplier, tuple(codes))
 
 

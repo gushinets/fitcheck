@@ -19,12 +19,13 @@ def validate_payment(payment, source):
         witness = bisect_right(evidence_ends, price.start)
         if witness == len(evidence) or evidence[witness].start() >= price.end:
             continue
-        (excluded, hourly, labelled), context_start = contexts.rules(price.start, price.end)
+        (excluded, hourly, labelled), context_start, declared_currencies = contexts.rules(price.start, price.end)
         if excluded or (payment.kind == 'hourly') != hourly:
             continue
-        if price.currencies != expected_currencies:
+        currencies = price.currencies | declared_currencies
+        if currencies != expected_currencies:
             continue
-        if not price.currencies and not labelled:
+        if not currencies and not labelled:
             continue
         if price.maximum is not None:
             if (payment.minimum, payment.maximum) == (price.minimum, price.maximum):

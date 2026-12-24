@@ -220,3 +220,58 @@ def test_unsupported_currency_on_its_own_line_cannot_be_omitted(code):
     for guessed in [None, 'USD']:
         with pytest.raises(ValueError):
             validate_payment(payment(maximum=800, currency=guessed), f'Build an API. Budget: 500–800\n{code}')
+
+
+@pytest.mark.parametrize('previous', ['Hourly rate:', 'Average bid:', 'Client spend:', 'per hour'])
+@pytest.mark.parametrize('current,kind', [('Fixed budget:', 'fixed'), ('Hourly rate:', 'hourly')])
+def test_current_payment_label_overrides_a_previous_isolated_label(previous, current, kind):
+    source = f'Build an API.\n{previous}\n{current} $500'
+    validate_payment(payment(kind=kind, evidence='$500'), source)
+    with pytest.raises(ValueError):
+        validate_payment(payment(kind='hourly' if kind == 'fixed' else 'fixed', evidence='$500'), source)
+
+
+@pytest.mark.parametrize('period', ['per hour', '/hr', 'в час', 'за час'])
+@pytest.mark.parametrize('lead', ['', 'approximately ', 'about '])
+@pytest.mark.parametrize('layout', ['{period}\n{lead}$25–50', '{period}\nUSD\n{lead}25–50'])
+def test_period_before_amount_defines_hourly_pay(period, lead, layout):
+    source = 'Build an API.\n' + layout.format(period=period, lead=lead)
+    validate_payment(payment(kind='hourly', minimum=25, maximum=50, evidence='25'), source)
+    with pytest.raises(ValueError):
+        validate_payment(payment(minimum=25, maximum=50, evidence='25'), source)
+
+
+@pytest.mark.parametrize('code', ['MXN', 'ARS', 'GBP', 'JPY', 'PHP', 'BRL', 'R'])
+@pytest.mark.parametrize('gap', ['', ' ', '\n'])
+def test_explicit_foreign_code_with_dollar_sign_cannot_become_usd(code, gap):
+    for guessed in ['USD', None]:
+        with pytest.raises(ValueError):
+            validate_payment(payment(currency=guessed, evidence='$500'), f'Build an API. Budget: {code}{gap}$500')
+
+
+@pytest.mark.parametrize('requirements', ['PHP experience is required.', 'PHP developer needed.', 'PHP and SQL integration.'])
+def test_currency_named_technology_in_next_requirement_is_not_a_money_unit(requirements):
+    validate_payment(payment(evidence='$500'), f'Budget: $500\n{requirements}')
+
+
+@pytest.mark.parametrize('code', ['PHP', 'USD', 'EUR', 'RUB', 'CAD'])
+def test_standalone_currency_line_remains_a_money_unit(code):
+    source = f'Build an API. Budget: 500\n{code}'
+    if code in {'USD', 'EUR', 'RUB'}:
+        validate_payment(payment(currency=code), source)
+    for guessed in ([None, 'USD'] if code not in {'USD', 'EUR', 'RUB'} else [None]):
+        with pytest.raises(ValueError):
+            validate_payment(payment(currency=guessed), source)
+
+
+@pytest.mark.parametrize('label,kind', [('Fixed budget:', 'fixed'), ('Hourly rate:', 'hourly')])
+@pytest.mark.parametrize('layout', ['USD\n{label}\nabout 500', '{label}\nUSD\nabout 500'])
+def test_currency_and_payment_kind_have_independent_metadata_scope(label, kind, layout):
+    source = 'Build an API.\n' + layout.format(label=label)
+    validate_payment(payment(kind=kind), source)
+
+
+@pytest.mark.parametrize('qualifier', ['RD', 'NT', 'MX', 'BZ'])
+def test_unknown_compact_dollar_qualifier_is_not_a_bare_us_dollar(qualifier):
+    with pytest.raises(ValueError):
+        validate_payment(payment(evidence='$500'), f'Build an API. Budget: {qualifier}$500')
