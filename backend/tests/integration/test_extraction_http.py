@@ -27,6 +27,52 @@ def test_text_extraction_returns_editable_vacancy_and_preserves_draft(profile_ht
     assert client.get('/v1/draft').json()['vacancy'] == vacancy
 
 
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('source,payment,expected', [
+    ('Build a production API. Бюджет от 50 000 до 80 000 ₽',
+        dict(kind='fixed', minimum=50000, maximum=80000, currency='RUB', evidence='50 000'),
+        dict(fixedBudget=50000, fixedBudgetMax=80000, budgetCurrency='RUB')),
+    ('Build a production API. Budget: $500 to $800',
+        dict(kind='fixed', minimum=500, maximum=800, currency='USD', evidence='$500'),
+        dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD')),
+    ('Build a production API.\nHourly rate:\n$25–50',
+        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='$25'),
+        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
+    ('Build a dashboard that analyzes hourly sales trends for a budget of $500.',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'),
+        dict(fixedBudget=500, budgetCurrency='USD')),
+    ('Build a production API. Budget: C$500',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
+    ('Build a production API. Budget: AU$500',
+        dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500'), {}),
+])
+def test_review_payment_examples_through_http(profile_http, monkeypatch, ai_extraction, mode, source, payment, expected):
+    import json
+    from fitcheck_backend.llm.types import ProviderReply
+    from test_guest_sessions_http import guest
+    _, client, runtime, _, headers = profile_http
+    if mode == 'guest':
+        session, _ = guest(client)
+        headers = {'Origin': WEB, 'X-CSRF-Token': session['csrfToken']}
+
+    async def captured(**kwargs):
+        ai_extraction.append(kwargs)
+        # An unsupported currency requires a corrected second provider reply.
+        output = dict(title='Build API', skills=['Python'], payment=payment if len(ai_extraction) == 1 else None)
+        return ProviderReply(json.dumps(output), 100, 40, None, None)
+
+    adapter = runtime.extraction.text_extractor.__self__.structured.gateway.adapter
+    monkeypatch.setattr(adapter, 'complete', captured)
+    result = client.post('/v1/extractions', params={'mode': mode}, headers=headers,
+        json={'type': 'text', 'text': source})
+    assert result.status_code == 200, result.text
+    vacancy = result.json()['vacancy']
+    money_keys = {'fixedBudget', 'fixedBudgetMax', 'hourlyRateMin', 'hourlyRateMax', 'budgetCurrency'}
+    assert {key: vacancy[key] for key in money_keys if key in vacancy} == expected
+    assert vacancy['description'] == source
+    assert len(ai_extraction) == (1 if expected else 2)
+
+
 def test_url_extraction_preserves_final_source_and_competition(profile_http, monkeypatch):
     from fitcheck_backend.extraction.network import PublicPageResponse
     _, client, runtime, _, headers = profile_http

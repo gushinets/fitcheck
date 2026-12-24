@@ -38,6 +38,15 @@ def extract(source, replies):
     ('Improve conversion rate. Fixed budget: $500.',
         dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='Fixed budget: $500'),
         dict(fixedBudget=500, budgetCurrency='USD')),
+    ('Build a production API. Бюджет от 50 000 до 80 000 ₽',
+        dict(kind='fixed', minimum=50000, maximum=80000, currency='RUB', evidence='50 000'),
+        dict(fixedBudget=50000, fixedBudgetMax=80000, budgetCurrency='RUB')),
+    ('Build a production API. Budget: $500 to $800',
+        dict(kind='fixed', minimum=500, maximum=800, currency='USD', evidence='$500'),
+        dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD')),
+    ('Build a production API.\nHourly rate:\n$25–50',
+        dict(kind='hourly', minimum=25, maximum=50, currency='USD', evidence='$25'),
+        dict(hourlyRateMin=25, hourlyRateMax=50, budgetCurrency='USD')),
     ('Build a dashboard for the operations team. No budget stated.', None, {}),
     ('Создайте интеграцию CRM для отдела продаж. Бюджет обсудим.', None, {}),
 ])
@@ -54,6 +63,8 @@ def test_text_draft_preserves_source_payment_and_metering(source, payment, expec
 
 
 @pytest.mark.parametrize('source,payment', [
+    ('Build an API. Budget: C$500.', dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500')),
+    ('Build an API. Budget: AU$500.', dict(kind='fixed', minimum=500, maximum=None, currency='USD', evidence='$500')),
     ('Build an API. Fixed budget: $500.', dict(kind='hourly', minimum=500, maximum=None, currency='USD', evidence='Fixed budget: $500')),
     ('Build an API. Fixed budget: $500.', dict(kind='fixed', minimum=900, maximum=None, currency='USD', evidence='Fixed budget: $500')),
     ('Build an API. Fixed budget: $500.', dict(kind='fixed', minimum=500, maximum=None, currency='EUR', evidence='Fixed budget: $500')),
