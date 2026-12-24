@@ -275,3 +275,41 @@ def test_currency_and_payment_kind_have_independent_metadata_scope(label, kind, 
 def test_unknown_compact_dollar_qualifier_is_not_a_bare_us_dollar(qualifier):
     with pytest.raises(ValueError):
         validate_payment(payment(evidence='$500'), f'Build an API. Budget: {qualifier}$500')
+
+
+@pytest.mark.parametrize('unit,currency', [('USD per hour', 'USD'), ('₽ в час', 'RUB'), ('USD/hr', 'USD'),
+    ('per hour EUR', 'EUR'), ('EUR /hr', 'EUR')])
+@pytest.mark.parametrize('layout', ['Budget: 25–50\n{unit}', '{unit}\nBudget: 25–50', 'Hourly rate:\n{unit}\nabout 25–50'])
+def test_currency_and_period_form_one_metadata_unit(unit, currency, layout):
+    source = 'Build an API.\n' + layout.format(unit=unit)
+    validate_payment(payment(kind='hourly', minimum=25, maximum=50, currency=currency, evidence='25'), source)
+    for guessed in [None, currency]:
+        with pytest.raises(ValueError):
+            validate_payment(payment(minimum=25, maximum=50, currency=guessed, evidence='25'), source)
+
+
+@pytest.mark.parametrize('owner', ['Client spend:', 'Average bid:', 'Hourly rate:', 'Fixed budget:'])
+@pytest.mark.parametrize('unit', ['USD', 'USD per hour', 'USD/hr'])
+@pytest.mark.parametrize('layout', ['{owner}\n{unit}\nFixed budget: 500', '{owner}\n{unit}\nFixed budget:\nabout 500',
+    '{owner} $900\n{unit}\nFixed budget: 500', '{owner}\n$900\n{unit}\nFixed budget: 500'])
+def test_currency_owned_by_previous_fact_cannot_leak_to_new_budget(owner, unit, layout):
+    source = 'Build an API.\n' + layout.format(owner=owner, unit=unit)
+    validate_payment(payment(currency=None), source)
+    with pytest.raises(ValueError):
+        validate_payment(payment(), source)
+
+
+@pytest.mark.parametrize('requirements', ['integration for the sales team', 'backend for our shop', 'experience required',
+    'and React integration', 'project for the sales team'])
+def test_php_modifier_of_technical_prose_is_not_a_currency(requirements):
+    validate_payment(payment(evidence='$500'), f'Build a $500 PHP {requirements}.')
+
+
+@pytest.mark.parametrize('source', ['Budget: 500 PHP', 'Budget: $500 PHP', 'Budget: $500 PHP per hour',
+    'Budget: $500 PHP for the project', 'Budget: PHP 500', 'Budget: 500\nPHP', 'Budget: 500\nPHP per hour',
+    'Budget: $500 PHP\nBuild an API for the shop.', 'Budget: $500 PHP only', 'Budget: $500 PHP total',
+    'Budget: $500 PHP payment'])
+def test_real_philippine_peso_units_remain_unsupported(source):
+    for guessed in [None, 'USD']:
+        with pytest.raises(ValueError):
+            validate_payment(payment(currency=guessed), 'Build an API.\n' + source)

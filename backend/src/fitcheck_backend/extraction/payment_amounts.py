@@ -6,6 +6,7 @@ import unicodedata
 
 from .currency_codes import ISO_CURRENCY_CODES
 from .fields import NUMBER, amount, currency
+from .payment_periods import PERIOD_ONLY, PERIOD_PREFIX
 
 # Every alternative starts with a non-whitespace character, without an optional
 # whitespace prefix that could backtrack at every offset of a whitespace run.
@@ -18,6 +19,12 @@ DOLLAR_QUALIFIERS = {
     'HK': 'HKD', 'HKD': 'HKD', 'SG': 'SGD', 'SGD': 'SGD',
     'R': 'BRL',
 }
+TECHNOLOGY_HEADS = frozenset({
+    'integration', 'integrations', 'backend', 'developer', 'developers', 'development',
+    'experience', 'project', 'projects', 'application', 'applications', 'app', 'apps',
+    'website', 'websites', 'code', 'coding', 'programming', 'api', 'apis', 'framework',
+    'интеграция', 'разработчик', 'разработка', 'проект', 'приложение', 'сайт', 'бэкенд',
+})
 
 
 @dataclass(frozen=True)
@@ -44,6 +51,12 @@ class Price:
     minimum: float
     maximum: float | None
     currencies: frozenset[str]
+
+
+@dataclass(frozen=True)
+class UnitLine:
+    currency: str | None
+    period: str | None
 
 
 def _currency_at(tokens, index):
@@ -74,18 +87,56 @@ def _currency_at(tokens, index):
     return None
 
 
-def currency_line(text):
-    """Only a complete currency unit can declare a currency on its own line."""
-    tokens = [Token(m.start(), m.end(), m[0], m.lastgroup) for m in TOKEN.finditer(text.strip())]
+def unit_line(text):
+    """Parse a whole currency/period declaration, in either order."""
+    text = text.strip().rstrip(':')
+    tokens = [Token(m.start(), m.end(), m[0], m.lastgroup) for m in TOKEN.finditer(text)]
     unit = _currency_at(tokens, 0)
-    return unit[1] if unit is not None and unit[0] == len(tokens) else None
+    if unit is not None:
+        rest = text[tokens[unit[0] - 1].end:].strip()
+        if not rest or PERIOD_ONLY.fullmatch(rest):
+            return UnitLine(unit[1], rest or None)
+    period = PERIOD_PREFIX.match(text)
+    if period:
+        rest = text[period.end():].strip().rstrip('.!?')
+        if not rest:
+            return UnitLine(None, period[0])
+        remaining = [Token(m.start(), m.end(), m[0], m.lastgroup) for m in TOKEN.finditer(rest)]
+        unit = _currency_at(remaining, 0)
+        if unit is not None and unit[0] == len(remaining):
+            return UnitLine(unit[1], period[0])
+    return None
+
+
+def currency_line(text):
+    unit = unit_line(text)
+    return unit.currency if unit else None
 
 
 def _whole_line(source, start, end):
-    before = source[source.rfind('\n', 0, start) + 1:start]
+    beginning = source.rfind('\n', 0, start) + 1
     following = source.find('\n', end)
-    after = source[end:following if following >= 0 else len(source)]
-    return not before.strip() and not after.strip()
+    return unit_line(source[beginning:following if following >= 0 else len(source)]) is not None
+
+
+def _technology_suffix(source, tokens, start, end, has_currency):
+    # PHP can modify a technology noun phrase after an already denominated
+    # amount. A terminal PHP unit, or one followed by financial grammar, still
+    # denotes pesos. This does not turn a bare "500 PHP" into currency-less pay.
+    if not has_currency or tokens[start].text != 'PHP' or end >= len(tokens):
+        return False
+    following = tokens[end]
+    if '\n' in source[tokens[end - 1].end:following.start]:
+        return False
+    if following.kind != 'word':
+        return False
+    if _currency_at(tokens, end) is not None:
+        return False
+    head = following.text.rstrip('.').casefold()
+    if head == 'and':
+        return (_currency_at(tokens, end + 1) is None and end + 2 < len(tokens)
+            and tokens[end + 2].text.rstrip('.').casefold() in TECHNOLOGY_HEADS)
+    return head in TECHNOLOGY_HEADS
 
 
 def _amounts(source):
@@ -109,7 +160,7 @@ def _amounts(source):
                 end = unit.end
                 following += 1
         suffix = _currency_at(tokens, following)
-        if suffix is not None:
+        if suffix is not None and not _technology_suffix(source, tokens, following, suffix[0], bool(codes)):
             unit_end = tokens[suffix[0] - 1].end
             if '\n' not in source[end:tokens[following].start] or _whole_line(source, tokens[following].start, unit_end):
                 end = unit_end

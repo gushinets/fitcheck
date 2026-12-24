@@ -2,22 +2,18 @@
 from bisect import bisect_left, bisect_right
 import re
 
-from .fields import BID_LABEL, UNSUPPORTED_PERIOD
+from .fields import BID_LABEL
+from .payment_periods import NON_HOURLY_PERIOD, HOURLY_PAYMENT, PAYMENT_PERIOD, PERIOD_ONLY
 from .payment_amounts import currency_line
 
-NON_HOURLY_PERIOD = re.compile(UNSUPPORTED_PERIOD.pattern + r'|за\s+(?:день|неделю|месяц|год)\b', re.I)
-HOURLY_PAYMENT = re.compile(
-    r'\bhourly\s+(?:rate|budget|pay|payment)\b|\bhourly(?=\s*:|\s*[$€₽]|\s+\d)'
-    r'|per\s+hour|/\s*(?:h\b|hr\b|hour\b|час)|(?:в|за)\s+час|почасов\w*', re.I)
 EXCLUDED = re.compile(r'client\s+spend|расходы?\s+клиента|потрачено\s+клиентом|' + BID_LABEL, re.I)
 PAYMENT_LABEL = re.compile(
     r'\b(?:hourly|fixed|monthly|weekly|daily|yearly|annual)\s+(?:rate|budget|pay|payment|price|salary)\b'
     r'|\b(?:budget|payment|price|salary)\b|\brate(?=\s*:)|\bhourly(?=\s*:)'
     r'|(?:почасов\w*\s+)?(?:бюджет|ставка|оплата)', re.I)
 FACT_LABEL = re.compile(EXCLUDED.pattern + '|' + PAYMENT_LABEL.pattern, re.I)
-PAYMENT_PERIOD = rf'(?:per\s+hour|/\s*(?:h|hr|hour|час)|(?:в|за)\s+час|{NON_HOURLY_PERIOD.pattern})'
+EXPLICIT_KIND = re.compile(r'\bfixed\b|фиксирован\w*|' + HOURLY_PAYMENT.pattern + '|' + NON_HOURLY_PERIOD.pattern, re.I)
 LABEL_ONLY = re.compile(rf'(?:{FACT_LABEL.pattern}|hourly|rate|pay)(?:\s+{PAYMENT_PERIOD})?\s*:?\s*', re.I)
-PERIOD_ONLY = re.compile(rf'{PAYMENT_PERIOD}\s*[.!]?\s*', re.I)
 # Preserve decimal separators and the period in currency/statistic abbreviations.
 BOUNDARY = re.compile(r'\n|[;!?]|(?<!руб)(?<!avg)[.,](?=\s|$)', re.I)
 
@@ -35,6 +31,7 @@ class PaymentContexts:
         self.previous = []
         self.labels, self.periods, self.anchors, self.facts, self.units, self.metadata = {}, {}, {}, {}, {}, {}
         self.currency_anchors = {}
+        self.owners, self.explicit_kinds, self.blanks = {}, {}, {}
         previous = None
         for index, (start, end) in enumerate(zip(self.bounds, self.bounds[1:])):
             text = source[start:end]
@@ -43,18 +40,31 @@ class PaymentContexts:
             self.periods[index] = bool(PERIOD_ONLY.fullmatch(text.strip()))
             self.units[index] = currency_line(text)
             self.facts[index] = bool(FACT_LABEL.search(text))
+            self.explicit_kinds[index] = bool(EXPLICIT_KIND.search(text))
+            self.blanks[index] = not text.strip()
             self.metadata[index] = bool(self.labels[index] or self.periods[index] or self.units[index])
             # A new complete label replaces the old label. The split heading
             # "Hourly\nrate:" remains one heading, with an untyped final word.
             complete_fact = self.facts[index] and text.strip().rstrip(':').casefold() != 'rate'
-            self.anchors[index] = (self.anchors[previous] if self.metadata[index] and not complete_fact
-                and previous is not None and self.metadata[previous] else index)
-            self.currency_anchors[index] = (self.currency_anchors[previous] if self.metadata[index]
-                and previous is not None and self.metadata[previous] else index)
+            inherited = previous is not None and self.metadata[previous]
+            previous_owner = self.owners[previous] if previous is not None else None
+            anonymous_prelude = inherited and previous_owner is None
+            self.owners[index] = index if complete_fact else previous_owner if self.metadata[index] or re.search(r'\d', text) else None
+            self.anchors[index] = (self.anchors[previous] if self.metadata[index] and inherited
+                and (not complete_fact or (anonymous_prelude and not self.explicit_kinds[index])) else index)
+            if self.metadata[index] and not complete_fact and not inherited and previous_owner is not None:
+                self.anchors[index] = previous_owner
+            self.currency_anchors[index] = (self.currency_anchors[previous] if self.metadata[index] and inherited
+                and (not complete_fact or anonymous_prelude) else index)
             if text.strip():
                 previous = index
         self.cache = {}
         self.currency_cache = {}
+        count = len(self.bounds) - 1
+        self.affix_ends = list(range(count + 1))
+        for index in reversed(range(count)):
+            if self.periods[index] or self.units[index] or self.blanks[index]:
+                self.affix_ends[index] = self.affix_ends[index + 1]
 
     def rules(self, start, end):
         left = bisect_right(self.bounds, start) - 1
@@ -64,11 +74,12 @@ class PaymentContexts:
         # An isolated label governs the whole following value clause, including
         # prose before an amount. New facts still start a separate clause.
         if previous is not None and self.metadata[previous]:
-            currency_left = self.currency_anchors[previous]
-            if not self.facts[left]:
+            anonymous_prelude = self.owners[previous] is None
+            if not self.facts[left] or anonymous_prelude:
+                currency_left = self.currency_anchors[previous]
+            if not self.facts[left] or (anonymous_prelude and not self.explicit_kinds[left]):
                 left = self.anchors[previous]
-        if right < len(self.bounds) - 1 and (self.periods[right] or self.units[right]):
-            right += 1
+        right = self.affix_ends[right]
         key = left, right
         if key not in self.cache:
             self.cache[key] = context_rules(self.source[self.bounds[left]:self.bounds[right]])
