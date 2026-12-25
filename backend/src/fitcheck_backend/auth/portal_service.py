@@ -98,15 +98,16 @@ class PortalSessions:
 
     def owner_for(self, scope: PortalScope, portal_user: UUID) -> LocalOwner:
         with unit_of_work(self.engine) as db:
-            return self._owner_for(db, _scope_key(scope, portal_user))
+            owner, _ = self._owner_for(db, _scope_key(scope, portal_user))
+            return owner
 
-    def _owner_for(self, db, key: dict) -> LocalOwner:
+    def _owner_for(self, db, key: dict) -> tuple[LocalOwner, bool]:
         db.execute(insert(PortalPolicyFloor).values(**key, revision=0).on_conflict_do_nothing())
         db.get(PortalPolicyFloor, key, with_for_update=True)
         mapping = db.get(PortalUser, key)
         if mapping is not None:
             user = db.get(User, mapping.user_id)
-            return LocalOwner(user.id, user.owner_id)
+            return LocalOwner(user.id, user.owner_id), False
         owner = Owner(id=uuid4(), kind="user")
         db.add(owner)
         db.flush()
@@ -114,7 +115,7 @@ class PortalSessions:
         db.add(user)
         db.flush()
         db.add(PortalUser(**key, user_id=user.id))
-        return LocalOwner(user.id, owner.id)
+        return LocalOwner(user.id, owner.id), True
 
     def observe_revision(self, scope: PortalScope, portal_user: UUID, revision: int) -> bool:
         with unit_of_work(self.engine) as db:
@@ -141,7 +142,7 @@ class PortalSessions:
             if now >= deadline:
                 raise AuthError("portal_expired")
             key = _scope_key(scope, portal_user)
-            owner = self._owner_for(db, key)
+            owner, new_account = self._owner_for(db, key)
             if revision is not None and db.get(PortalPolicyFloor, key).revision > revision:
                 raise AuthError("service_unavailable")
             self._retire_browser_session(db, binding.digest)
@@ -157,8 +158,8 @@ class PortalSessions:
                 key_id=self.cipher.key_id, ciphertext=self.cipher.seal(token, session_id.bytes),
                 hard_deadline=deadline,
             ))
-        principal = Principal(owner.user_id, owner.owner_id, session_id, "web", None, True)
-        return IssuedSession(principal, raw, csrf, deadline)
+        principal = Principal(owner.user_id, owner.owner_id, session_id, "web", None, True, revision)
+        return IssuedSession(principal, raw, csrf, deadline, new_account=new_account)
 
     def resolve(self, raw: str, portal: PortalPort) -> IssuedSession:
         if not TOKEN_PATTERN.fullmatch(raw):
@@ -204,12 +205,20 @@ class PortalSessions:
             current.expires_at = deadline
         if deadline <= self.clock():
             raise AuthError("portal_expired")
-        principal = Principal(user.id, user.owner_id, session.id, "web", None, True)
+        principal = Principal(user.id, user.owner_id, session.id, "web", None, True, revision)
         return IssuedSession(principal, raw, self.crypto.session_csrf(raw), deadline)
 
-    def logout(self, browser: str) -> None:
-        digest = self._digest(browser)
+    def logout(self, browser: str, raw: str = "") -> None:
+        digest = self._digest(browser) if TOKEN_PATTERN.fullmatch(browser) else None
         with unit_of_work(self.engine) as db:
+            if TOKEN_PATTERN.fullmatch(raw):
+                session_browser = db.scalar(select(PortalCredential.browser_digest).join(
+                    AuthSession, AuthSession.id == PortalCredential.session_id
+                ).where(AuthSession.token_digest == self.crypto.digest(raw)))
+                # A cookie with no live credential can still cancel an in-flight sign-in.
+                digest = session_browser or digest
+            if digest is None:
+                return
             binding = db.get(PortalBrowser, digest, with_for_update=True)
             if binding is not None:
                 binding.generation = uuid4()
@@ -239,7 +248,10 @@ class PortalSessions:
             PortalCredential.browser_digest == browser_digest
         ))
         if old is not None:
-            db.execute(delete(AuthSession).where(AuthSession.id == old))
+            session = db.get(AuthSession, old, with_for_update=True)
+            if session is not None:
+                session.revoked_at = self.clock()
+            db.execute(delete(PortalCredential).where(PortalCredential.session_id == old))
 
     def _digest(self, raw: str) -> str:
         if not TOKEN_PATTERN.fullmatch(raw):

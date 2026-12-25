@@ -29,6 +29,9 @@ def principal_for(user, session) -> Principal:
 
 
 def active_session(repo, principal, now):
+    from ..storage.portal_identity import require_portal_revision
+
+    require_portal_revision(repo.session, principal)
     value = repo.session.scalar(select(AuthSession).where(AuthSession.id == principal.session_id,
         AuthSession.user_id == principal.user_id, AuthSession.kind == principal.kind,
         AuthSession.revoked_at.is_(None), AuthSession.expires_at > now).with_for_update().execution_options(populate_existing=True))

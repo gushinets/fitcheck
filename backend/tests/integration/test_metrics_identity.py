@@ -3,7 +3,10 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, UTC, timedelta
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
+from portal_http_fixtures import SETTINGS, SeededPortal
+from fitcheck_backend.integrations.anytoolai.client import PortalUnavailable
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, func
@@ -35,20 +38,27 @@ def identity_http(auth_components):
     a=auth_components; a.now[0]=datetime.now(UTC)
     settings=Settings(env='production',auth_enabled=True,auth_secret='78'*32,auth_web_base_url=WEB,
         database_url=a.engine.url.render_as_string(hide_password=False),allowed_origins=[WEB],
-        guest_enabled=True,metrics_enabled=True,metrics_environment='test',metrics_ingest_key=KEY)
+        guest_enabled=True,metrics_enabled=True,metrics_environment='test',metrics_ingest_key=KEY, **SETTINGS)
     runtime=AuthRuntime(settings,engine=a.engine,mailer=a.mailer,clock=a.clock)
+    runtime.portal=SeededPortal(runtime)
     collector=MetricsCollector(a.engine,settings,a.clock)
     with TestClient(create_app(settings,auth_runtime=runtime,metrics_collector=collector),base_url='https://api.example.com') as c:
         yield a,c,runtime
 
 
 def authenticate(fixture,visitor,*,kind='register',email='one@example.com',proof=True,password=PASSWORD):
-    a,c,_=fixture; a.now[0]+=timedelta(seconds=1)
+    a,c,runtime=fixture
+    a.now[0]+=timedelta(seconds=1)
     csrf=c.get('/v1/auth/csrf',headers={'Origin':WEB}).json()['csrfToken']
-    path='/v1/auth/'+kind
-    headers={'Origin':WEB,'X-CSRF-Token':csrf}
+    start=c.post('/v1/auth/portal/start',headers={'Origin':WEB,'X-CSRF-Token':csrf},json={'returnPath':'/'})
+    assert start.is_success,start.text
+    state=parse_qs(urlsplit(start.json()['authorizeUrl']).query)['state'][0]
+    path='/v1/auth/portal/exchange'
+    headers={'Origin':WEB}
     if proof:headers['X-FitCheck-Visitor-Proof']=assertion(a,visitor,path) if proof is True else proof
-    return c.post(path,headers=headers,json={'email':email,'password':password})
+    code=runtime.portal.stage(email) if password==PASSWORD else 'C'*43
+    outcome=c.post(path,headers=headers,json={'code':code,'state':state})
+    return c.get('/v1/auth/session') if outcome.is_success else outcome
 
 
 def links(a):
@@ -62,33 +72,33 @@ def verify(a,response):
 def test_registration_is_confirmed_once_without_rewriting_visitor(identity_http):
     a,c,r=identity_http; visitor=uuid4()
     response=authenticate(identity_http,visitor)
-    assert response.status_code==201,response.text
+    assert response.status_code==200,response.text
     rows=links(a); assert len(rows)==1 and rows[0].kind=='registered'
     assert rows[0].visitor_id==visitor and rows[0].guest_owner_id is None
-    issued=r.auth.session(c.cookies.get('__Host-fitcheck_session'))
+    issued=r.portal_sessions.resolve(c.cookies.get('__Host-fitcheck_session'), r.portal)
     from fitcheck_backend.metrics.identity_proof import VisitorContext
     context=VisitorContext(visitor,a.clock()-timedelta(minutes=1),a.clock(),uuid4())
     r.identity.auth(context,issued,'registered')
     assert len(links(a))==1
     r.identity.auth(VisitorContext(uuid4(),context.cookie_issued_at,a.clock(),uuid4()),issued,'registered')
     assert len(links(a))==1 and links(a)[0].visitor_id==visitor
-    assert authenticate(identity_http,visitor).status_code==409
-    assert len(links(a))==1
+    assert authenticate(identity_http,visitor).status_code==200
+    assert [row.kind for row in links(a)] == ['registered', 'login']
 
 
 @pytest.mark.parametrize('proof',[False,'forged'])
 def test_missing_or_forged_context_keeps_registration_unattributed(identity_http,proof):
     a,_,_=identity_http
-    assert authenticate(identity_http,uuid4(),proof=proof).status_code==201
+    assert authenticate(identity_http,uuid4(),proof=proof).status_code==200
     assert links(a)==[]
 
 
 def test_mail_or_credentials_failure_never_creates_successful_link(identity_http):
-    a,_,_=identity_http; a.mailer.fail=True
+    a,_,r=identity_http; r.portal.failure=PortalUnavailable
     assert authenticate(identity_http,uuid4()).status_code==503
     assert links(a)==[]
-    a.mailer.fail=False
-    assert authenticate(identity_http,uuid4(),kind='login',password='wrong password').status_code==401
+    r.portal.failure=None
+    assert authenticate(identity_http,uuid4(),kind='login',password='wrong password').status_code==400
     assert links(a)==[]
 
 
@@ -97,7 +107,7 @@ def test_analytics_failure_cannot_fail_successful_auth(identity_http,monkeypatch
     a,_,r=identity_http
     def fail(*args,**kwargs):raise SQLAlchemyError('private database detail')
     monkeypatch.setattr(r.identity,'_write_auth',fail)
-    assert authenticate(identity_http,uuid4()).status_code==201
+    assert authenticate(identity_http,uuid4()).status_code==200
     assert links(a)==[]
     assert 'private database detail' not in caplog.text and PASSWORD not in caplog.text
 
@@ -147,7 +157,7 @@ def test_logout_and_existing_account_login_have_half_open_windows(identity_http)
     first=authenticate(identity_http,visitor); first_row=links(a)[0]
     a.now[0]+=timedelta(seconds=2); logout_at=a.clock()
     assert c.post('/v1/auth/logout',headers={'Origin':WEB,'X-CSRF-Token':first.json()['csrfToken']}).status_code==204
-    assert authenticate(identity_http,visitor,email='two@example.com',proof=False).status_code==201
+    assert authenticate(identity_http,visitor,email='two@example.com',proof=False).status_code==200
     assert authenticate(identity_http,visitor,kind='login',email='two@example.com').status_code==200
     rows=links(a); assert [row.kind for row in rows]==['registered','login']
     with unit_of_work(a.engine) as s:
@@ -162,8 +172,8 @@ def test_logout_and_existing_account_login_have_half_open_windows(identity_http)
 def test_visitor_erasure_and_late_auth_cannot_restore_link(identity_http):
     from fitcheck_backend.metrics.identity_proof import VisitorContext
     a,c,r=identity_http; visitor=uuid4()
-    assert authenticate(identity_http,visitor).status_code==201
-    issued=r.auth.session(c.cookies.get('__Host-fitcheck_session'))
+    assert authenticate(identity_http,visitor).status_code==200
+    issued=r.portal_sessions.resolve(c.cookies.get('__Host-fitcheck_session'), r.portal)
     context=VisitorContext(visitor,a.clock()-timedelta(minutes=1),a.clock(),uuid4())
     c.app.state.metrics_collector.delete_visitor(visitor)
     r.identity.auth(context,issued,'registered')

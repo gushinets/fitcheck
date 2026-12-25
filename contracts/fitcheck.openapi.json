@@ -499,6 +499,20 @@
         "title": "AttemptBatch",
         "type": "object"
       },
+      "AuthConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "guestEnabled": {
+            "title": "Guestenabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "guestEnabled"
+        ],
+        "title": "AuthConfig",
+        "type": "object"
+      },
       "CsrfResource": {
         "additionalProperties": false,
         "properties": {
@@ -561,22 +575,6 @@
           }
         ],
         "title": "DraftResponse"
-      },
-      "EmailRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "email": {
-            "maxLength": 254,
-            "minLength": 1,
-            "title": "Email",
-            "type": "string"
-          }
-        },
-        "required": [
-          "email"
-        ],
-        "title": "EmailRequest",
-        "type": "object"
       },
       "EmptyProperties": {
         "additionalProperties": false,
@@ -1993,30 +1991,6 @@
         "title": "LocaleProperties",
         "type": "object"
       },
-      "LoginCredentials": {
-        "additionalProperties": false,
-        "properties": {
-          "email": {
-            "maxLength": 254,
-            "minLength": 1,
-            "title": "Email",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string",
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "email",
-          "password"
-        ],
-        "title": "LoginCredentials",
-        "type": "object"
-      },
       "MetricEvent": {
         "additionalProperties": false,
         "properties": {
@@ -2180,6 +2154,22 @@
             "default": null,
             "title": "Campaign"
           },
+          "entryVariant": {
+            "anyOf": [
+              {
+                "enum": [
+                  "guest_first",
+                  "login_first"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Entryvariant"
+          },
           "locale": {
             "anyOf": [
               {
@@ -2200,45 +2190,90 @@
         "title": "PageProperties",
         "type": "object"
       },
-      "PasswordConfirmation": {
+      "PortalDeletionConfirmation": {
         "additionalProperties": false,
         "properties": {
-          "password": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Password",
-            "type": "string",
-            "writeOnly": true
+          "confirm": {
+            "const": true,
+            "title": "Confirm",
+            "type": "boolean"
           }
         },
         "required": [
-          "password"
+          "confirm"
         ],
-        "title": "PasswordConfirmation",
+        "title": "PortalDeletionConfirmation",
         "type": "object"
       },
-      "PasswordResetConfirm": {
+      "PortalExchangeRequest": {
         "additionalProperties": false,
         "properties": {
-          "password": {
-            "maxLength": 128,
-            "minLength": 15,
-            "title": "Password",
-            "type": "string",
-            "writeOnly": true
-          },
-          "token": {
-            "maxLength": 1024,
+          "code": {
+            "maxLength": 43,
             "minLength": 1,
-            "title": "Token",
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 43,
+            "minLength": 1,
+            "title": "State",
             "type": "string"
           }
         },
         "required": [
-          "token",
-          "password"
+          "code",
+          "state"
         ],
-        "title": "PasswordResetConfirm",
+        "title": "PortalExchangeRequest",
+        "type": "object"
+      },
+      "PortalExchangeResource": {
+        "additionalProperties": false,
+        "properties": {
+          "returnPath": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Returnpath",
+            "type": "string"
+          }
+        },
+        "required": [
+          "returnPath"
+        ],
+        "title": "PortalExchangeResource",
+        "type": "object"
+      },
+      "PortalStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "returnPath": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Returnpath",
+            "type": "string"
+          }
+        },
+        "required": [
+          "returnPath"
+        ],
+        "title": "PortalStartRequest",
+        "type": "object"
+      },
+      "PortalStartResource": {
+        "additionalProperties": false,
+        "properties": {
+          "authorizeUrl": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Authorizeurl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorizeUrl"
+        ],
+        "title": "PortalStartResource",
         "type": "object"
       },
       "Preferences": {
@@ -2419,30 +2454,6 @@
           "resetsAt"
         ],
         "title": "QuotaResource",
-        "type": "object"
-      },
-      "RegistrationCredentials": {
-        "additionalProperties": false,
-        "properties": {
-          "email": {
-            "maxLength": 254,
-            "minLength": 1,
-            "title": "Email",
-            "type": "string"
-          },
-          "password": {
-            "maxLength": 128,
-            "minLength": 15,
-            "title": "Password",
-            "type": "string",
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "email",
-          "password"
-        ],
-        "title": "RegistrationCredentials",
         "type": "object"
       },
       "ResultProperties": {
@@ -2853,22 +2864,6 @@
         "title": "TerminalProperties",
         "type": "object"
       },
-      "TokenRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "token": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "title": "Token",
-            "type": "string"
-          }
-        },
-        "required": [
-          "token"
-        ],
-        "title": "TokenRequest",
-        "type": "object"
-      },
       "UnverifiedRequirement": {
         "additionalProperties": false,
         "properties": {
@@ -2911,10 +2906,17 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "maxLength": 254,
-            "minLength": 1,
-            "title": "Email",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
           },
           "emailVerified": {
             "title": "Emailverified",
@@ -4949,6 +4951,147 @@
         "x-fitcheck-owner-task": "ANY-649"
       }
     },
+    "/v1/auth/config": {
+      "get": {
+        "operationId": "getAuthConfig",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "invalid_request"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "not_found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "body_too_large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "unsupported_content_type"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "rate_limited, quota_exceeded, budget_exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "internal_error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "upstream_failure"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "service_unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "timeout"
+          }
+        },
+        "security": [],
+        "summary": "Auth Config",
+        "x-fitcheck-implementation": "implemented",
+        "x-fitcheck-owner-task": "ANY-645"
+      }
+    },
     "/v1/auth/csrf": {
       "get": {
         "operationId": "getAuthCsrf",
@@ -5096,179 +5239,6 @@
         },
         "security": [],
         "summary": "Bootstrap",
-        "x-fitcheck-implementation": "implemented",
-        "x-fitcheck-owner-task": "ANY-645"
-      }
-    },
-    "/v1/auth/login": {
-      "post": {
-        "operationId": "login",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Origin",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-CSRF-Token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LoginCredentials"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionResource"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "invalid_request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unauthenticated"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "not_found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "body_too_large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unsupported_content_type"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "rate_limited, quota_exceeded, budget_exceeded"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "internal_error"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "upstream_failure"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "service_unavailable"
-          },
-          "504": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "timeout"
-          }
-        },
-        "security": [],
-        "summary": "Login",
-        "x-fitcheck-cookie-mutation": {
-          "csrfHeader": "X-CSRF-Token",
-          "originRequired": true
-        },
         "x-fitcheck-implementation": "implemented",
         "x-fitcheck-owner-task": "ANY-645"
       }
@@ -5433,9 +5403,9 @@
         "x-fitcheck-owner-task": "ANY-645"
       }
     },
-    "/v1/auth/password-reset/confirm": {
+    "/v1/auth/portal/exchange": {
       "post": {
-        "operationId": "confirmPasswordReset",
+        "operationId": "exchangePortalCode",
         "parameters": [
           {
             "in": "header",
@@ -5450,14 +5420,21 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordResetConfirm"
+                "$ref": "#/components/schemas/PortalExchangeRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "204": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalExchangeResource"
+                }
+              }
+            },
             "description": "Successful Response"
           },
           "400": {
@@ -5582,168 +5559,14 @@
           }
         },
         "security": [],
-        "summary": "Confirm Reset",
+        "summary": "Exchange",
         "x-fitcheck-implementation": "implemented",
         "x-fitcheck-owner-task": "ANY-645"
       }
     },
-    "/v1/auth/password-reset/request": {
+    "/v1/auth/portal/start": {
       "post": {
-        "operationId": "requestPasswordReset",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Origin",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EmailRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "invalid_request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unauthenticated"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "not_found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "body_too_large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unsupported_content_type"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "rate_limited, quota_exceeded, budget_exceeded"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "internal_error"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "upstream_failure"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "service_unavailable"
-          },
-          "504": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "timeout"
-          }
-        },
-        "security": [],
-        "summary": "Request Reset",
-        "x-fitcheck-implementation": "implemented",
-        "x-fitcheck-owner-task": "ANY-645"
-      }
-    },
-    "/v1/auth/register": {
-      "post": {
-        "operationId": "register",
+        "operationId": "startPortalAuth",
         "parameters": [
           {
             "in": "header",
@@ -5766,18 +5589,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RegistrationCredentials"
+                "$ref": "#/components/schemas/PortalStartRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionResource"
+                  "$ref": "#/components/schemas/PortalStartResource"
                 }
               }
             },
@@ -5905,7 +5728,7 @@
           }
         },
         "security": [],
-        "summary": "Register",
+        "summary": "Start",
         "x-fitcheck-cookie-mutation": {
           "csrfHeader": "X-CSRF-Token",
           "originRequired": true
@@ -6055,330 +5878,6 @@
           }
         ],
         "summary": "Session",
-        "x-fitcheck-implementation": "implemented",
-        "x-fitcheck-owner-task": "ANY-645"
-      }
-    },
-    "/v1/auth/verify-email": {
-      "post": {
-        "operationId": "verifyEmail",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Origin",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "X-CSRF-Token",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "invalid_request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unauthenticated"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "not_found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "body_too_large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unsupported_content_type"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "rate_limited, quota_exceeded, budget_exceeded"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "internal_error"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "upstream_failure"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "service_unavailable"
-          },
-          "504": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "timeout"
-          }
-        },
-        "security": [
-          {
-            "webSession": []
-          }
-        ],
-        "summary": "Verify Email",
-        "x-fitcheck-cookie-mutation": {
-          "csrfHeader": "X-CSRF-Token",
-          "originRequired": true
-        },
-        "x-fitcheck-implementation": "implemented",
-        "x-fitcheck-owner-task": "ANY-645"
-      }
-    },
-    "/v1/auth/verify-email/request": {
-      "post": {
-        "operationId": "requestEmailVerification",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Origin",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/EmailRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "invalid_request"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unauthenticated"
-          },
-          "403": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "forbidden"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "not_found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "conflict"
-          },
-          "413": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "body_too_large"
-          },
-          "415": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "unsupported_content_type"
-          },
-          "429": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "rate_limited, quota_exceeded, budget_exceeded"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "internal_error"
-          },
-          "502": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "upstream_failure"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "service_unavailable"
-          },
-          "504": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "timeout"
-          }
-        },
-        "security": [],
-        "summary": "Request Verification",
         "x-fitcheck-implementation": "implemented",
         "x-fitcheck-owner-task": "ANY-645"
       }
@@ -8340,7 +7839,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordConfirmation"
+                "$ref": "#/components/schemas/PortalDeletionConfirmation"
               }
             }
           },

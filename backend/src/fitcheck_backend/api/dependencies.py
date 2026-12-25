@@ -28,17 +28,25 @@ def validate_web_origin(request: Request) -> None:
         raise AuthError('forbidden')
 
 
-def account_principal(request: Request):
+def account_session(request: Request):
     runtime = required_runtime(request)
     cookie = request.cookies.get(cookie_name(runtime.settings))
-    authorizations = request.headers.getlist('authorization')
-    if authorizations:
-        raise AuthError('forbidden' if cookie is not None else 'unauthenticated')
-    if cookie is not None:
-        principal = runtime.auth.resolve(cookie, 'web')
-        request.state.owner_ref = runtime.crypto.subject_digest('log-owner', str(principal.owner_id))[:24]
-        return principal
-    raise AuthError('unauthenticated')
+    if request.headers.getlist("authorization"):
+        raise AuthError("forbidden" if cookie is not None else "unauthenticated")
+    if cookie is None:
+        raise AuthError("unauthenticated")
+    issued = getattr(request.state, "portal_session", None)
+    if issued is None:
+        if runtime.portal is None or runtime.portal_sessions is None:
+            raise AuthError("service_unavailable")
+        issued = runtime.portal_sessions.resolve(cookie, runtime.portal)
+        request.state.portal_session = issued
+        request.state.owner_ref = runtime.crypto.subject_digest("log-owner", str(issued.principal.owner_id))[:24]
+    return issued
+
+
+def account_principal(request: Request):
+    return account_session(request).principal
 
 
 def web_principal(request: Request):
@@ -57,8 +65,7 @@ def validate_session_csrf(request: Request, principal) -> None:
     tokens = request.headers.getlist('x-csrf-token')
     if principal.kind != 'web' or len(tokens) != 1 or TOKEN_PATTERN.fullmatch(tokens[0]) is None:
         raise AuthError('forbidden')
-    cookie = request.cookies.get(cookie_name(runtime.settings), '')
-    session = runtime.auth.session(cookie)
+    session = account_session(request)
     if session.principal.session_id != principal.session_id or not hmac.compare_digest(tokens[0], session.csrf_token):
         raise AuthError('forbidden')
 
@@ -89,12 +96,14 @@ def resolve_identity(request: Request, mode: Literal['account','guest'] | None =
     if request.headers.getlist('authorization'):
         raise AuthError('forbidden' if request.cookies else 'unauthenticated')
     if mode=='guest':
+        if not runtime.settings.guest_enabled:
+            raise AuthError('forbidden')
         identity = runtime.guests.resolve(request.cookies.get(guest_cookie_name(runtime.settings)))
         request.state.owner_ref = runtime.crypto.subject_digest('log-owner', str(identity.owner_id))[:24]
         return identity
     principal=verified_principal(request)
-    issued=runtime.auth.session(request.cookies[cookie_name(runtime.settings)])
-    return AccessIdentity('account',principal.owner_id,principal.session_id,issued.expires_at,principal.user_id)
+    issued=account_session(request)
+    return AccessIdentity('account',principal.owner_id,principal.session_id,issued.expires_at,principal.user_id,principal.portal_revision)
 
 
 def validate_identity_mutation(request: Request,identity):

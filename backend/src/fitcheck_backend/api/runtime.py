@@ -7,9 +7,7 @@ from ..storage.migrate import schema_head
 from ..auth.crypto import AuthCrypto
 from ..auth.passwords import PasswordCodec
 from ..auth.rate_limit import AuthRateLimiter
-from ..auth.mail import SMTPMailer
-from ..auth.service import AuthService
-from ..auth.email_service import EmailAuthService
+from ..auth.portal_service import PortalSessions
 from ..auth.access import AccountDeletionService
 from ..auth.errors import AuthError
 from ..profiles.service import ProfileService
@@ -38,10 +36,9 @@ class AuthRuntime:
         self.limiter = AuthRateLimiter(self.engine, self.crypto, clock)
         from ..metrics.identity import IdentityRecorder
         self.identity = IdentityRecorder(self.engine,settings,clock)
-        self.mailer = mailer if mailer is not None else SMTPMailer(settings)
         metrics_environment = settings.metrics_environment if settings.metrics_enabled else None
-        self.auth = AuthService(self.engine, self.crypto, passwords, self.limiter, self.mailer, clock, metrics_environment=metrics_environment)
-        self.email = EmailAuthService(self.engine, self.crypto, passwords, self.limiter, self.mailer, clock, metrics_environment=metrics_environment)
+        cipher = settings.make_portal_cipher(required=self.portal is not None)
+        self.portal_sessions = PortalSessions(self.engine, self.crypto, cipher, clock) if cipher else None
         self.deletion = AccountDeletionService(self.engine, passwords, self.limiter, clock, metrics_environment=metrics_environment)
         self.profiles = ProfileService(self.engine, clock, metrics_environment=metrics_environment)
         self.quota_policy = QuotaPolicy.from_settings(settings)

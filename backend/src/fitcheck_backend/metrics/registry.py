@@ -21,6 +21,7 @@ class LocaleProperties(DTO):
 
 class PageProperties(LocaleProperties):
     campaign: SafeCode | None = None
+    entry_variant: Literal['guest_first', 'login_first'] | None = None
 
 
 class ActivityProperties(DTO):

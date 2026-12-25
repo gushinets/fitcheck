@@ -32,6 +32,15 @@ class PortalPort(Protocol):
     def introspect(self, token: str, expected_user: UUID) -> PortalIntrospection: ...
 
 
+def _unique_json_object(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError("Duplicate Payment Portal field")
+        result[key] = value
+    return result
+
+
 class PortalClient:
     def __init__(
         self,
@@ -100,7 +109,7 @@ class PortalClient:
                     headers={"Authorization": f"Bearer {self._service_key}"},
                     json=payload,
                 )
-            body = response.json()
+            body = response.json(object_pairs_hook=_unique_json_object)
         except (httpx.HTTPError, ValueError):
             raise PortalUnavailable("Payment Portal request failed") from None
 

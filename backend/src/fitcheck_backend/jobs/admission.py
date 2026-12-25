@@ -70,7 +70,15 @@ class JobAdmission:
                 if identity is not None:require_identity(s,identity,now)
                 if mode=='account':
                     user = s.scalar(select(User).where(User.owner_id == owner_id).with_for_update())
-                    if user is None or user.email_verified_at is None:raise JobError('forbidden')
+                    if user is None:
+                        raise JobError('forbidden')
+                    if user.email_verified_at is None and (identity is None or identity.portal_revision is None):
+                        if principal is not None and principal.portal_revision is None:
+                            raise JobError('forbidden')
+                        if principal is None:
+                            from ..storage.portal_identity import PortalUser
+                            if s.scalar(select(PortalUser.user_id).where(PortalUser.user_id == user.id)) is None:
+                                raise JobError('forbidden')
                     if principal is not None:
                         if user.id != principal.user_id:raise JobError('forbidden')
                         active_session(AuthRepository(s), principal, clock())

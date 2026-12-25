@@ -43,6 +43,8 @@ class MetricsCollector:
                             MetricJournal.subject_kind=='visitor', MetricJournal.subject_id==event.subject_id,
                             MetricJournal.environment==self.settings.metrics_environment,
                             MetricJournal.name=='page_viewed').order_by(MetricJournal.received_at, MetricJournal.event_id).limit(1))
+                        if first is not None and first.properties.get('entryVariant') is not None:
+                            event.properties['entryVariant'] = first.properties['entryVariant']
                         campaign = event.properties.get('campaign')
                         event.properties['campaign'] = (first.properties['campaign'] if first else
                             'direct' if campaign is None else campaign if campaign in {'direct', 'other'} or campaign in self.settings.metrics_campaign_codes else 'other')

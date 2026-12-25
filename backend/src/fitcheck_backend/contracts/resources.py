@@ -193,13 +193,38 @@ class PasswordResetConfirm(TokenRequest):
 
 class UserResource(DTO):
     id: Identifier
-    email: text(254)
+    email: text(254) | None
     email_verified: bool
 
 
 class SessionResource(DTO):
     user: UserResource
     csrf_token: text(1024)
+
+
+class AuthConfig(DTO):
+    guest_enabled: bool
+
+
+class PortalStartRequest(DTO):
+    return_path: text(1024)
+
+
+class PortalStartResource(DTO):
+    authorize_url: text(2048)
+
+
+class PortalExchangeRequest(DTO):
+    code: text(43)
+    state: text(43)
+
+
+class PortalExchangeResource(DTO):
+    return_path: text(1024)
+
+
+class PortalDeletionConfirmation(DTO):
+    confirm: Literal[True]
 
 
 class CsrfResource(DTO):

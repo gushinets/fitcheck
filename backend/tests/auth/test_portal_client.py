@@ -123,3 +123,13 @@ def test_begin_and_exchange_use_the_portal_contract():
     assert result.access_token.get_secret_value() == TOKEN
     assert "access_token" not in result.model_dump()
     assert TOKEN not in repr(result)
+
+
+def test_duplicate_identity_fields_do_not_authorize():
+    import json
+
+    response = json.dumps(IDENTITY)
+    ambiguous = '{"consumer_id":"other",' + response[1:]
+    portal = client(lambda _: httpx.Response(200, content=ambiguous))
+    with pytest.raises(PortalUnavailable):
+        portal.introspect(TOKEN, USER_ID)

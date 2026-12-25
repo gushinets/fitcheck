@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     portal_consumer_id: str | None = None
     portal_tenant_id: str | None = None
     portal_region: str | None = None
+    portal_credential_key: SecretStr | None = None
+    portal_credential_key_id: str | None = None
     auth_web_base_url: str | None = None
     trusted_proxy_ips: list[str] = Field(default_factory=list)
     smtp_host: str | None = None
@@ -125,7 +127,8 @@ class Settings(BaseSettings):
                     or self.env == 'production' and p.scheme != 'https'):
                 raise ValueError('Invalid authentication web base URL')
             _ = p.port
-        self.make_portal_client()
+        portal = self.make_portal_client()
+        self.make_portal_cipher(required=portal is not None)
         smtp = [self.smtp_host, self.smtp_port, self.smtp_username, self.smtp_password, self.smtp_from, self.smtp_security]
         if any(x is not None for x in smtp) and not all(x is not None and str(x) for x in smtp):
             raise ValueError('SMTP settings must be complete')
@@ -162,6 +165,19 @@ class Settings(BaseSettings):
             service_key=key.get_secret_value(),
             scope=PortalScope(consumer, tenant, region),
         )
+
+    def make_portal_cipher(self, *, required):
+        from .auth.portal_secrets import CredentialCipher
+
+        key, key_id = self.portal_credential_key, self.portal_credential_key_id
+        if key is None and key_id is None and not required:
+            return None
+        if key is None or key_id is None or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", key_id):
+            raise ValueError("Payment Portal credential encryption settings must be complete")
+        raw = key.get_secret_value()
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", raw):
+            raise ValueError("Invalid Payment Portal credential encryption key")
+        return CredentialCipher(key_id, bytes.fromhex(raw))
 
     @field_validator("allowed_origins")
     @classmethod

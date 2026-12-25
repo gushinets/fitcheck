@@ -5,6 +5,7 @@ from fitcheck_backend.api.health import router
 from fitcheck_backend.api.errors import install_error_handlers
 from fitcheck_backend.api.middleware import RequestBoundaryMiddleware
 from fitcheck_backend.api.auth import router as auth_router
+from fitcheck_backend.api.portal_auth import router as portal_auth_router
 from fitcheck_backend.api.profiles import router as profiles_router
 from fitcheck_backend.api.extraction import router as extraction_router
 from fitcheck_backend.api.jobs import router as jobs_router
@@ -47,6 +48,7 @@ def create_app(settings: Settings | None = None, *, auth_runtime: AuthRuntime | 
     app.include_router(operations_router)
     app.include_router(router)
     app.include_router(auth_router)
+    app.include_router(portal_auth_router)
     app.include_router(profiles_router)
     app.include_router(extraction_router)
     app.include_router(jobs_router)

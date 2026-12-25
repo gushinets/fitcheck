@@ -61,3 +61,21 @@ class PortalCredential(Base):
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
     hard_deadline: Mapped[datetime] = mapped_column(UTCDateTime)
     __table_args__ = (Index("ix_portal_credentials_hard_deadline", "hard_deadline"),)
+
+
+def require_portal_revision(session, identity):
+    # This lock is acquired before the local session row, in the same order
+    # as PortalSessions.resolve. It spans admission and its database commit.
+    if identity.portal_revision is None:
+        return
+    from sqlalchemy import select
+    from ..auth.errors import AuthError
+
+    scope = session.scalar(select(PortalUser).where(PortalUser.user_id == identity.user_id))
+    if scope is None:
+        raise AuthError("unauthenticated")
+    floor = session.get(PortalPolicyFloor, (
+        scope.consumer_id, scope.tenant_id, scope.region, scope.portal_user_id,
+    ), with_for_update=True)
+    if floor is None or floor.revision > identity.portal_revision:
+        raise AuthError("service_unavailable")

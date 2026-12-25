@@ -18,11 +18,12 @@ def test_export_preserves_live_auth_and_planned_roadmap_without_config(tmp_path,
             if path.startswith('/v1/'):
                 assert '422' not in operation['responses']
                 assert doc['paths'][path][method]['x-fitcheck-implementation']=='implemented'
-                assert doc['paths'][path][method]['x-fitcheck-owner-task'] in {'ANY-645', 'ANY-646', 'ANY-647', 'ANY-649', 'ANY-650', 'ANY-651', 'ANY-652'}
+                assert doc['paths'][path][method]['x-fitcheck-owner-task'] in {'DEV-1019', 'ANY-645', 'ANY-646', 'ANY-647', 'ANY-649', 'ANY-650', 'ANY-651', 'ANY-652'}
                 assert doc['paths'][path][method]['responses']==operation['responses']
     assert doc['paths']['/v1/profile']['get']['x-fitcheck-implementation']=='implemented'
-    assert doc['components']['schemas']['RegistrationCredentials']['properties']['password']['minLength']==15
-    assert doc['components']['schemas']['LoginCredentials']['properties']['password']['minLength']==1
+    assert 'RegistrationCredentials' not in doc['components']['schemas']
+    assert 'LoginCredentials' not in doc['components']['schemas']
+    assert '/v1/auth/portal/exchange' in doc['paths']
     output=tmp_path/'schema.json'
     monkeypatch.setenv('FITCHECK_AUTH_ENABLED','true')
     monkeypatch.setenv('FITCHECK_AUTH_SECRET','invalid-private-secret')
