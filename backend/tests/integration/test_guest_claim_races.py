@@ -15,9 +15,11 @@ pytestmark=pytest.mark.integration
 
 def test_two_accounts_claim_one_guest(profile_http):
     a,c,r,h,_=ready(profile_http)
-    second=a.service.register('other@example.com','correct horse battery','192.0.2.2')
-    with unit_of_work(a.engine) as s:s.get(User,second.principal.user_id).email_verified_at=a.clock()
-    accounts=[r.auth.session(profile_http[3].token).principal,a.service.session(second.token).principal]
+    second=r.portal.issue("other")
+    accounts=[
+        r.portal_sessions.resolve(profile_http[3].token,r.portal).principal,
+        r.portal_sessions.resolve(second.token,r.portal).principal,
+    ]
     identity=r.guests.resolve(c.cookies.get(guest_cookie_name(r.settings)))
     barrier=Barrier(2)
     def claim(principal):
@@ -30,7 +32,7 @@ def test_two_accounts_claim_one_guest(profile_http):
 
 def test_claim_delete_race_cannot_resurrect_data(profile_http):
     a,c,r,h,_=ready(profile_http)
-    principal=r.auth.session(profile_http[3].token).principal
+    principal=r.portal_sessions.resolve(profile_http[3].token, r.portal).principal
     identity=r.guests.resolve(c.cookies.get(guest_cookie_name(r.settings)));barrier=Barrier(2)
     def claim():
         barrier.wait(timeout=10)
@@ -38,7 +40,7 @@ def test_claim_delete_race_cannot_resurrect_data(profile_http):
         except (AuthError,JobError):return 'denied'
     def erase():
         barrier.wait(timeout=10)
-        AccountDeletionService(a.engine,a.passwords,a.limiter,a.clock).delete(principal,'correct horse battery')
+        r.deletion.delete_portal(principal)
     with ThreadPoolExecutor(2) as pool:
         first=pool.submit(claim);second=pool.submit(erase)
         first.result(timeout=15);second.result(timeout=15)
@@ -56,7 +58,7 @@ def test_two_claims_into_one_empty_account_import_one_revision(profile_http):
     first=r.guests.resolve(c.cookies.get(guest_cookie_name(r.settings)))
     second=r.guests.issue_or_reuse(None,client_ip='192.0.2.8').identity
     with unit_of_work(a.engine) as s:create_profile(s,second.owner_id,FreelancerProfile.model_validate({**DATA['profile'],'preferredRate':99}))
-    principal=r.auth.session(profile_http[3].token).principal;barrier=Barrier(2)
+    principal=r.portal_sessions.resolve(profile_http[3].token, r.portal).principal;barrier=Barrier(2)
     def claim(identity):
         barrier.wait(timeout=10)
         return r.claims.claim(account=principal,guest=identity,idempotency_key=str(identity.owner_id))
@@ -81,7 +83,7 @@ def test_claim_racing_completion_has_one_complete_owner_graph(profile_http):
     a,c,r,h,body=prepare(profile_http)
     assert c.post('/v1/analysis-jobs',json=body,headers=h).status_code==202
     identity=r.guests.resolve(c.cookies.get(guest_cookie_name(r.settings)))
-    principal=r.auth.session(profile_http[3].token).principal
+    principal=r.portal_sessions.resolve(profile_http[3].token, r.portal).principal
     lease=JobQueue(a.engine).claim();e=decode_envelope('analysis',lease.input)
     snapshot=AnalysisSnapshot(profileRevision=e.profile_revision,profile=e.profile,vacancy=e.vacancy,locale=e.locale,promptVersion=e.versions.prompt_version,schemaVersion=e.versions.schema_version,policyVersion=e.versions.policy_version)
     barrier=Barrier(2)
