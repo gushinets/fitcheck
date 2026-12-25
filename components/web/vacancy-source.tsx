@@ -100,7 +100,7 @@ export function VacancySource({
             {error ? <div role="alert" className="error-notice text-sm">{error}</div> : null}
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button type="submit" disabled={busy || !url.trim()} className="h-11 sm:min-w-44">{busy ? copy.loadingVacancy : copy.loadVacancy}</Button>
-              {error ? <Button type="button" variant="outline" onClick={() => setMode("text")}>{copy.pasteInstead}</Button> : null}
+              {error ? <Button type="button" variant="outline" onClick={() => { setMode("text"); setError(null) }}>{copy.pasteInstead}</Button> : null}
             </div>
           </form>
         ) : (

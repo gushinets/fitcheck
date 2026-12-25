@@ -1767,5 +1767,15 @@
         }
       }
     }
+  },
+  {
+    "id": "unsupported-cad-suffix",
+    "source": "Fixed budget: 500 CAD",
+    "expected": {},
+    "prepared": {
+      "title": "Review task budget",
+      "skills": [],
+      "payment": null
+    }
   }
 ]

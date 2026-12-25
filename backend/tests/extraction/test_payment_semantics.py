@@ -230,3 +230,12 @@ def test_cross_line_currency_word_ownership_stays_a_semantic_decision():
     )
     validate_payment(wrong, source)
     assert not score(dict(expected={"fixedBudget": 500}), public_payment(wrong))
+
+
+def test_omitting_an_unsupported_currency_is_a_semantic_evaluation_failure():
+    case = next(c for c in cases() if c["id"] == "unsupported-cad-suffix")
+    wrong = Payment.model_validate(
+        proof_payment(case["source"], "500", ["500"], currency=None, currency_tokens=())
+    )
+    validate_payment(wrong, case["source"])
+    assert not score(case, public_payment(wrong))

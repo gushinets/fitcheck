@@ -68,14 +68,26 @@ describe("VacancySource", () => {
     expect(screen.getByLabelText("Task URL")).toHaveValue("https://jobs.example/task")
   })
 
-  it.each(["extraction_insufficient", "fetch_failed"] as const)("offers paste after URL error %s", async code => {
-    const user = userEvent.setup()
-    render(<VacancySource copy={webMessages.en} onLoadUrl={async () => { throw new WebApiError(code) }} onLoadText={textDraft} onReview={vi.fn()} />)
-    await user.type(screen.getByLabelText("Task URL"), "https://jobs.example/task")
-    await user.click(screen.getByRole("button", { name: "Load task" }))
+  it.each([
+    ["en", "extraction_insufficient"], ["en", "fetch_failed"],
+    ["ru", "extraction_insufficient"], ["ru", "fetch_failed"],
+  ] as const)("clears URL error when pasting manually (%s, %s)", async (locale, code) => {
+    const copy = webMessages[locale], user = userEvent.setup(), onReview = vi.fn()
+    const onLoadText = vi.fn(textDraft)
+    render(<VacancySource copy={copy} onLoadUrl={async () => { throw new WebApiError(code) }} onLoadText={onLoadText} onReview={onReview} />)
+    await user.type(screen.getByLabelText(copy.vacancyUrl), "https://jobs.example/task")
+    await user.click(screen.getByRole("button", { name: copy.loadVacancy }))
     expect(await screen.findByRole("alert")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Paste text instead" }))
-    expect(screen.getByLabelText("Task description")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: copy.pasteInstead }))
+    expect(screen.getByLabelText(copy.vacancyDescription)).toBeVisible()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: copy.retry })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: copy.parseText })).toBeDisabled()
+    const text = "Build a production API using Python for the sales team."
+    await user.type(screen.getByLabelText(copy.vacancyDescription), text)
+    await user.click(screen.getByRole("button", { name: copy.parseText }))
+    await waitFor(() => expect(onReview).toHaveBeenCalledWith(expect.objectContaining({ sourceMode: "text", rawSource: text })))
+    expect(onLoadText).toHaveBeenCalledExactlyOnceWith(text)
   })
 
   it("observes first edited input once with its mode and without content", async () => {

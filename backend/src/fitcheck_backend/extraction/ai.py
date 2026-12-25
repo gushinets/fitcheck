@@ -22,7 +22,7 @@ def extraction_policy(model='gpt-6-luna'):
 
 
 class TextDraft(DTO):
-    title: text(300)
+    title: text(300, min_length=2)
     skills: Annotated[list[Skill], Field(max_length=100)]
     payment: Payment | None
 

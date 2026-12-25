@@ -499,3 +499,38 @@ def test_negative_enclosure_cannot_be_hidden_by_connector_or_clipped_quote(
     result, ledger, adapter = extract([response(payment)] * 2, source)
     assert "fixedBudget" not in result and len(adapter.calls) == 2
     assert all(row["state"] == "failed" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize("short_title", ["X", " Я "])
+@pytest.mark.parametrize("corrected", [True, False])
+def test_short_ai_title_is_retried_before_service_validation(short_title, corrected):
+    from types import SimpleNamespace
+    from fitcheck_backend.contracts.resources import ExtractionRequest
+    from fitcheck_backend.extraction.errors import ExtractionError
+    from fitcheck_backend.extraction.service import ExtractionService
+
+    gateway, _, ledger, adapter = components(
+        [
+            response(title=short_title),
+            response(title="AI" if corrected else short_title),
+        ],
+        policy=extraction_policy(),
+    )
+    service = ExtractionService(
+        SimpleNamespace(enforce=lambda *args, **kwargs: None),
+        text_extractor=TextExtractor(gateway, extraction_policy()).extract,
+    )
+    principal = SimpleNamespace(mode="guest", owner_id=uuid4())
+    body = ExtractionRequest.model_validate(dict(type="text", text=SOURCE))
+    if corrected:
+        draft = service.extract(principal, body, "127.0.0.1").vacancy
+        assert draft.title == "AI" and draft.description == SOURCE
+    else:
+        with pytest.raises(ExtractionError) as error:
+            service.extract(principal, body, "127.0.0.1")
+        assert error.value.code == "invalid_output"
+    assert len(adapter.calls) == 2
+    assert [row["state"] for row in ledger.rows.values()] == [
+        "failed",
+        "succeeded" if corrected else "failed",
+    ]
