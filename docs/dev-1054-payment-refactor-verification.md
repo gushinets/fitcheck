@@ -102,3 +102,11 @@ Local validation: 2596 backend passed / 2 skipped, 581 PostgreSQL passed / 3 ski
 ## Review: typographic compound hyphens
 
 The existing number-word compound rule now treats U+2010 HYPHEN and U+2011 NON-BREAKING HYPHEN like ASCII hyphen. Twelve additional combinations retain both budget bounds before a compound quantity and reject a cropped single amount. No semantic word lists, proof schema or provider settings change. Local checks: 2608 backend passed / 2 skipped, 517 extraction tests, 52/52 unchanged prepared replies, scoped Ruff syntax/name and diff checks. Final head CI re-verifies PostgreSQL, frontend, E2E and platform checks; no paid AI calls were made.
+
+## Review: explicit upper currency, leading decimals and percentage terms
+
+An explicit currency prefix on the right operand keeps both range bounds mandatory even when prose follows (`$500–$800 total`). The dimensional ambiguity rule still separates uncited word/compound quantities, and now also percent-marked quantities, from the selected budget. These checks use literal token structure, without interpreting `total`, `upfront` or other task wording.
+
+Leading-decimal literals `.5` / `,5` are complete numeric tokens. `$.5k` validates as 500 USD, while a proof cropped to `5k` is rejected; negative-sign protection remains active. Sixteen new combinations cover range preservation before prose, percentage spacing, decimal punctuation/precision and forged proofs, with two additional negative-sign variants. Four prepared gold cases exercise one-call publication and account/guest HTTP admission. All previous 52 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 56/56. No prompt, public schema, unit vocabulary or provider limit changes; no paid AI calls were made.
+
+Local validation: 2630 backend passed / 2 skipped, 589 PostgreSQL passed / 3 skipped, 539 extraction tests, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.

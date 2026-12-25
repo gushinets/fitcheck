@@ -701,3 +701,82 @@ def test_multiplier_before_dollar_still_requires_scale_proof_and_arithmetic():
     source = "Budget: 5k$"
     with pytest.raises(ValueError):
         check(source, proof_payment(source, "5k$", ["5"], minimum=5))
+
+
+@pytest.mark.parametrize("currency", ["$", "€", "USD "])
+@pytest.mark.parametrize(
+    "tail", ["total to redesign the site.", "including implementation."]
+)
+def test_explicit_currency_on_upper_bound_preserves_range_before_prose(currency, tail):
+    unit = "EUR" if currency == "€" else "USD"
+    marker = currency.strip()
+    expression = f"{currency}500–{currency}800"
+    source = f"Fixed budget: {expression} {tail}"
+    check(
+        source,
+        proof_payment(
+            source,
+            expression,
+            ["500", "800"],
+            maximum=800,
+            currency=unit,
+            currency_tokens=(marker, marker),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                f"{currency}500",
+                ["500"],
+                currency=unit,
+                currency_tokens=(marker,),
+            ),
+        )
+
+
+@pytest.mark.parametrize("raw", [".5", ",5", ".50", ",50"])
+def test_leading_decimal_is_a_complete_number_and_cannot_be_cropped(raw):
+    source = f"Fixed budget: ${raw}k for redesigning a set of icons."
+    check(source, proof_payment(source, f"${raw}k", [raw], minimum=500, scales=[0]))
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                raw[1:] + "k",
+                [raw[1:]],
+                minimum=int(raw[1:]) * 1000,
+                scales=[0],
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "expression,maximum,markers",
+    [
+        ("$500", None, ("$",)),
+        ("$500–$800", 800, ("$", "$")),
+    ],
+)
+@pytest.mark.parametrize("gap", ["", " ", "\u00a0"])
+def test_percentage_term_does_not_extend_a_payment(expression, maximum, markers, gap):
+    source = f"Build a production API. Fixed budget: {expression} — 50{gap}% upfront."
+    tokens = ["500", "800"] if maximum else ["500"]
+    check(
+        source,
+        proof_payment(
+            source, expression, tokens, maximum=maximum, currency_tokens=markers
+        ),
+    )
+    if maximum:
+        with pytest.raises(ValueError):
+            check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize("sign", ["-", "−"])
+def test_leading_decimal_cannot_hide_a_negative_sign(sign):
+    source = f"Budget: {sign}$.5k"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$.5k", [".5"], scales=[0]))

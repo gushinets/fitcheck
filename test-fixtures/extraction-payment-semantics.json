@@ -1992,5 +1992,215 @@
         }
       }
     }
+  },
+  {
+    "id": "currency-range-before-prose",
+    "source": "Fixed budget: $500–$800 total to redesign the site.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: $500–$800 total to redesign the site.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "leading-decimal-scale",
+    "source": "Fixed budget: $.5k for redesigning a set of icons.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: $.5k for redesigning a set of icons.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$.5k",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": ".5",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-before-percentage",
+    "source": "Build a production API. Fixed budget: $500 — 50% upfront.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a production API. Fixed budget: $500 — 50% upfront.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-range-before-percentage",
+    "source": "Build a production API. Fixed budget: $500–$800 — 50% upfront.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a production API. Fixed budget: $500–$800 — 50% upfront.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
   }
 ]

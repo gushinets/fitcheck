@@ -8,7 +8,7 @@ import unicodedata
 
 from .currency_codes import ISO_CURRENCY_CODES
 
-NUMBER = r"\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?"
+NUMBER = r"(?:\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?|[.,]\d{1,2})"
 TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>[^\W\d_]+\.?)|(?P<symbol>\S)")
 # Literal unit equivalences only; these do not classify payment purpose/scope.
 SCALES = {
@@ -244,6 +244,16 @@ class SourceNumbers:
                 # may join the numbers; no natural-language unit list is used.
                 following = self.token_positions[(b.start, b.end)] + 1
                 if following < len(self.tokens):
+                    prefix = self.tokens[following - 2] if following >= 2 else None
+                    # An explicit monetary prefix on the right operand is
+                    # formal range evidence even when prose follows it.
+                    currency_prefixed = (
+                        prefix is not None
+                        and prefix.start >= separator.end
+                        and formal_unit(prefix)
+                        and not scale(prefix)
+                        and self.nonspace[prefix.end] == self.nonspace[b.start]
+                    )
                     suffix = self.tokens[following]
                     # A tightly joined number-word compound is the same
                     # ambiguity as a spaced quantity, regardless of the word.
@@ -256,10 +266,16 @@ class SourceNumbers:
                     if compound:
                         suffix = self.tokens[following + 1]
                     if (
-                        suffix.kind == "word"
-                        and not formal_unit(suffix)
-                        and (suffix.start, suffix.end) not in unit_tokens
-                        and not CONNECTOR.fullmatch(suffix.text)
+                        not currency_prefixed
+                        and (
+                            suffix.text == "%"
+                            or (
+                                suffix.kind == "word"
+                                and not formal_unit(suffix)
+                                and (suffix.start, suffix.end) not in unit_tokens
+                                and not CONNECTOR.fullmatch(suffix.text)
+                            )
+                        )
                         and (
                             compound
                             or (
