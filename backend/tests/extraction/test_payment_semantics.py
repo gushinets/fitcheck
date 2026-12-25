@@ -221,3 +221,12 @@ def test_omitting_an_unrecognized_word_range_is_a_semantic_evaluation_failure():
     cropped = Payment.model_validate(proof_payment(case["source"], "$500", ["500"]))
     validate_payment(cropped, case["source"])
     assert not score(case, public_payment(cropped))
+
+
+def test_cross_line_currency_word_ownership_stays_a_semantic_decision():
+    source = "Fixed budget: 500\nUSD support is required for the checkout."
+    wrong = Payment.model_validate(
+        proof_payment(source, "500", ["500"], currency_tokens=("USD",))
+    )
+    validate_payment(wrong, source)
+    assert not score(dict(expected={"fixedBudget": 500}), public_payment(wrong))

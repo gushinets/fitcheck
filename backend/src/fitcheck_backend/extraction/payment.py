@@ -173,9 +173,15 @@ def validate_payment(payment, source):
             or payment.currency is None
         ):
             raise ValueError("Currency must match its supported literal designation")
-        currency_spans.append((a, b))
-        if amount_start <= a and b <= amount_end:
-            covered.append((a - amount_start, b - amount_start))
+        # A denomination's terminal dot is orthographic punctuation: its
+        # presence in either exact quote must not change currency coverage.
+        unit_end = a + len(quote.text.rstrip("."))
+        coverage_end = max(b, unit_end + (source[unit_end : unit_end + 1] == "."))
+        currency_spans.append((a, coverage_end))
+        if amount_start <= a and unit_end <= amount_end:
+            covered.append(
+                (a - amount_start, min(coverage_end, amount_end) - amount_start)
+            )
     if bool(p.currencies) != (payment.currency is not None):
         raise ValueError("Currency requires literal linked evidence")
     for a, b in spans:

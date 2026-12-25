@@ -138,6 +138,7 @@ class SourceNumbers:
 
     def __init__(self, source, unit_spans=(), selected_range=None, connector_span=None):
         self.source = source
+        self.connector_span = connector_span
         self.tokens = tokens(source)
         # Only exact, whole-source-bounded repetitions of model-cited evidence
         # are supplied here. Ignore their unit words, never digits/connectors.
@@ -183,6 +184,7 @@ class SourceNumbers:
                     end = unit.end
             self.attachment_ends.append(end)
         self.groups = list(range(len(self.numbers)))
+        self.range_dash_positions = set()
         for i in range(1, len(self.numbers)):
             a, b = self.numbers[i - 1 : i + 1]
             between = self.tokens[
@@ -237,6 +239,8 @@ class SourceNumbers:
                     ):
                         continue
                 self.groups[i] = self.groups[i - 1]
+                if len(residual) == 1 and separator.text == "-":
+                    self.range_dash_positions.add(separator.start)
         self.members = {}
         for i, group in enumerate(self.groups):
             self.members.setdefault(group, []).append(i)
@@ -264,19 +268,25 @@ class SourceNumbers:
                     break
                 boundary = previous.start
                 prefix -= 1
-            if (
-                prefix >= 0
-                and self.tokens[prefix].text in "-−"
-                and (
-                    self.tokens[prefix].text == "−"
-                    or self.tokens[prefix].end == boundary
+            if prefix >= 0:
+                sign = self.tokens[prefix]
+                claimed_connector = self.connector_span is not None and (
+                    self.connector_span[0] <= sign.start
+                    and sign.end <= self.connector_span[1]
                 )
-                and self.nonspace[self.tokens[prefix].end] == self.nonspace[boundary]
-                and (i == 0 or self.groups[i] != self.groups[i - 1])
-            ):
-                raise ValueError(
-                    "Negative amounts cannot be clipped to positive tokens"
-                )
+                if (
+                    sign.text in "-−"
+                    and (sign.text == "−" or sign.end == boundary or claimed_connector)
+                    and self.nonspace[sign.end] == self.nonspace[boundary]
+                    # Group membership is not proof of a positive sign: a
+                    # model-cited connector may itself contain a unary minus.
+                    and (
+                        sign.text == "−" or sign.start not in self.range_dash_positions
+                    )
+                ):
+                    raise ValueError(
+                        "Negative amounts cannot be clipped to positive tokens"
+                    )
             if token.end < len(self.source) and self.source[token.end].isdigit():
                 raise ValueError("Number proof clips a larger number")
             if token.start and self.source[token.start - 1].isdigit():
@@ -292,17 +302,25 @@ class SourceNumbers:
             raise ValueError("Preserve every endpoint of the complete source range")
         return set(indices)
 
-    def adjacent_numbers(self, start, end):
+    def adjacent_numbers(self, start, end, *, same_line=False):
+        def whitespace_only(a, b):
+            return self.nonspace[a] == self.nonspace[b] and (
+                not same_line
+                or (
+                    self.source.find("\n", a, b) < 0
+                    and self.source.find("\r", a, b) < 0
+                )
+            )
+
         result = set()
         after = bisect_left(self.number_starts, end)
-        if (
-            after < len(self.numbers)
-            and self.nonspace[end] == self.nonspace[self.numbers[after].start]
+        if after < len(self.numbers) and whitespace_only(
+            end, self.numbers[after].start
         ):
             result.add(after)
         for ends in (self.number_ends, self.attachment_ends):
             before = bisect_right(ends, start) - 1
-            if before >= 0 and self.nonspace[ends[before]] == self.nonspace[start]:
+            if before >= 0 and whitespace_only(ends[before], start):
                 result.add(before)
         return result
 
@@ -347,7 +365,13 @@ class SourceNumbers:
             if not currency_unit and not multiplier:
                 continue
             inside = start <= token.start and token.end <= end
-            attached = self.adjacent_numbers(token.start, token.end)
+            # A word on another line may be a requirement/label; only explicit
+            # model evidence assigns its currency ownership across that line.
+            attached = self.adjacent_numbers(
+                token.start,
+                token.end,
+                same_line=currency_unit and token.kind == "word" and not inside,
+            )
             adjacent = bool(attached.intersection(selected))
             # A currency unit outside the expression may instead denominate
             # the other adjacent amount. The model selects that association.

@@ -567,3 +567,27 @@ def test_directly_attached_supported_currency_cannot_be_omitted(unit):
             source,
             proof_payment(source, "500", ["500"], currency=None, currency_tokens=()),
         )
+
+
+@pytest.mark.parametrize("connector", ["-", "up-to"])
+def test_sign_validation_preserves_a_range_dash_and_hyphenated_word_connector(
+    connector,
+):
+    source = f"$500 {connector} $800"
+    check(
+        source,
+        proof_payment(
+            source,
+            source,
+            ["500", "800"],
+            minimum=500,
+            maximum=800,
+            currency_tokens=("$", "$"),
+            range_connector=connector,
+        ),
+    )
+
+
+def test_explicit_cross_line_currency_evidence_remains_valid():
+    source = "Fixed budget: 500\nUSD"
+    check(source, proof_payment(source, "500", ["500"], currency_tokens=("USD",)))

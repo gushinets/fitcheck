@@ -391,3 +391,69 @@ def test_full_literal_multiplier_and_currency_are_preserved(cropped):
     else:
         assert "fixedBudget" not in result and len(adapter.calls) == 2
         assert all(row["state"] == "failed" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize("currency", ["USD", "EUR", "RUB"])
+@pytest.mark.parametrize("amount_dot", [False, True])
+@pytest.mark.parametrize("quote_dot", [False, True])
+def test_currency_sentence_dot_is_optional_in_literal_evidence(
+    currency, amount_dot, quote_dot
+):
+    source = f"Fixed budget: 500–800 {currency}."
+    expression = f"500–800 {currency}" + ("." if amount_dot else "")
+    unit = currency + ("." if quote_dot else "")
+    payment = proof_payment(
+        source,
+        expression,
+        ["500", "800"],
+        minimum=500,
+        maximum=800,
+        currency=currency,
+        currency_tokens=(unit,),
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert result["fixedBudget"] == 500 and result["fixedBudgetMax"] == 800
+    assert result["budgetCurrency"] == currency and len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize("line_break,indent", [("\n", ""), ("\r\n", ""), ("\n", "\t")])
+def test_uncited_currency_word_in_following_requirement_is_not_mandatory(
+    line_break, indent
+):
+    source = f"Fixed budget: 500{line_break}{indent}USD support is required for the checkout."
+    payment = proof_payment(source, "500", ["500"], currency=None, currency_tokens=())
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert result["fixedBudget"] == 500 and "budgetCurrency" not in result
+    assert len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize(
+    "expression,connector",
+    [
+        ("$500 to −$800", "to −"),
+        ("$500 to -$800", "to -"),
+        ("$500 to − $800", "to −"),
+        ("$500 to - $800", "to -"),
+        ("−$500 to $800", "to"),
+        ("-$500 to $800", "to"),
+        ("$500 −$800", "−"),
+    ],
+)
+def test_connector_evidence_cannot_turn_negative_endpoints_positive(
+    expression, connector
+):
+    source = "Fixed budget: " + expression
+    payment = proof_payment(
+        source,
+        expression,
+        ["500", "800"],
+        minimum=500,
+        maximum=800,
+        currency_tokens=("$", "$"),
+        range_connector=connector,
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert "fixedBudget" not in result and len(adapter.calls) == 2
+    assert all(row["state"] == "failed" for row in ledger.rows.values())
