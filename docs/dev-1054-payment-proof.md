@@ -1,4 +1,4 @@
-# DEV-1054: payment evidence protocol v2
+# DEV-1054: payment evidence protocol v3
 
 This refactor follows the responsibility split in [PR #46](https://github.com/gushinets/fitcheck/pull/46) and [the English audit protocol](analysis-english-audit.md), without adding its independent audit call. The same text extraction call returns title, skills and optional payment. The model interprets meaning; Python checks declared evidence and arithmetic.
 
@@ -10,7 +10,7 @@ The model reads the entire untrusted source and determines the payment condition
 
 ## Internal evidence
 
-Internal schema `fitcheck.extraction.v2`, prompt `fitcheck.extraction.prompt.v2`:
+Internal schema `fitcheck.extraction.v3`, prompt `fitcheck.extraction.prompt.v3` (the additional connector field defaults to null for prior prepared proofs):
 
 ```json
 {
@@ -27,7 +27,8 @@ Internal schema `fitcheck.extraction.v2`, prompt `fitcheck.extraction.prompt.v2`
     ],
     "currencies": [{"text": "$", "occurrence": 0}],
     "period": {"unit": "unspecified", "quote": null},
-    "shape": "range"
+    "shape": "range",
+    "rangeConnector": null
   }
 }
 ```
@@ -35,6 +36,8 @@ Internal schema `fitcheck.extraction.v2`, prompt `fitcheck.extraction.prompt.v2`
 Context is an exact contiguous quote, at most 2,000 characters, pinned to its zero-based non-overlapping occurrence in the original text. Amount/currency/period quotes are pinned **within that same context**, never searched across unrelated source fields. `amount` is the complete monetary expression, without prose. Each raw numeric token has one proof entry in source order. Multiplier indices refer to literal multiplier tokens in the selected expression; the model explicitly decides their scope. Several bounds may link to the same `k`/`тыс.` token. Currency may be on another line but its relation to the amount is the model's responsibility. Repeated symbols need distinct occurrence references. Hourly requires a declared hour unit and a literal period quote; fixed cannot declare hour. Single/minimum/maximum/range shapes must agree with the populated bounds.
 
 Only existing Vacancy fields are published. Quotes, indices, raw tokens, shape, period proof and other internal fields do not enter the public API, drafts or database.
+
+For a noncanonical range relation, AI provides `rangeConnector: {text, occurrence}` within context. Its exact whole-source-bounded quote must lie between both complete numeric tokens inside amount, and must equal the residual expression after removing proven numbers, units and period citations. For `Fixed budget between $500 and $800`, amount is `$500 and $800` and the connector quote is `and`. Python does not classify `between` or maintain a growing list of language-specific conjunctions. A claimed connector with one endpoint or a non-range shape is invalid. If the model coherently omits the entire relation and claims a single amount, that is a semantic evaluation failure, not a backend keyword veto.
 
 ## Deterministic admission
 
@@ -44,7 +47,7 @@ Only existing Vacancy fields are published. Quotes, indices, raw tokens, shape, 
 - Decimal/group separator normalization using Decimal, exact token order, explicit multiplier links and arithmetic equality. Every multiplier is accounted for. A joined ASCII minus (including before a currency prefix) or mathematical minus cannot be clipped into positive pay. A detached ASCII hyphen may be prose/list punctuation; interpreting it remains the model's responsibility.
 
 - Numeric grouping accepts regular, nonbreaking, narrow nonbreaking (`U+202F`) and thin (`U+2009`) spaces. They remain part of the complete raw numeric token; a grouped suffix cannot be cited as an independent amount.
-- Every monetary symbol in or directly attached to the expression is supported by currency evidence. Literal qualified units cannot be cited as a bare dollar (`C$` is not `$`). Unsupported cited denominations cannot normalize to USD/EUR/RUB. A currency directly attached to another independent numeric expression cannot be borrowed.
+- Every monetary symbol or recognized supported currency designation in or directly attached to the expression is supported by currency evidence. Literal qualified units cannot be cited as a bare dollar (`C$` is not `$`). Unsupported cited denominations cannot normalize to USD/EUR/RUB. A currency directly attached to another independent numeric expression cannot be borrowed. Exact unit equivalents include `тысяча/тысячи/тысяч` = 1000 and `рубль/рубля/рублей` = RUB; these are finite unit normalizations, not payment-purpose classifiers. Multiplier links still assign scope explicitly.
 - The ISO code snapshot is retained only for formal unit/token boundaries and range syntax. It never interprets PHP as a technology/currency from neighboring prose or selects a payment condition.
 
 Formal regexes and unit tables remain for token shapes and supported currency designations. There is no backend word list for payment purpose, requirements, languages, sentences or semantics.
@@ -63,7 +66,7 @@ A. `backend/tests/extraction/test_payment_proofs.py` checks schema/evidence, num
 
 B. `test_ai.py` supplies typed replies and tests publication, unchanged limits, corrections, safe degradation, retained costs and real-error propagation. HTTP tests run supplied replies through account/guest admission and the real ledger; E2E uses explicit captured replies. These are **protocol tests, not real model accuracy**.
 
-C. `test-fixtures/extraction-payment-semantics.json` contains 45 explicit gold/protocol cases, including all requested formats, PHP roles, unsupported currencies, multiple amounts, no budget and ambiguity. Prepared-gold roundtrips and scorer tests do not constitute live evaluation. Semantic negatives deliberately demonstrate that coherent but wrong purpose, currency ownership, hourly classification or shared-multiplier scope can pass literal/arithmetic checks and fail the semantic scorer.
+C. `test-fixtures/extraction-payment-semantics.json` contains 47 explicit gold/protocol cases, including all requested formats, PHP roles, unsupported currencies, multiple amounts, no budget and ambiguity. The two additions cover the English word connector and full Russian unit designations. Prepared-gold roundtrips and scorer tests do not constitute live evaluation. Semantic negatives deliberately demonstrate that coherent but wrong purpose, currency ownership, hourly classification, omitted unknown range relation or shared-multiplier scope can pass literal/arithmetic checks and fail the semantic scorer.
 
 The entire previous gate is preserved: 997 proof decisions over 441 distinct sources in `extraction-payment-history/cases.json`, 88 HTTP variants in `http-cases.json`, and verbatim original test modules. Historical accepted values provide 342 positive source references; 99 sources have only rejection observations, not complete gold inventories. The CLI exposes curated, history and HTTP reference corpora. Negative-only histories are explicitly **ungraded**, never counted as extraction accuracy. All original inputs/candidates/acceptance labels remain available for further annotation. The old 461-test semantic gate is no longer run as a production NLP oracle; its numeric/security responsibilities have explicit A tests. Existing quota/error checks remain active.
 
@@ -81,4 +84,4 @@ backend/.venv/bin/python backend/scripts/evaluate_extraction.py --responses resp
 
 Literal evidence proves provenance and arithmetic, not truth of semantic associations or completeness. A coherent model misclassification can still pass; reinstating local NLP rules would reintroduce the removed architecture. Live quality, multilingual long-tail behavior and actual provider token consumption remain unmeasured without authorized paid evaluation. Quotes or proofs that exceed caps fail validation and may degrade to a draft without payment. Strict formal evidence can require correction even for otherwise understandable text.
 
-No change is made to Fit Score, DEV-1053, profile/auth/payment business logic, frontend design, public contracts, database schema or existing URL/offline parsers. There is no new migration in this refactor; PR #47's existing migration 0017 and rollout requirements remain as before. Synchronous extraction adopts v2 in the API; no extraction queue/envelope migration is introduced. Other structured-executor callers do not opt into degradation and retain their prior behavior.
+No change is made to Fit Score, DEV-1053, profile/auth/payment business logic, frontend design, public contracts, database schema or existing URL/offline parsers. There is no new migration in this refactor; PR #47's existing migration 0017 and rollout requirements remain as before. Synchronous extraction adopts v3 in the API; no extraction queue/envelope migration is introduced. Other structured-executor callers do not opt into degradation and retain their prior behavior.

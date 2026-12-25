@@ -15,6 +15,7 @@ def proof_payment(
     period_quote=None,
     shape=None,
     context=None,
+    range_connector=None,
 ):
     occurrences = {}
     quotes = []
@@ -39,5 +40,8 @@ def proof_payment(
                 quote=dict(text=period_quote, occurrence=0) if period_quote else None,
             ),
             shape=shape or ("range" if len(tokens) == 2 else "single"),
+            rangeConnector=dict(text=range_connector, occurrence=0)
+            if range_connector
+            else None,
         ),
     )

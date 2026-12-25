@@ -10,7 +10,16 @@ from .currency_codes import ISO_CURRENCY_CODES
 
 NUMBER = r"\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?"
 TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>[^\W\d_]+\.?)|(?P<symbol>\S)")
-SCALES = {"k": 1000, "тыс": 1000, "m": 1000000, "млн": 1000000}
+# Literal unit equivalences only; these do not classify payment purpose/scope.
+SCALES = {
+    "k": 1000,
+    "тыс": 1000,
+    "тысяча": 1000,
+    "тысячи": 1000,
+    "тысяч": 1000,
+    "m": 1000000,
+    "млн": 1000000,
+}
 QUALIFIERS = {
     "US",
     "USD",
@@ -78,6 +87,9 @@ def normalized_currency(raw):
         "€": "EUR",
         "RUB": "RUB",
         "РУБ": "RUB",
+        "РУБЛЬ": "RUB",
+        "РУБЛЯ": "RUB",
+        "РУБЛЕЙ": "RUB",
         "₽": "RUB",
     }.get(unit)
 
@@ -113,7 +125,7 @@ def formal_unit(token):
         and unicodedata.category(token.text) == "Sc"
         or token.kind == "word"
         and (
-            word.upper() in {"USD", "EUR", "RUB", "РУБ"}
+            normalized_currency(token.text) is not None
             or word.isupper()
             and word in ISO_CURRENCY_CODES
             or word in QUALIFIERS
@@ -124,7 +136,7 @@ def formal_unit(token):
 class SourceNumbers:
     """Index complete tokens/range components once; never search payment meanings."""
 
-    def __init__(self, source, unit_spans=(), selected_range=None):
+    def __init__(self, source, unit_spans=(), selected_range=None, connector_span=None):
         self.source = source
         self.tokens = tokens(source)
         # Only exact, whole-source-bounded repetitions of model-cited evidence
@@ -194,7 +206,20 @@ class SourceNumbers:
                 if not formal_unit(t) and (t.start, t.end) not in unit_tokens:
                     residual.append(t)
                 cursor += 1
-            if len(residual) == 1 and CONNECTOR.fullmatch(residual[0].text):
+            declared = bool(
+                residual
+                and selected_range is not None
+                and connector_span is not None
+                and selected_range[0] <= a.start
+                and b.end <= selected_range[1]
+                and a.end <= connector_span[0]
+                and connector_span[1] <= b.start
+                and all(
+                    connector_span[0] <= t.start and t.end <= connector_span[1]
+                    for t in residual
+                )
+            )
+            if declared or len(residual) == 1 and CONNECTOR.fullmatch(residual[0].text):
                 separator = residual[0]
                 gap = source[a.end : separator.start]
                 line_break = max(gap.rfind("\n"), gap.rfind("\r"))
@@ -317,15 +342,16 @@ class SourceNumbers:
         selected = {self.positions[pair] for pair in numeric_spans}
         for token in self.tokens:
             symbol = token.kind == "symbol" and unicodedata.category(token.text) == "Sc"
+            currency_unit = symbol or normalized_currency(token.text) is not None
             multiplier = scale(token)
-            if not symbol and not multiplier:
+            if not currency_unit and not multiplier:
                 continue
             inside = start <= token.start and token.end <= end
             attached = self.adjacent_numbers(token.start, token.end)
             adjacent = bool(attached.intersection(selected))
-            # A symbol outside the selected expression may instead denominate
+            # A currency unit outside the expression may instead denominate
             # the other adjacent amount. The model selects that association.
-            if symbol and not inside and attached - selected:
+            if currency_unit and not inside and attached - selected:
                 adjacent = False
             if inside or adjacent:
                 required.append(token)

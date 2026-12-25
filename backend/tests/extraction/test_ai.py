@@ -54,8 +54,8 @@ def test_structured_proof_is_internal_and_preserves_original_limits():
     assert len(adapter.calls) == 1
     attempt = next(iter(ledger.rows.values()))["attempt"]
     assert (
-        attempt.prompt_version == "fitcheck.extraction.prompt.v2"
-        and attempt.schema_version == "fitcheck.extraction.v2"
+        attempt.prompt_version == "fitcheck.extraction.prompt.v3"
+        and attempt.schema_version == "fitcheck.extraction.v3"
     )
     policy = extraction_policy()
     assert (
@@ -339,3 +339,55 @@ def test_model_selected_range_can_cross_a_line_leading_hyphen(line_break, indent
     assert result["fixedBudget"] == 250 and result["fixedBudgetMax"] == 750
     assert result["budgetCurrency"] == "USD" and len(adapter.calls) == 1
     assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+def test_explicit_cited_word_connector_preserves_english_budget_range():
+    source = "Fixed budget between $500 and $800"
+    payment = proof_payment(
+        source,
+        "$500 and $800",
+        ["500", "800"],
+        minimum=500,
+        maximum=800,
+        currency_tokens=("$", "$"),
+        range_connector="and",
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert result["fixedBudget"] == 500 and result["fixedBudgetMax"] == 800
+    assert result["budgetCurrency"] == "USD" and len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize("cropped", ["first", "second", "unscaled", "currency", "none"])
+def test_full_literal_multiplier_and_currency_are_preserved(cropped):
+    source = "Сверстать лендинг. Бюджет: 50–80 тысяч рублей"
+    if cropped in ("first", "second"):
+        token = "50" if cropped == "first" else "80"
+        payment = proof_payment(
+            source,
+            token,
+            [token],
+            minimum=int(token),
+            currency=None,
+            currency_tokens=(),
+        )
+    else:
+        missing_currency = cropped in ("currency", "unscaled")
+        expression = "50–80" if cropped == "unscaled" else "50–80 тысяч рублей"
+        payment = proof_payment(
+            source,
+            expression,
+            ["50", "80"],
+            minimum=50 if cropped == "unscaled" else 50000,
+            maximum=80 if cropped == "unscaled" else 80000,
+            scales=None if cropped == "unscaled" else [0, 0],
+            currency=None if missing_currency else "RUB",
+            currency_tokens=() if missing_currency else ("рублей",),
+        )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    if cropped == "none":
+        assert result["fixedBudget"] == 50000 and result["fixedBudgetMax"] == 80000
+        assert result["budgetCurrency"] == "RUB" and len(adapter.calls) == 1
+    else:
+        assert "fixedBudget" not in result and len(adapter.calls) == 2
+        assert all(row["state"] == "failed" for row in ledger.rows.values())

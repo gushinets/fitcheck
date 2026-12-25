@@ -17,7 +17,7 @@ from .payment import Payment, validate_payment
 def extraction_policy(model='gpt-6-luna'):
     # The HTTP relay has a 30s deadline. Leave time for admission and settlement.
     return ProviderPolicy('extraction', model=resolve_model(model), gateway_model=f'openai/{model}',
-        schema_version='fitcheck.extraction.v2', max_calls=2, transport_attempts=1,
+        schema_version='fitcheck.extraction.v3', max_calls=2, transport_attempts=1,
         deadline_seconds=22, attempt_seconds=20, max_tokens=1600)
 
 

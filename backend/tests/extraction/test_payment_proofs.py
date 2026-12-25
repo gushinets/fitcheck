@@ -491,3 +491,79 @@ def test_ambiguous_line_break_cannot_hide_mandatory_bounds_or_unrelated_tokens(
                 currency_tokens=("$", "$"),
             ),
         )
+
+
+@pytest.mark.parametrize(
+    "mutation", ["single", "cropped", "missing", "outside", "wrong", "fragment"]
+)
+def test_declared_connector_cannot_be_forged_or_used_with_cropped_range(mutation):
+    source = "Fixed budget between $500 and $800. Another word: android."
+    p = proof_payment(
+        source,
+        "$500 and $800",
+        ["500", "800"],
+        minimum=500,
+        maximum=800,
+        currency_tokens=("$", "$"),
+        range_connector="and",
+    )
+    if mutation == "single":
+        p["proof"]["shape"] = "single"
+    elif mutation == "cropped":
+        p = proof_payment(source, "$500", ["500"], range_connector="and")
+    elif mutation == "missing":
+        p["proof"]["rangeConnector"]["text"] = "invented"
+    elif mutation == "outside":
+        p["proof"]["rangeConnector"]["occurrence"] = 1
+    elif mutation == "wrong":
+        p["proof"]["rangeConnector"]["text"] = "between"
+    else:
+        p["proof"]["rangeConnector"]["text"] = "an"
+    with pytest.raises(ValueError):
+        check(source, p)
+
+
+@pytest.mark.parametrize("multiplier", ["тысяча", "тысячи", "тысяч"])
+@pytest.mark.parametrize("currency", ["рубль", "рубля", "рублей"])
+def test_full_unit_designations_are_literal_normalization(multiplier, currency):
+    source = f"50–80 {multiplier} {currency}"
+    check(
+        source,
+        proof_payment(
+            source,
+            source,
+            ["50", "80"],
+            minimum=50000,
+            maximum=80000,
+            scales=[0, 0],
+            currency="RUB",
+            currency_tokens=(currency,),
+        ),
+    )
+
+
+@pytest.mark.parametrize("connector", ["and", "et", "↔"])
+def test_cited_range_connector_is_literal_evidence_not_a_backend_word_list(connector):
+    source = f"$500 {connector} $800"
+    check(
+        source,
+        proof_payment(
+            source,
+            source,
+            ["500", "800"],
+            minimum=500,
+            maximum=800,
+            currency_tokens=("$", "$"),
+            range_connector=connector,
+        ),
+    )
+
+
+@pytest.mark.parametrize("unit", ["USD", "EUR", "RUB", "рублей"])
+def test_directly_attached_supported_currency_cannot_be_omitted(unit):
+    source = f"500 {unit}"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, "500", ["500"], currency=None, currency_tokens=()),
+        )

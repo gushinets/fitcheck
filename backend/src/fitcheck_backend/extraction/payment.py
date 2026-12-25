@@ -13,6 +13,7 @@ from .payment_amounts import (
     normalized_number,
     normalized_currency,
     whole_words,
+    scale,
 )
 
 RawText = Annotated[
@@ -43,6 +44,7 @@ class PaymentProof(DTO):
     currencies: Annotated[list[Quote], Field(max_length=4)]
     period: PeriodProof
     shape: Literal["single", "range", "minimum", "maximum"]
+    range_connector: Quote | None = None
 
 
 class Payment(DTO):
@@ -109,11 +111,6 @@ def validate_payment(payment, source):
             except ValueError:
                 continue  # An unrelated substring is not a repeated whole unit.
             period_spans.append((match.start(), match.end()))
-    indexed = SourceNumbers(
-        source,
-        period_spans,
-        selected_range=(amount_start, amount_end) if p.shape == "range" else None,
-    )
     ts = list(TOKEN.finditer(raw))
     nums = [t for t in ts if t.lastgroup == "number"]
     units = [
@@ -124,6 +121,22 @@ def validate_payment(payment, source):
             "Provide one proof for every numeric token in the amount expression"
         )
     spans = [(amount_start + t.start(), amount_start + t.end()) for t in nums]
+    connector_span = None
+    if p.range_connector is not None:
+        if p.shape != "range" or len(nums) != 2:
+            raise ValueError("A declared connector requires both range endpoints")
+        a, b = locate(p.range_connector, p.context.text)
+        a, b = context_start + a, context_start + b
+        whole_words(source, a, b)
+        if not (spans[0][1] <= a < b <= spans[1][0]):
+            raise ValueError("Range connector must lie between its cited endpoints")
+        connector_span = (a, b)
+    indexed = SourceNumbers(
+        source,
+        period_spans,
+        selected_range=(amount_start, amount_end) if p.shape == "range" else None,
+        connector_span=connector_span,
+    )
     selected = indexed.component(spans)
     values = []
     used = set()
@@ -178,12 +191,12 @@ def validate_payment(payment, source):
             ):
                 raise ValueError("Number proof is inside an alphanumeric identifier")
     for token in indexed.required_units(amount_start, amount_end, spans):
-        if token.kind == "word":
+        if scale(token):
             if not (amount_start <= token.start and token.end <= amount_end):
                 raise ValueError("Do not omit an adjacent amount multiplier")
         elif not any(a <= token.start and token.end <= b for a, b in currency_spans):
             raise ValueError(
-                "Do not omit a literal currency symbol belonging to the amount"
+                "Do not omit a literal currency unit belonging to the amount"
             )
     for a, b in period_spans:
         if amount_start <= a and b <= amount_end:
@@ -199,7 +212,10 @@ def validate_payment(payment, source):
     pieces.append(raw[cursor:])
     residual = "".join(pieces).strip()
     if len(nums) == 2:
-        if not re.fullmatch(r"(?:[-–—]|to|до)", residual, re.I):
+        if p.range_connector is not None:
+            if residual != p.range_connector.text.strip():
+                raise ValueError("Residual range syntax must equal its cited connector")
+        elif not re.fullmatch(r"(?:[-–—]|to|до)", residual, re.I):
             raise ValueError("Cite one complete formal range expression")
     elif not re.fullmatch(r"(?:(?:from|up\s+to|от|до)\s*)?", residual, re.I):
         raise ValueError(

@@ -212,3 +212,12 @@ def test_ambiguous_line_hyphen_scope_is_evaluated_semantically():
         dict(expected={"hourlyRateMin": 50, "budgetCurrency": "USD"}),
         public_payment(combined),
     )
+
+
+def test_omitting_an_unrecognized_word_range_is_a_semantic_evaluation_failure():
+    case = next(c for c in cases() if c["id"] == "between-and-range")
+    # No backend keyword classifier infers a range from "between". A model
+    # that omits its connector declaration is wrong even with valid arithmetic.
+    cropped = Payment.model_validate(proof_payment(case["source"], "$500", ["500"]))
+    validate_payment(cropped, case["source"])
+    assert not score(case, public_payment(cropped))
