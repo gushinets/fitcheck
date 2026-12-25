@@ -215,3 +215,63 @@ def test_unparseable_number_uses_bounded_correction_and_unpaid_fallback(correcte
         "failed",
         "succeeded" if corrected else "failed",
     ]
+
+
+@pytest.mark.parametrize("separator", ["\u202f", "\u2009"])
+@pytest.mark.parametrize("cropped", [False, True])
+def test_typographic_grouping_preserves_complete_numbers_through_extractor(
+    separator, cropped
+):
+    first, second = f"20{separator}500", f"50{separator}900"
+    source = f"Бюджет: {first}–{second} ₽"
+    payment = proof_payment(
+        source,
+        "900 ₽" if cropped else f"{first}–{second} ₽",
+        ["900"] if cropped else [first, second],
+        minimum=900 if cropped else 20500,
+        maximum=None if cropped else 50900,
+        currency="RUB",
+        currency_tokens=("₽",),
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    if cropped:
+        assert "fixedBudget" not in result and len(adapter.calls) == 2
+        assert all(row["state"] == "failed" for row in ledger.rows.values())
+    else:
+        assert result["fixedBudget"] == 20500 and result["fixedBudgetMax"] == 50900
+        assert result["budgetCurrency"] == "RUB" and len(adapter.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "expression,numbers,minimum,maximum,currency,unit,period",
+    [
+        ("500 ₽ в час – 900 ₽ в час", ["500", "900"], 500, 900, "RUB", "₽", "в час"),
+        ("$50 per hour to $60 per hour", ["50", "60"], 50, 60, "USD", "$", "per hour"),
+    ],
+)
+@pytest.mark.parametrize("cropped", [False, True])
+def test_repeated_cited_period_preserves_hourly_range_through_extractor(
+    expression, numbers, minimum, maximum, currency, unit, period, cropped
+):
+    source = "Build an API. Rate: " + expression
+    amount = (
+        expression[: expression.index(period) + len(period)] if cropped else expression
+    )
+    payment = proof_payment(
+        source,
+        amount,
+        numbers[:1] if cropped else numbers,
+        minimum=minimum,
+        maximum=None if cropped else maximum,
+        currency=currency,
+        currency_tokens=(unit,) if cropped else (unit, unit),
+        kind="hourly",
+        period_quote=period,
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    if cropped:
+        assert "hourlyRateMin" not in result and len(adapter.calls) == 2
+        assert all(row["state"] == "failed" for row in ledger.rows.values())
+    else:
+        assert result["hourlyRateMin"] == minimum and result["hourlyRateMax"] == maximum
+        assert result["budgetCurrency"] == currency and len(adapter.calls) == 1

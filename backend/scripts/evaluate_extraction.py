@@ -104,9 +104,13 @@ def main(argv=None):
         mapping = {row["id"]: row["output"] for row in supplied}
         if set(mapping) - {c["id"] for c in references}:
             parser.error("Response contains an unknown case ID")
+        missing = {c["id"] for c in selected} - set(mapping)
+        if missing:
+            parser.error(
+                "Missing responses for selected cases: " + ", ".join(sorted(missing))
+            )
         for case in selected:
-            if case["id"] in mapping:
-                results.append(assess(case, mapping[case["id"]]))
+            results.append(assess(case, mapping[case["id"]]))
     else:
         print(
             json.dumps(

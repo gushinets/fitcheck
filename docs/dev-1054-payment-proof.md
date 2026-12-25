@@ -39,9 +39,11 @@ Only existing Vacancy fields are published. Quotes, indices, raw tokens, shape, 
 ## Deterministic admission
 
 - Strict Pydantic field types, enums, list/text bounds, nonnegative finite values, ordered bounds and existing fixed/hourly maxima.
-- Exact nested quotation occurrences, complete numeric/currency/period tokens, no number fragments inside identifiers.
-- One selected formal monetary expression, with every endpoint of its source range. A number elsewhere in a context cannot substitute for an expression token. Formal connectors and dimensional notation preserve range completeness; they do not assign pay purpose or period meaning.
+- Exact nested quotation occurrences, complete numeric/currency/period tokens, no number fragments inside identifiers. Period word boundaries are checked in the full original source, including when a context quote ends inside a word.
+- One selected formal monetary expression, with every endpoint of its source range. A number elsewhere in a context cannot substitute for an expression token. Formal connectors, dimensional notation and exact whole-word repetitions of the model-cited period preserve range completeness; they do not assign pay purpose or period meaning. Quoted period text cannot hide numeric endpoints or range connectors.
 - Decimal/group separator normalization using Decimal, exact token order, explicit multiplier links and arithmetic equality. Every multiplier is accounted for. A joined ASCII minus (including before a currency prefix) or mathematical minus cannot be clipped into positive pay. A detached ASCII hyphen may be prose/list punctuation; interpreting it remains the model's responsibility.
+
+- Numeric grouping accepts regular, nonbreaking, narrow nonbreaking (`U+202F`) and thin (`U+2009`) spaces. They remain part of the complete raw numeric token; a grouped suffix cannot be cited as an independent amount.
 - Every monetary symbol in or directly attached to the expression is supported by currency evidence. Literal qualified units cannot be cited as a bare dollar (`C$` is not `$`). Unsupported cited denominations cannot normalize to USD/EUR/RUB. A currency directly attached to another independent numeric expression cannot be borrowed.
 - The ISO code snapshot is retained only for formal unit/token boundaries and range syntax. It never interprets PHP as a technology/currency from neighboring prose or selects a payment condition.
 

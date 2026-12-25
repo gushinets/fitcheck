@@ -99,7 +99,17 @@ def validate_payment(payment, source):
     left, right = locate(p.amount, p.context.text)
     amount_start, amount_end = context_start + left, context_start + right
     raw = p.amount.text
-    indexed = SourceNumbers(source)
+    period_spans = []
+    if p.period.quote is not None:
+        a, b = locate(p.period.quote, p.context.text)
+        whole_words(source, context_start + a, context_start + b)
+        for match in re.finditer(re.escape(p.period.quote.text), source):
+            try:
+                whole_words(source, match.start(), match.end())
+            except ValueError:
+                continue  # An unrelated substring is not a repeated whole unit.
+            period_spans.append((match.start(), match.end()))
+    indexed = SourceNumbers(source, period_spans)
     ts = list(TOKEN.finditer(raw))
     nums = [t for t in ts if t.lastgroup == "number"]
     units = [
@@ -171,14 +181,9 @@ def validate_payment(payment, source):
             raise ValueError(
                 "Do not omit a literal currency symbol belonging to the amount"
             )
-    if p.period.quote is not None:
-        a, b = locate(p.period.quote, p.context.text)
-        whole_words(p.context.text, a, b)
-        # A model-cited literal unit may repeat inside the formal expression.
-        # Its meaning remains the model's declared unit, not a local NLP rule.
-        for match in re.finditer(re.escape(p.period.quote.text), raw):
-            whole_words(raw, match.start(), match.end())
-            covered.append((match.start(), match.end()))
+    for a, b in period_spans:
+        if amount_start <= a and b <= amount_end:
+            covered.append((a - amount_start, b - amount_start))
     pieces = []
     cursor = 0
     for a, b in sorted(covered):

@@ -6,9 +6,9 @@ from bisect import bisect_left, bisect_right
 import re
 import unicodedata
 
-from .fields import NUMBER
 from .currency_codes import ISO_CURRENCY_CODES
 
+NUMBER = r"\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?"
 TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>[^\W\d_]+\.?)|(?P<symbol>\S)")
 SCALES = {"k": 1000, "тыс": 1000, "m": 1000000, "млн": 1000000}
 QUALIFIERS = {
@@ -49,7 +49,7 @@ def tokens(source):
 def normalized_number(raw):
     if not re.fullmatch(NUMBER, raw):
         raise ValueError("Cite a complete formal number token")
-    compact = raw.replace(" ", "").replace("\u00a0", "")
+    compact = raw.translate(str.maketrans("", "", " \u00a0\u202f\u2009"))
     if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", compact):
         compact = compact.replace(",", "")
     elif re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", compact):
@@ -124,9 +124,26 @@ def formal_unit(token):
 class SourceNumbers:
     """Index complete tokens/range components once; never search payment meanings."""
 
-    def __init__(self, source):
+    def __init__(self, source, unit_spans=()):
         self.source = source
         self.tokens = tokens(source)
+        # Only exact, whole-source-bounded repetitions of model-cited evidence
+        # are supplied here. Ignore their unit words, never digits/connectors.
+        # This preserves range syntax without interpreting any period wording.
+        unit_tokens = set()
+        cursor = 0
+        for token in self.tokens:
+            while cursor < len(unit_spans) and unit_spans[cursor][1] <= token.start:
+                cursor += 1
+            if cursor < len(unit_spans):
+                a, b = unit_spans[cursor]
+                if (
+                    a <= token.start
+                    and token.end <= b
+                    and (token.kind == "word" or token.text == "/")
+                    and not CONNECTOR.fullmatch(token.text)
+                ):
+                    unit_tokens.add((token.start, token.end))
         self.numbers = [t for t in self.tokens if t.kind == "number"]
         self.number_starts = [t.start for t in self.numbers]
         self.number_ends = [t.end for t in self.numbers]
@@ -174,7 +191,7 @@ class SourceNumbers:
                 ):
                     cursor += 2
                     continue
-                if not formal_unit(t):
+                if not formal_unit(t) and (t.start, t.end) not in unit_tokens:
                     residual.append(t.text)
                 cursor += 1
             if len(residual) == 1 and CONNECTOR.fullmatch(residual[0]):

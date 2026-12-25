@@ -325,3 +325,90 @@ def test_signed_literals_remain_rejected_with_spacing_inside_currency_prefix(
     unit = "USD" if "USD" in expression else "$"
     with pytest.raises(ValueError):
         check(source, proof_payment(source, "500", ["500"], currency_tokens=(unit,)))
+
+
+@pytest.mark.parametrize(
+    "source,context,period",
+    [
+        ("Оплата: 500 ₽ за часть.", "500 ₽ за час", "за час"),
+        ("Предчас: 500 ₽.", "час: 500 ₽.", "час"),
+    ],
+)
+def test_period_quote_cannot_use_context_edges_to_clip_original_words(
+    source, context, period
+):
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "500 ₽",
+                ["500"],
+                kind="hourly",
+                currency="RUB",
+                currency_tokens=("₽",),
+                period_quote=period,
+                context=context,
+            ),
+        )
+
+
+def test_literal_period_boundary_is_checked_at_original_context_offset():
+    source = "Оплата: 500 ₽ за час."
+    check(
+        source,
+        proof_payment(
+            source,
+            "500 ₽",
+            ["500"],
+            kind="hourly",
+            currency="RUB",
+            currency_tokens=("₽",),
+            period_quote="за час",
+            context="500 ₽ за час",
+        ),
+    )
+
+
+def test_cited_unit_text_cannot_hide_a_range_connector():
+    source = "Build an API. Rate: $25 to $50"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, "$25", ["25"], minimum=25, kind="hourly", period_quote="to"
+            ),
+        )
+
+
+def test_literal_period_units_do_not_need_a_backend_language_dictionary():
+    source = "Build an API. Rate: $25 quoted unit – $50 quoted unit"
+    check(
+        source,
+        proof_payment(
+            source,
+            "$25 quoted unit – $50 quoted unit",
+            ["25", "50"],
+            minimum=25,
+            maximum=50,
+            kind="hourly",
+            period_quote="quoted unit",
+            currency_tokens=("$", "$"),
+        ),
+    )
+
+
+def test_unrelated_partial_word_match_does_not_invalidate_whole_period_evidence():
+    source = "Build an API. Hourly trends. Rate: $25 Hour"
+    check(
+        source,
+        proof_payment(
+            source,
+            "$25",
+            ["25"],
+            minimum=25,
+            kind="hourly",
+            period_quote="Hour",
+            context="Rate: $25 Hour",
+        ),
+    )
