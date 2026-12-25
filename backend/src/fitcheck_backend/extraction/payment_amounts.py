@@ -239,11 +239,54 @@ class SourceNumbers:
                     ):
                         continue
                 self.groups[i] = self.groups[i - 1]
-                if len(residual) == 1 and separator.text == "-":
-                    self.range_dash_positions.add(separator.start)
+                # Parentheses may group positive endpoints around a binary
+                # dash; another operator before that dash makes it unary.
+                operators = [t for t in residual if t.text not in "()[]{}"]
+                if len(operators) == 1 and operators[0].text == "-":
+                    self.range_dash_positions.add(operators[0].start)
         self.members = {}
         for i, group in enumerate(self.groups):
             self.members.setdefault(group, []).append(i)
+        # Track lexical sign scope in the full source, independently of any
+        # model quote. A clipped quote cannot erase a surrounding negative group.
+        self.negative_group_numbers = set()
+        enclosures = []
+        brackets = {"(": ")", "[": "]", "{": "}"}
+        for position, token in enumerate(self.tokens):
+            if token.text in brackets:
+                negative = self._negative_prefix(position) or (
+                    bool(enclosures) and enclosures[-1][1]
+                )
+                enclosures.append((brackets[token.text], negative))
+            elif enclosures and token.text == enclosures[-1][0]:
+                enclosures.pop()
+            elif token.kind == "number" and enclosures and enclosures[-1][1]:
+                self.negative_group_numbers.add((token.start, token.end))
+
+    def _negative_prefix(self, position):
+        boundary = self.tokens[position].start
+        prefix = position - 1
+        while prefix >= 0:
+            previous = self.tokens[prefix]
+            if (
+                not formal_unit(previous)
+                or self.nonspace[previous.end] != self.nonspace[boundary]
+            ):
+                break
+            boundary = previous.start
+            prefix -= 1
+        if prefix < 0:
+            return False
+        sign = self.tokens[prefix]
+        claimed_connector = self.connector_span is not None and (
+            self.connector_span[0] <= sign.start and sign.end <= self.connector_span[1]
+        )
+        return (
+            sign.text in "-−"
+            and (sign.text == "−" or sign.end == boundary or claimed_connector)
+            and self.nonspace[sign.end] == self.nonspace[boundary]
+            and (sign.text == "−" or sign.start not in self.range_dash_positions)
+        )
 
     def component(self, spans):
         indices = []
@@ -252,41 +295,12 @@ class SourceNumbers:
                 raise ValueError("Number proof is not a complete source token")
             i = self.positions[(start, end)]
             token = self.numbers[i]
-            # Inspect the complete currency-prefixed literal, not just the
-            # character before its digits. A detached ASCII hyphen is ambiguous
-            # prose/list punctuation; its meaning belongs to the model. A joined
-            # hyphen or the mathematical minus remains a literal negative sign.
-            prefix = self.token_positions[(token.start, token.end)] - 1
-            boundary = token.start
-            while prefix >= 0:
-                previous = self.tokens[prefix]
-                if (
-                    not formal_unit(previous)
-                    or scale(previous)
-                    or self.nonspace[previous.end] != self.nonspace[boundary]
-                ):
-                    break
-                boundary = previous.start
-                prefix -= 1
-            if prefix >= 0:
-                sign = self.tokens[prefix]
-                claimed_connector = self.connector_span is not None and (
-                    self.connector_span[0] <= sign.start
-                    and sign.end <= self.connector_span[1]
+            if (start, end) in self.negative_group_numbers or self._negative_prefix(
+                self.token_positions[(start, end)]
+            ):
+                raise ValueError(
+                    "Negative amounts cannot be clipped to positive tokens"
                 )
-                if (
-                    sign.text in "-−"
-                    and (sign.text == "−" or sign.end == boundary or claimed_connector)
-                    and self.nonspace[sign.end] == self.nonspace[boundary]
-                    # Group membership is not proof of a positive sign: a
-                    # model-cited connector may itself contain a unary minus.
-                    and (
-                        sign.text == "−" or sign.start not in self.range_dash_positions
-                    )
-                ):
-                    raise ValueError(
-                        "Negative amounts cannot be clipped to positive tokens"
-                    )
             if token.end < len(self.source) and self.source[token.end].isdigit():
                 raise ValueError("Number proof clips a larger number")
             if token.start and self.source[token.start - 1].isdigit():
@@ -365,12 +379,12 @@ class SourceNumbers:
             if not currency_unit and not multiplier:
                 continue
             inside = start <= token.start and token.end <= end
-            # A word on another line may be a requirement/label; only explicit
-            # model evidence assigns its currency ownership across that line.
+            # A currency unit on another line may be a requirement/label; only
+            # explicit model evidence assigns its ownership across that line.
             attached = self.adjacent_numbers(
                 token.start,
                 token.end,
-                same_line=currency_unit and token.kind == "word" and not inside,
+                same_line=currency_unit and not inside,
             )
             adjacent = bool(attached.intersection(selected))
             # A currency unit outside the expression may instead denominate

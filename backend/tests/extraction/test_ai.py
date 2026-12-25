@@ -457,3 +457,45 @@ def test_connector_evidence_cannot_turn_negative_endpoints_positive(
     result, ledger, adapter = extract([response(payment)] * 2, source)
     assert "fixedBudget" not in result and len(adapter.calls) == 2
     assert all(row["state"] == "failed" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize("line_break,indent", [("\n", ""), ("\r\n", ""), ("\n", "\t")])
+@pytest.mark.parametrize("symbol", ["€", "₽", "$", "£"])
+def test_uncited_currency_symbol_on_next_line_does_not_change_budget(
+    symbol, line_break, indent
+):
+    source = f"Fixed budget: $500{line_break}{indent}{symbol} payments are supported."
+    payment = proof_payment(source, "$500", ["500"])
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert result["fixedBudget"] == 500 and result["budgetCurrency"] == "USD"
+    assert len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize(
+    "sign,opening,closing",
+    [
+        ("−", "(", ")"),
+        ("-", "(", ")"),
+        ("−", "[", "]"),
+        ("−", "{", "}"),
+        ("−", "((", "))"),
+    ],
+)
+def test_negative_enclosure_cannot_be_hidden_by_connector_or_clipped_quote(
+    sign, opening, closing
+):
+    expression = f"$500 to {sign}{opening}$800"
+    source = expression + closing
+    payment = proof_payment(
+        source,
+        expression,
+        ["500", "800"],
+        minimum=500,
+        maximum=800,
+        currency_tokens=("$", "$"),
+        range_connector=f"to {sign}{opening}",
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert "fixedBudget" not in result and len(adapter.calls) == 2
+    assert all(row["state"] == "failed" for row in ledger.rows.values())

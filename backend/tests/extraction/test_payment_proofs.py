@@ -591,3 +591,52 @@ def test_sign_validation_preserves_a_range_dash_and_hyphenated_word_connector(
 def test_explicit_cross_line_currency_evidence_remains_valid():
     source = "Fixed budget: 500\nUSD"
     check(source, proof_payment(source, "500", ["500"], currency_tokens=("USD",)))
+
+
+@pytest.mark.parametrize("symbol,currency", [("€", "EUR"), ("₽", "RUB"), ("$", "USD")])
+def test_cross_line_currency_symbol_can_still_be_explicitly_cited(symbol, currency):
+    source = f"Fixed budget: 500\n{symbol}"
+    check(
+        source,
+        proof_payment(
+            source, "500", ["500"], currency=currency, currency_tokens=(symbol,)
+        ),
+    )
+
+
+@pytest.mark.parametrize("symbol", ["€", "₽", "£"])
+def test_same_line_currency_symbol_is_still_required(symbol):
+    source = f"$500 {symbol}"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize(
+    "source", ["−($800)", "-($800)", "−(fee $800)", "−(тыс. $800)", "−тыс. $800"]
+)
+def test_negative_literal_sign_is_checked_in_original_source_outside_context(source):
+    with pytest.raises(ValueError):
+        check(
+            source, proof_payment(source, "$800", ["800"], minimum=800, context="$800")
+        )
+
+
+def test_unsigned_grouping_remains_valid():
+    source = "($800)"
+    check(source, proof_payment(source, "$800", ["800"], minimum=800))
+
+
+def test_actual_binary_range_dash_before_grouping_is_not_a_unary_minus():
+    source = "$500 - ($800)"
+    check(
+        source,
+        proof_payment(
+            source,
+            "$500 - ($800",
+            ["500", "800"],
+            minimum=500,
+            maximum=800,
+            currency_tokens=("$", "$"),
+            range_connector="- (",
+        ),
+    )
