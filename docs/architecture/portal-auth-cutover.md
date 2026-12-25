@@ -1,0 +1,16 @@
+# Payment Portal sign-in cutover
+
+Register the fixed website URL `https://<fitcheck-origin>/auth/portal/callback` with Payment Portal under DEV-1022. Use the same HTTPS origin for `FITCHECK_AUTH_WEB_BASE_URL` and the website relay. Configure the registered consumer, tenant, region, API origin, and localized authorization URL with the backend settings below.
+
+- `FITCHECK_PORTAL_CONSUMER_ID`, `FITCHECK_PORTAL_TENANT_ID`, `FITCHECK_PORTAL_REGION`
+- `FITCHECK_PORTAL_API_URL`, `FITCHECK_PORTAL_AUTHORIZE_URL`
+- `FITCHECK_PORTAL_SERVICE_KEY` from the backend secret store
+- `FITCHECK_PORTAL_CREDENTIAL_KEY` from the backend secret store, a separate 32-byte key encoded as 64 hex characters, and `FITCHECK_PORTAL_CREDENTIAL_KEY_ID`
+
+Apply Alembic revision 0017 before switching the web and API together. Hold the existing database backup under the usual access controls. Legacy rows remain in place. Portal users get separate FitCheck owners scoped by consumer, tenant, region, and UUID. A database downgrade refuses to discard Portal-only account mappings. Use a separately approved data-preserving recovery procedure after first sign-in.
+
+Set `FITCHECK_GUEST_ENABLED=true` to offer the demo or `false` to require sign-in before use. Restart the API after changing the value and validate both website states, guest-session creation, and admission with a pre-existing guest cookie. Keep the website and API on the same origin through the existing relay.
+
+FitCheck logout ends the local session even during a Portal outage. Portal remains the identity authority and a signed-in Portal browser can authorize FitCheck again. DEV-1090 can independently change the Portal browser session. Repeat real acceptances after the Portal cutover. Portal compromise remains a residual identity risk.
+
+Before enabling production traffic, test exchange, introspection, revocation, and account isolation against the registered test consumer. Verify the callback clears the fragment before its POST, cookies are Secure and HttpOnly, and access-token values do not appear in client responses, browser storage, or logs. Fixture tests cover the delegated contract locally. DEV-1022 supplies the environment required for real acceptance.
