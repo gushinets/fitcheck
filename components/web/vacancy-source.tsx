@@ -27,6 +27,7 @@ export function VacancySource({
   onReview: (draft: VacancyDraft) => void | Promise<void>
   onInputStarted?: (mode: VacancySourceMode) => void
 }) {
+  const pendingReview = useRef<{ mode: VacancySourceMode; input: string; draft: VacancyDraft } | null>(null)
   const started = useRef(false)
   function inputStarted() {
     if (started.current) return
@@ -39,13 +40,25 @@ export function VacancySource({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  async function prepareAndReview(sourceMode: VacancySourceMode, input: string, prepare: () => Promise<VacancyDraft>) {
+    let pending = pendingReview.current
+    if (!pending || pending.mode !== sourceMode || pending.input !== input) {
+      pending = { mode: sourceMode, input, draft: await prepare() }
+      pendingReview.current = pending
+    }
+    // Keep a successful extraction until persistence succeeds. A retry must
+    // save this draft again rather than spend another extraction request.
+    await onReview(pending.draft)
+    pendingReview.current = null
+  }
+
   async function loadUrl(event: React.FormEvent) {
     event.preventDefault()
     if (busy) return
     setBusy(true)
     setError(null)
     try {
-      await onReview(await onLoadUrl(url))
+      await prepareAndReview("url", url, () => onLoadUrl(url))
     } catch (reason) {
       setError(apiErrorMessage(reason, copy))
     } finally {
@@ -63,8 +76,9 @@ export function VacancySource({
       if (initialDraft?.sourceMode === "text" && description === (initialDraft.rawSource ?? initialDraft.description)) {
         await onReview(initialDraft)
       } else {
-        const draft = await onLoadText(description)
-        await onReview({ ...draft, sourceMode: "text", rawSource: description })
+        await prepareAndReview("text", description, async () => ({
+          ...await onLoadText(description), sourceMode: "text", rawSource: description,
+        }))
       }
     } catch (reason) {
       setError(apiErrorMessage(reason, copy))

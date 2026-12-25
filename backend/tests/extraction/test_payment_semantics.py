@@ -39,10 +39,10 @@ def test_coherent_semantic_error_is_an_evaluation_failure_not_a_backend_nlp_rule
 
 def test_all_historical_inputs_and_expectations_remain_available_to_evaluation():
     rows = json.loads(
-        (ROOT / "test-fixtures/extraction-payment-history/cases.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-history/cases.json").read_text(encoding="utf-8")
     )
     http = json.loads(
-        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text(encoding="utf-8")
     )
     assert len(rows) == 997 and len({r["id"] for r in rows}) == 997
     assert len(history_sources()) == 441 and len(http) == 88
@@ -122,7 +122,7 @@ def test_historical_http_scoring_prefers_payment_over_contract_rejection():
     from payment_evaluation import assess_public, http_sources
 
     rows = json.loads(
-        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text(encoding="utf-8")
     )
     references = {case["source"]: case for case in http_sources()}
     absent = [row for row in rows if row["expected"] == {}]
@@ -165,11 +165,11 @@ def test_historical_http_reference_selection_is_independent_of_row_order(
 
     original = payment_evaluation.http_sources()
     rows = json.loads(
-        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text(encoding="utf-8")
     )
     path = tmp_path / "test-fixtures/extraction-payment-history/http-cases.json"
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps(list(reversed(rows))))
+    path.write_text(json.dumps(list(reversed(rows))), encoding="utf-8")
     monkeypatch.setattr(payment_evaluation, "ROOT", tmp_path)
     reference_map = lambda cases: {case["source"]: case["positives"] for case in cases}
     assert reference_map(payment_evaluation.http_sources()) == reference_map(original)
@@ -239,3 +239,17 @@ def test_omitting_an_unsupported_currency_is_a_semantic_evaluation_failure():
     )
     validate_payment(wrong, case["source"])
     assert not score(case, public_payment(wrong))
+
+
+def test_ambiguous_quantity_association_is_scored_semantically():
+    case = next(c for c in cases() if c["id"] == "budget-before-delivery-quantity")
+    # Use ordered bounds in source order: a coherent but wrong quantity/range
+    # association still belongs to semantic evaluation, not a days dictionary.
+    source = case["source"].replace("14", "1400")
+    bad = proof_payment(
+        source, "€500 — 1400", ["500", "1400"], minimum=500,
+        maximum=1400, currency="EUR", currency_tokens=("€",),
+    )
+    payment = Payment.model_validate(bad)
+    validate_payment(payment, source)
+    assert not score(case, public_payment(payment))

@@ -75,7 +75,7 @@ def main(argv=None):
             require_live_permission(ids)
         except ValueError as exc:
             parser.error(str(exc))
-        from sqlalchemy import create_engine
+        from fitcheck_backend.storage.database import create_engine
         from fitcheck_backend.config import Settings
         from fitcheck_backend.extraction.ai import extract_with_provider
 
@@ -89,7 +89,7 @@ def main(argv=None):
                 "Live evaluation requires provider credentials, the configured ledger database, and an existing evaluation owner ID"
             )
         owner = UUID(os.environ["FITCHECK_EXTRACTION_EVAL_OWNER_ID"])
-        engine = create_engine(settings.database_url)
+        engine = create_engine(settings)
         try:
             for case in selected:
                 # Only original text reaches the model; reference/prepared outputs never do.
@@ -100,7 +100,7 @@ def main(argv=None):
         finally:
             engine.dispose()
     elif args.responses:
-        supplied = json.loads(args.responses.read_text())
+        supplied = json.loads(args.responses.read_text(encoding="utf-8"))
         mapping = {row["id"]: row["output"] for row in supplied}
         if set(mapping) - {c["id"] for c in references}:
             parser.error("Response contains an unknown case ID")
@@ -135,7 +135,7 @@ def main(argv=None):
     )
     serialized = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
-        args.output.write_text(serialized)
+        args.output.write_text(serialized, encoding="utf-8")
     else:
         print(serialized)
     return 1 if any(row.get("passed") is False for row in results) else 0

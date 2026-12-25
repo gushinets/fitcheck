@@ -238,6 +238,28 @@ class SourceNumbers:
                         selected_range[0] <= a.start and b.end <= selected_range[1]
                     ):
                         continue
+                # An uncited dimension after the right number makes this
+                # ambiguous (price — quantity, or a range followed by prose).
+                # Its meaning belongs to the model. Only its selected range
+                # may join the numbers; no natural-language unit list is used.
+                following = self.token_positions[(b.start, b.end)] + 1
+                if following < len(self.tokens):
+                    suffix = self.tokens[following]
+                    if (
+                        suffix.kind == "word"
+                        and not formal_unit(suffix)
+                        and (suffix.start, suffix.end) not in unit_tokens
+                        and not CONNECTOR.fullmatch(suffix.text)
+                        and self.nonspace[b.end] == self.nonspace[suffix.start]
+                        and "\n" not in source[b.end : suffix.start]
+                        and "\r" not in source[b.end : suffix.start]
+                        and not (
+                            selected_range is not None
+                            and selected_range[0] <= a.start
+                            and b.end <= selected_range[1]
+                        )
+                    ):
+                        continue
                 self.groups[i] = self.groups[i - 1]
                 # Parentheses may group positive endpoints around a binary
                 # dash; another operator before that dash makes it unary.

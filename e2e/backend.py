@@ -75,7 +75,7 @@ class CapturedTextAdapter:
     def available(self): return True
     async def complete(self, **kwargs):
         source = json.loads(kwargs['messages'][1]['content'])['text']
-        corpus = json.loads((Path(__file__).parents[1] / 'test-fixtures/extraction-payment-semantics.json').read_text())
+        corpus = json.loads((Path(__file__).parents[1] / 'test-fixtures/extraction-payment-semantics.json').read_text(encoding="utf-8"))
         output = next((c['prepared'] for c in corpus if c['source']==source), None)
         if output is None:
             title, _, description = source.partition('\n')

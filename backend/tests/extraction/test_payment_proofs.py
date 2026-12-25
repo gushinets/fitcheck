@@ -640,3 +640,17 @@ def test_actual_binary_range_dash_before_grouping_is_not_a_unary_minus():
             range_connector="- (",
         ),
     )
+
+
+@pytest.mark.parametrize("dash", ["-", "–", "—"])
+@pytest.mark.parametrize("suffix", ["days to deliver", "widgets included"])
+def test_uncited_dimension_does_not_force_a_payment_range(dash, suffix):
+    source = f"Fixed budget: €500 {dash} 14 {suffix}"
+    check(source, proof_payment(source, "€500", ["500"], currency="EUR", currency_tokens=("€",)))
+
+
+@pytest.mark.parametrize("suffix", ["USD", "k USD"])
+def test_formal_right_hand_unit_still_requires_both_bounds(suffix):
+    source = f"Budget: $500 — 800 {suffix}"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))

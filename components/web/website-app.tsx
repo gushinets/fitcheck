@@ -275,6 +275,7 @@ export function WebsiteApp({
   }
 
   async function reviewDraft(nextDraft: VacancyDraft) {
+    setGlobalError(null)
     if (!snapshot.user || sourceVersion !== taskGeneration.current) return
     await store.saveDraft(snapshot.user.id, nextDraft)
     if (sourceVersion !== taskGeneration.current) return
@@ -537,7 +538,7 @@ export function WebsiteApp({
     if (analysisStep === "result" && activeEntry) {
       return <div className="space-y-4">{server ? <Button onClick={() => guarded(() => reanalyze(activeEntry))}>{copy.reanalyzeCurrentProfile}</Button> : null}<AnalysisResult key={activeEntry.id} entry={activeEntry} copy={copy} onBack={() => setAnalysisStep("source")} onAnalyzeAnother={() => guarded(analyzeAnother)} onSaveFeedback={value => guarded(() => saveFeedback(value))} /></div>
     }
-    return <VacancySource key={sourceVersion} copy={copy} initialDraft={draft} onInputStarted={(inputMode) => observe("vacancy_input_started", { flow: "account", locale, inputMode })} onLoadUrl={(url) => { observe("extraction_requested", { flow: "account", locale, inputMode: "url" }); return api.extractVacancy(url) }} onLoadText={text => { observe("extraction_requested", { flow: "account", locale, inputMode: "text" }); return api.extractVacancyText(text) }} onReview={value => guarded(() => reviewDraft(value))} />
+    return <VacancySource key={`${snapshot.user?.id}:${sourceVersion}`} copy={copy} initialDraft={draft} onInputStarted={(inputMode) => observe("vacancy_input_started", { flow: "account", locale, inputMode })} onLoadUrl={(url) => { observe("extraction_requested", { flow: "account", locale, inputMode: "url" }); return api.extractVacancy(url) }} onLoadText={text => { observe("extraction_requested", { flow: "account", locale, inputMode: "text" }); return api.extractVacancyText(text) }} onReview={reviewDraft} />
   }
 
   if (!initialized) {

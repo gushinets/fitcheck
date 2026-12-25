@@ -15,7 +15,7 @@ KEYS = {
 
 def cases():
     return json.loads(
-        (ROOT / "test-fixtures/extraction-payment-semantics.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-semantics.json").read_text(encoding="utf-8")
     )
 
 
@@ -58,7 +58,7 @@ def public_payment(payment):
 
 def history_sources():
     rows = json.loads(
-        (ROOT / "test-fixtures/extraction-payment-history/cases.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-history/cases.json").read_text(encoding="utf-8")
     )
     result = {}
     for row in rows:
@@ -94,7 +94,7 @@ def history_sources():
 
 def http_sources():
     rows = json.loads(
-        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text()
+        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text(encoding="utf-8")
     )
     result = {}
     for row in rows:

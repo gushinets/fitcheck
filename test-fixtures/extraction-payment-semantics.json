@@ -1777,5 +1777,53 @@
       "skills": [],
       "payment": null
     }
+  },
+  {
+    "id": "budget-before-delivery-quantity",
+    "source": "Fixed budget: €500 — 14 days to deliver",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: €500 — 14 days to deliver",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single",
+          "rangeConnector": null
+        }
+      }
+    }
   }
 ]
