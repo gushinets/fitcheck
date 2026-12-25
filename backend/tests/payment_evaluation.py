@@ -109,4 +109,10 @@ def http_sources():
         )
         if row["expected"] not in entry["positives"]:
             entry["positives"].append(row["expected"])
+    for entry in result.values():
+        # Empty HTTP results may represent rejection of a deliberately invalid
+        # provider reply. They are semantic references only without a known
+        # payment expectation for the same source; keep raw variants untouched.
+        payable = [value for value in entry["positives"] if value]
+        entry["positives"] = payable or [{}]
     return list(result.values())

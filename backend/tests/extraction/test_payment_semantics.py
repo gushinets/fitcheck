@@ -118,7 +118,7 @@ def test_detached_hyphen_meaning_is_not_a_formal_negative_sign_rule():
     assert not score(dict(expected={}), public_payment(payment))
 
 
-def test_all_historical_http_expectations_including_absence_are_scored():
+def test_historical_http_scoring_prefers_payment_over_contract_rejection():
     from payment_evaluation import assess_public, http_sources
 
     rows = json.loads(
@@ -127,14 +127,49 @@ def test_all_historical_http_expectations_including_absence_are_scored():
     references = {case["source"]: case for case in http_sources()}
     absent = [row for row in rows if row["expected"] == {}]
     assert len(absent) == 38
+    assert len(rows) == 88 and len(references) == 36
+    payable_sources = {row["source"] for row in rows if row["expected"]}
+    mixed_sources = payable_sources & {row["source"] for row in absent}
+    assert len(mixed_sources) == 8
     for row in rows:
         reference = references[row["source"]]
-        assert row["expected"] in reference["positives"]
-        assert assess_public(reference, row["expected"])["passed"] is True
-    for row in absent:
-        assert (
-            assess_public(references[row["source"]], {"fixedBudget": 12345678})[
-                "passed"
-            ]
-            is False
-        )
+        expected_success = bool(row["expected"]) or row["source"] not in payable_sources
+        assert assess_public(reference, row["expected"])["passed"] is expected_success
+    for reference in references.values():
+        assert assess_public(reference, {"fixedBudget": 12345678})["passed"] is False
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        (
+            "Build a production API. Budget: USD 500k",
+            {"fixedBudget": 500000, "budgetCurrency": "USD"},
+        ),
+        ("Build a production API. Budget: C$500", {}),
+    ],
+)
+def test_historical_http_payment_and_absence_have_exclusive_success(source, expected):
+    from payment_evaluation import assess_public, http_sources
+
+    reference = next(case for case in http_sources() if case["source"] == source)
+    assert reference["positives"] == [expected]
+    assert assess_public(reference, expected)["passed"] is True
+    assert assess_public(reference, {})["passed"] is (not expected)
+
+
+def test_historical_http_reference_selection_is_independent_of_row_order(
+    monkeypatch, tmp_path
+):
+    import payment_evaluation
+
+    original = payment_evaluation.http_sources()
+    rows = json.loads(
+        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text()
+    )
+    path = tmp_path / "test-fixtures/extraction-payment-history/http-cases.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(list(reversed(rows))))
+    monkeypatch.setattr(payment_evaluation, "ROOT", tmp_path)
+    reference_map = lambda cases: {case["source"]: case["positives"] for case in cases}
+    assert reference_map(payment_evaluation.http_sources()) == reference_map(original)
