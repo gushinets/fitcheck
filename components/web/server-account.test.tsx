@@ -15,12 +15,18 @@ describe("account data refresh", () => {
       const path = String(url)
       if (path.endsWith("auth/csrf")) return Response.json({ csrfToken: "bootstrap" })
       if (path.endsWith("guest-sessions")) return Response.json({ csrfToken: "guest-proof" })
-      if (path.endsWith("auth/login")) return Response.json({ user: { id: "user", email: "test@example.com", emailVerified: true }, csrfToken: "account-proof" })
+      if (path.endsWith("auth/session")) return Response.json({ user: { id: "user", email: "test@example.com", emailVerified: true }, csrfToken: "account-proof" })
+      if (path.endsWith("profile")) return Response.json({ error: {
+        code: "not_found", message: "Not found", details: [],
+      } }, { status: 404 })
+      if (path.endsWith("preferences")) return Response.json({ locale: copy.locale })
+      if (path.endsWith("draft")) return Response.json(null)
+      if (path.includes("/history?")) return Response.json({ items: [], hasMore: false, nextCursor: null })
       if (path.endsWith("guest-claims")) { claims++; return Response.json({ claimedCount: 1, profileImported: true }) }
       throw new Error(`Unexpected request: ${path}`)
     } })
     await server.createGuest()
-    await server.repository.authenticate("test@example.com", "test-password")
+    await server.repository.loadSnapshot()
     const refresh = vi.fn().mockRejectedValueOnce(new Error("Connection lost")).mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(<ServerAccountTools server={server} locale={copy.locale} refresh={refresh} />)

@@ -170,6 +170,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auth Config */
+        get: operations["getAuthConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/csrf": {
         parameters: {
             query?: never;
@@ -181,23 +198,6 @@ export interface paths {
         get: operations["getAuthCsrf"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Login */
-        post: operations["login"];
         delete?: never;
         options?: never;
         head?: never;
@@ -221,7 +221,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/password-reset/confirm": {
+    "/v1/auth/portal/exchange": {
         parameters: {
             query?: never;
             header?: never;
@@ -230,15 +230,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm Reset */
-        post: operations["confirmPasswordReset"];
+        /** Exchange */
+        post: operations["exchangePortalCode"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/password-reset/request": {
+    "/v1/auth/portal/start": {
         parameters: {
             query?: never;
             header?: never;
@@ -247,25 +247,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request Reset */
-        post: operations["requestPasswordReset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/register": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Register */
-        post: operations["register"];
+        /** Start */
+        post: operations["startPortalAuth"];
         delete?: never;
         options?: never;
         head?: never;
@@ -283,40 +266,6 @@ export interface paths {
         get: operations["getAuthSession"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/verify-email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verify Email */
-        post: operations["verifyEmail"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/verify-email/request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Request Verification */
-        post: operations["requestEmailVerification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -772,6 +721,11 @@ export interface components {
              */
             source: "website_server";
         };
+        /** AuthConfig */
+        AuthConfig: {
+            /** Guestenabled */
+            guestEnabled: boolean;
+        };
         /** CsrfResource */
         CsrfResource: {
             /** Csrftoken */
@@ -793,11 +747,6 @@ export interface components {
         };
         /** DraftResponse */
         DraftResponse: components["schemas"]["DraftResource"] | null;
-        /** EmailRequest */
-        EmailRequest: {
-            /** Email */
-            email: string;
-        };
         /** EmptyProperties */
         EmptyProperties: Record<string, never>;
         /** ErrorBody */
@@ -1314,13 +1263,6 @@ export interface components {
              */
             version: 1;
         };
-        /** LoginCredentials */
-        LoginCredentials: {
-            /** Email */
-            email: string;
-            /** Password */
-            password: string;
-        };
         /** MetricEvent */
         MetricEvent: {
             /** Domainkey */
@@ -1384,22 +1326,45 @@ export interface components {
              */
             campaign: string | null;
             /**
+             * Entryvariant
+             * @default null
+             */
+            entryVariant: ("guest_first" | "login_first") | null;
+            /**
              * Locale
              * @default null
              */
             locale: ("en" | "ru") | null;
         };
-        /** PasswordConfirmation */
-        PasswordConfirmation: {
-            /** Password */
-            password: string;
+        /** PortalDeletionConfirmation */
+        PortalDeletionConfirmation: {
+            /**
+             * Confirm
+             * @constant
+             */
+            confirm: true;
         };
-        /** PasswordResetConfirm */
-        PasswordResetConfirm: {
-            /** Password */
-            password: string;
-            /** Token */
-            token: string;
+        /** PortalExchangeRequest */
+        PortalExchangeRequest: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
+        /** PortalExchangeResource */
+        PortalExchangeResource: {
+            /** Returnpath */
+            returnPath: string;
+        };
+        /** PortalStartRequest */
+        PortalStartRequest: {
+            /** Returnpath */
+            returnPath: string;
+        };
+        /** PortalStartResource */
+        PortalStartResource: {
+            /** Authorizeurl */
+            authorizeUrl: string;
         };
         /** Preferences */
         Preferences: {
@@ -1470,13 +1435,6 @@ export interface components {
             remaining: number | null;
             /** Resetsat */
             resetsAt: string | null;
-        };
-        /** RegistrationCredentials */
-        RegistrationCredentials: {
-            /** Email */
-            email: string;
-            /** Password */
-            password: string;
         };
         /** ResultProperties */
         ResultProperties: {
@@ -1637,11 +1595,6 @@ export interface components {
              */
             outcome: "succeeded" | "failed";
         };
-        /** TokenRequest */
-        TokenRequest: {
-            /** Token */
-            token: string;
-        };
         /** UnverifiedRequirement */
         UnverifiedRequirement: {
             /**
@@ -1659,7 +1612,7 @@ export interface components {
         /** UserResource */
         UserResource: {
             /** Email */
-            email: string;
+            email: string | null;
             /** Emailverified */
             emailVerified: boolean;
             /** Id */
@@ -2949,12 +2902,10 @@ export interface operations {
             };
         };
     };
-    getAuthCsrf: {
+    getAuthConfig: {
         parameters: {
             query?: never;
-            header: {
-                Origin: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2966,7 +2917,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CsrfResource"];
+                    "application/json": components["schemas"]["AuthConfig"];
                 };
             };
             /** @description invalid_request */
@@ -3079,21 +3030,16 @@ export interface operations {
             };
         };
     };
-    login: {
+    getAuthCsrf: {
         parameters: {
             query?: never;
             header: {
                 Origin: string;
-                "X-CSRF-Token": string;
             };
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LoginCredentials"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -3101,7 +3047,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionResource"];
+                    "application/json": components["schemas"]["CsrfResource"];
                 };
             };
             /** @description invalid_request */
@@ -3343,7 +3289,7 @@ export interface operations {
             };
         };
     };
-    confirmPasswordReset: {
+    exchangePortalCode: {
         parameters: {
             query?: never;
             header: {
@@ -3354,16 +3300,18 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordResetConfirm"];
+                "application/json": components["schemas"]["PortalExchangeRequest"];
             };
         };
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["PortalExchangeResource"];
+                };
             };
             /** @description invalid_request */
             400: {
@@ -3475,139 +3423,7 @@ export interface operations {
             };
         };
     };
-    requestPasswordReset: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description invalid_request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description body_too_large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description unsupported_content_type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description rate_limited, quota_exceeded, budget_exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description internal_error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description upstream_failure */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description service_unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    register: {
+    startPortalAuth: {
         parameters: {
             query?: never;
             header: {
@@ -3619,17 +3435,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegistrationCredentials"];
+                "application/json": components["schemas"]["PortalStartRequest"];
             };
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionResource"];
+                    "application/json": components["schemas"]["PortalStartResource"];
                 };
             };
             /** @description invalid_request */
@@ -3759,271 +3575,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SessionResource"];
                 };
-            };
-            /** @description invalid_request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description body_too_large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description unsupported_content_type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description rate_limited, quota_exceeded, budget_exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description internal_error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description upstream_failure */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description service_unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    verifyEmail: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TokenRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description invalid_request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description not_found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description body_too_large */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description unsupported_content_type */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description rate_limited, quota_exceeded, budget_exceeded */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description internal_error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description upstream_failure */
-            502: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description service_unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description timeout */
-            504: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    requestEmailVerification: {
-        parameters: {
-            query?: never;
-            header: {
-                Origin: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description invalid_request */
             400: {
@@ -5728,7 +5279,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordConfirmation"];
+                "application/json": components["schemas"]["PortalDeletionConfirmation"];
             };
         };
         responses: {

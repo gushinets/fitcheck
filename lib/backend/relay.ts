@@ -28,7 +28,7 @@ export async function relayBackend(request: Request, backendUrl = process.env.FI
     environment: process.env.METRICS_ENVIRONMENT,
   })
   if (proof) headers.set("X-FitCheck-Visitor-Proof", proof)
-  const cookies = (request.headers.get("cookie") ?? "").split(";").map(v => v.trim()).filter(v => /^(?:__Host-)?fitcheck_(?:session|auth_csrf|guest)=/.test(v))
+  const cookies = (request.headers.get("cookie") ?? "").split(";").map(v => v.trim()).filter(v => /^(?:__Host-)?fitcheck_(?:session|auth_csrf|guest|portal_browser)=/.test(v))
   if (cookies.length) headers.set("cookie", cookies.join("; "))
   try {
     const response = await transport(`${backendUrl.replace(/\/+$/, "")}/${path}${url.search}`, {
