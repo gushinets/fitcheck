@@ -317,7 +317,10 @@ class SourceNumbers:
                 # Compact range notation is a hard lexical link; a word
                 # after its upper literal must never make that link optional.
                 compact = (
-                    separator.text in "-–—"
+                    # A compact pair is mandatory; an additional uncited
+                    # quantity must not grow it into a three-bound range.
+                    self.groups[i - 1] == i - 1
+                    and separator.text in "-–—"
                     and not source[separator.start - 1].isspace()
                     and not source[separator.end].isspace()
                 )
@@ -495,10 +498,15 @@ class SourceNumbers:
                         continue
                 word = before.text.rstrip(".")
                 gap = self.source[before.end : t.start]
-                qualified = (not gap and word.isascii() and len(word) <= 3) or (
-                    word.isupper()
-                    and word != "A"
-                    and (word in ISO_CURRENCY_CODES or word in QUALIFIERS)
+                # A literal qualifier cannot inherit ownership from a prior
+                # line or paragraph. Explicit cross-line evidence is separate.
+                qualified = "\n" not in gap and "\r" not in gap and (
+                    (not gap and word.isascii() and len(word) <= 3)
+                    or (
+                        word.isupper()
+                        and word != "A"
+                        and (word in ISO_CURRENCY_CODES or word in QUALIFIERS)
+                    )
                 )
                 if qualified and start > before.start:
                     raise ValueError(

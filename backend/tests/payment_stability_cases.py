@@ -98,3 +98,40 @@ def stability_cases():
             [0, 0],
         )
     return rows
+
+
+def review_regression_cases():
+    """Two confirmed findings after fb19c79; the original 15-case gate is unchanged."""
+    return [
+        dict(
+            id=case_id,
+            source=source,
+            expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=currency),
+            prepared=dict(
+                title="Build API",
+                skills=["Python"],
+                payment=proof_payment(
+                    source,
+                    f"{unit}500–{unit}800",
+                    ["500", "800"],
+                    maximum=800,
+                    currency=currency,
+                    currency_tokens=(unit, unit),
+                ),
+            ),
+        )
+        for case_id, source, currency, unit in [
+            (
+                "review-unspaced-quantity",
+                "Fixed budget: €500–€800—2-week delivery required.",
+                "EUR",
+                "€",
+            ),
+            (
+                "review-paragraph-qualifier",
+                "Required stack: PHP\n\n$500–$800 fixed budget for the project.",
+                "USD",
+                "$",
+            ),
+        ]
+    ]

@@ -1,0 +1,96 @@
+"""Confirmed review regressions after the frozen A/B/C gate; no format search."""
+
+import asyncio
+import json
+from uuid import uuid4
+
+import pytest
+from llm_fakes import components
+from payment_proofs import proof_payment
+from payment_stability_cases import review_regression_cases
+from fitcheck_backend.extraction.ai import TextExtractor, extraction_policy
+from fitcheck_backend.extraction.payment import Payment, validate_payment
+from fitcheck_backend.llm.types import ProviderReply
+
+
+def check(source, payment):
+    validate_payment(Payment.model_validate(payment), source)
+
+
+def test_unspaced_separator_does_not_extend_a_complete_range_into_a_quantity():
+    source = "Fixed budget: €500–€800—2-week delivery required."
+    check(
+        source,
+        proof_payment(
+            source,
+            "€500–€800",
+            ["500", "800"],
+            maximum=800,
+            currency="EUR",
+            currency_tokens=("€", "€"),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, "€500", ["500"], currency="EUR", currency_tokens=("€",)
+            ),
+        )
+
+
+def test_an_extra_currency_marked_amount_is_not_silently_discarded():
+    source = "Fixed budget: €500–€800—€900 for the implementation."
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "€500–€800",
+                ["500", "800"],
+                maximum=800,
+                currency="EUR",
+                currency_tokens=("€", "€"),
+            ),
+        )
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_previous_paragraph_iso_word_does_not_qualify_bare_dollars(newline):
+    source = (
+        f"Required stack: PHP{newline}{newline}$500–$800 fixed budget for the project."
+    )
+    check(
+        source,
+        proof_payment(
+            source, "$500–$800", ["500", "800"], maximum=800, currency_tokens=("$", "$")
+        ),
+    )
+
+
+@pytest.mark.parametrize("prefix", ["CAD", "MXN", "PHP"])
+def test_same_line_currency_qualifier_cannot_be_clipped_to_usd(prefix):
+    source = f"Fixed budget: {prefix} $500."
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize("case", review_regression_cases(), ids=lambda c: c["id"])
+def test_confirmed_review_inputs_publish_with_one_supplied_reply(case):
+    source = case["source"]
+    currency = case["expected"]["budgetCurrency"]
+    payment = case["prepared"]["payment"]
+    reply = ProviderReply(
+        json.dumps(dict(title="Build API", skills=["Python"], payment=payment)),
+        100,
+        40,
+        None,
+        None,
+    )
+    policy = extraction_policy()
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), source))
+    assert result.get("fixedBudget") == 500 and result.get("fixedBudgetMax") == 800
+    assert result.get("budgetCurrency") == currency
+    assert len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())
