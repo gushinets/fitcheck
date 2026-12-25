@@ -15,7 +15,7 @@ import { websiteApi } from "@/lib/web/api"
 import { LocalAuthError } from "@/lib/web/repository"
 import { createServerWebsite, type ServerWebsite } from "@/lib/web/server"
 import { serverErrorMessage } from "@/lib/web/server-errors"
-import { VerifyAccount, ServerAccountTools } from "./server-account"
+import { ServerAccountTools } from "./server-account"
 import { DemoAnalysis } from "./demo-analysis"
 import type { HistoryFilters, WebsiteRepository, WebsiteSnapshot } from "@/lib/web/types"
 import type { VacancyDraft, WebHistoryEntry } from "@/lib/web/types"
@@ -89,6 +89,16 @@ export function WebsiteApp({
     }
   }, [metricsEnabled])
   const [server] = useState(() => suppliedServer ?? (repository ? null : createServerWebsite()))
+  useEffect(() => {
+    if (!server) return
+    const refreshIdentity = (event: StorageEvent) => {
+      if (event.key !== "fitcheck.auth-change") return
+      server.invalidateSession()
+      window.location.reload()
+    }
+    window.addEventListener("storage", refreshIdentity)
+    return () => window.removeEventListener("storage", refreshIdentity)
+  }, [server])
   const api = suppliedApi ?? server?.api ?? websiteApi
   const [store] = useState<WebsiteRepository>(() => repository ?? server!.repository)
   const [locale, setLocale] = useState<Locale>("en")
@@ -105,6 +115,7 @@ export function WebsiteApp({
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [globalError, setGlobalError] = useState<string | null>(null)
   const [demo, setDemo] = useState(false)
+  const [guestEnabled, setGuestEnabled] = useState(false)
   const [historyFilters, setHistoryFilters] = useState<HistoryFilters>(emptyHistoryFilters)
   const historyFiltersRef = useRef(emptyHistoryFilters)
   const [historyBusy, setHistoryBusy] = useState(false)
@@ -113,6 +124,28 @@ export function WebsiteApp({
   const historyPending = useRef(false)
   const copy = getWebMessages(locale)
 
+  useEffect(() => {
+    if (!server) return
+    const hidePrivateData = () => {
+      observationGeneration.current++
+      taskGeneration.current++
+      historyRequest.current++
+      historyPending.current = false
+      setHistoryBusy(false)
+      setHistoryFilters(emptyHistoryFilters)
+      historyFiltersRef.current = emptyHistoryFilters
+      viewedResults.current.clear()
+      setSnapshot(emptySnapshot)
+      setDraft(null)
+      setActiveEntry(null)
+      setAnalysisStep("source")
+      setView("analyze")
+      setDemo(false)
+    }
+    window.addEventListener("fitcheck:session-ended", hidePrivateData)
+    return () => window.removeEventListener("fitcheck:session-ended", hidePrivateData)
+  }, [server])
+
   function commitHistoryFilters(filters: HistoryFilters) {
     historyFiltersRef.current = filters
     setHistoryFilters(filters)
@@ -120,9 +153,8 @@ export function WebsiteApp({
 
   useEffect(() => {
     let active = true
-    store
-      .loadSnapshot()
-      .then((loaded) => {
+    Promise.all([store.loadSnapshot(), server?.authConfig().catch(() => undefined)])
+      .then(([loaded, config]) => {
         if (!active) return
         setSnapshot(loaded)
         setDraft(loaded.draft)
@@ -130,7 +162,10 @@ export function WebsiteApp({
         setLocale(loadedLocale)
         const rawCampaign = new URLSearchParams(window.location.search).get("utm_campaign")
         const campaign = rawCampaign === null ? "direct" : campaignCodes.current.includes(rawCampaign) && /^[a-z][a-z0-9_]{0,79}$/.test(rawCampaign) ? rawCampaign : "other"
-        observe("page_viewed", { locale: loadedLocale, campaign })
+        setGuestEnabled(config?.guestEnabled ?? false)
+        observe("page_viewed", { locale: loadedLocale, campaign, ...(config ? {
+          entryVariant: config.guestEnabled ? "guest_first" : "login_first",
+        } : {}) })
         if (!loaded.profile) setView("profile")
       })
       .catch(error => active && setGlobalError(serverErrorMessage(error, initialLocale())))
@@ -138,7 +173,7 @@ export function WebsiteApp({
     return () => {
       active = false
     }
-  }, [store, observe])
+  }, [store, server, observe])
 
   useEffect(() => {
     document.documentElement.lang = locale
@@ -203,11 +238,14 @@ export function WebsiteApp({
   }
 
   async function signOut() {
-    await store.signOut()
+    const logout = store.signOut()
     observationGeneration.current++
+    taskGeneration.current++
     historyRequest.current++; historyPending.current = false; setHistoryBusy(false); commitHistoryFilters(emptyHistoryFilters)
     resumed.current = false
     setSnapshot(emptySnapshot); setDraft(null); setActiveEntry(null); setAnalysisStep("source"); setView("analyze")
+    setDemo(false)
+    await logout
   }
 
   async function createAccount(input: {
@@ -494,9 +532,7 @@ export function WebsiteApp({
 
   async function deleteAccount() {
     if (!snapshot.user || !window.confirm(copy.deleteAccountConfirmation)) return
-    const password = server ? window.prompt(copy.password) : undefined
-    if (password === null) return
-    await store.deleteUser(snapshot.user.id, password)
+    await store.deleteUser(snapshot.user.id)
     historyRequest.current++; historyPending.current = false; setHistoryBusy(false); commitHistoryFilters(emptyHistoryFilters)
     if (!server) observe("local_account_deleted", {})
     observationGeneration.current++
@@ -545,7 +581,21 @@ export function WebsiteApp({
   }
 
   if (!snapshot.user) {
-    if (server && demo) return <DemoAnalysis server={server} locale={locale} observe={observe} onAccount={() => { setDemo(false) }} />
+    if (server && guestEnabled && demo) return <DemoAnalysis server={server} locale={locale} observe={observe} onAccount={() => { setDemo(false) }} />
+    if (server) return (
+      <main className="grid min-h-svh place-items-center p-4">
+        <section className="glass-panel grid w-full max-w-md gap-4 rounded-3xl p-6">
+          <h1 className="text-2xl font-semibold">FitCheck</h1>
+          {globalError ? <p role="alert">{globalError}</p> : null}
+          <Button variant={guestEnabled ? "outline" : "default"} disabled={busy} onClick={() => {
+            setBusy(true)
+            void guarded(async () => { window.location.assign(await server.startPortalSignIn(locale)) }).finally(() => setBusy(false))
+          }}>{locale === "ru" ? "Войти через Payment Portal" : "Continue with Payment Portal"}</Button>
+          {guestEnabled && !globalError ? <Button onClick={() => setDemo(true)}>{copy.tryDemo}</Button> : null}
+          <LanguageSwitch locale={locale} label={copy.language} onChange={changeLocale} />
+        </section>
+      </main>
+    )
     return (
       <div className="relative">
         <div className="absolute right-4 top-4 z-10"><LanguageSwitch locale={locale} label={copy.language} onChange={changeLocale} /></div>
@@ -554,11 +604,10 @@ export function WebsiteApp({
     )
   }
 
-  if (server && !snapshot.user.emailVerified) return <VerifyAccount server={server} email={snapshot.user.email} locale={locale} onVerified={async () => { await store.saveLocale(snapshot.user!.id, locale); await refresh() }} onSignOut={signOut} />
 
   return (
     <AppShell user={snapshot.user} locale={locale} copy={copy} activeView={view} onNavigate={navigate} onLocaleChange={value => guarded(() => changeLocale(value))} onSignOut={() => guarded(signOut)}>
-      {globalError ? <div role="alert" className="error-notice mb-4 space-y-3 text-sm">{globalError}<Button variant="outline" onClick={() => guarded(async () => { await refresh(); if (server?.hasPendingAnalysis()) { const result = await server.resumeAnalysis(); if (result) { setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze") } } })}>{copy.retry}</Button>{server?.hasPendingAnalysis() ? <Button variant="outline" onClick={() => { server.forgetPendingAnalysis(); setGlobalError(null) }}>{locale === "ru" ? "Начать новый анализ" : "Start a new analysis"}</Button> : null}</div> : null}
+      {globalError ? <div role="alert" className="error-notice mb-4 space-y-3 text-sm">{globalError}<Button variant="outline" onClick={() => guarded(async () => { await refresh(); if (server?.hasPendingAnalysis()) { const result = await server.resumeAnalysis(); if (result) { setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze") } } })}>{copy.retry}</Button>{server?.hasPendingAnalysis() ? <Button variant="outline" onClick={() => { server.forgetPendingAnalysis(); setGlobalError(null) }}>{locale === "ru" ? "РќР°С‡Р°С‚СЊ РЅРѕРІС‹Р№ Р°РЅР°Р»РёР·" : "Start a new analysis"}</Button> : null}</div> : null}
       {content()}
     </AppShell>
   )

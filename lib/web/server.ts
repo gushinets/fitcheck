@@ -46,6 +46,11 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return value
     } catch (error) {
       if (started !== generation) throw new WebsiteServerError("session_changed")
+      if (user && error instanceof BackendApiError && (error.status === 401 || error.code === "session_changed")) {
+        if (error.code === "portal_revoked" || error.code === "session_changed") write(pendingKey(), null)
+        reset()
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("fitcheck:session-ended"))
+      }
       throw error
     }
   }
@@ -53,15 +58,22 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   function reset() { generation++; csrf = null; user = null; revision = null }
   async function bootstrap() { return request("v1/auth/csrf", s.csrfSchema) }
   function setSession(session: z.infer<typeof s.sessionSchema>) {
-    if (user && user.id !== session.user.id) generation++
+    if (user && user.id !== session.user.id) {
+      write(pendingKey(), null)
+      generation++
+      revision = null
+    }
     csrf = session.csrfToken
-    user = { ...session.user, name: session.user.email.split("@")[0], createdAt: "" }
+    user = { ...session.user, email: session.user.email ?? "", name: session.user.email?.split("@")[0] ?? "FitCheck", createdAt: "" }
     return user
   }
-  async function authenticate(path: string, email: string, password: string) {
-    reset()
-    csrf = (await bootstrap()).csrfToken
-    return setSession(await request(path, s.sessionSchema, "POST", { email, password }))
+  async function startPortalSignIn(selectedLocale?: Locale) {
+    const bootstrapProof = (await bootstrap()).csrfToken
+    return (await request("v1/auth/portal/start", z.object({ authorizeUrl: z.url() }), "POST",
+      { returnPath: selectedLocale ? `/?entryLocale=${selectedLocale}` : "/" }, { "X-CSRF-Token": bootstrapProof })).authorizeUrl
+  }
+  async function retiredAuth(): Promise<never> {
+    throw new WebsiteServerError("portal_sign_in_required")
   }
   async function poll(jobId: string) {
     const started = generation
@@ -146,7 +158,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return await completed(admitted.jobId, receipt)
     } catch (error) {
       // Transport failures/timeouts retain admission proof for an explicit retry.
-      if (read(key) === receipt && (error instanceof BackendApiError && error.status < 500 || error instanceof WebsiteServerError && error.code !== "poll_timeout" && error.code !== "session_changed")) write(key, null)
+      if (read(key) === receipt && (error instanceof BackendApiError && error.status < 500 && error.code !== "portal_expired" || error instanceof WebsiteServerError && error.code !== "poll_timeout" && error.code !== "session_changed")) write(key, null)
       throw error
     }
   }
@@ -160,19 +172,30 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   }
   const repository: WebsiteRepository = {
     exportLocalData: id => createWebsiteRepository().exportLocalData(id),
-    createUser: input => authenticate("v1/auth/register", input.email, input.password),
-    authenticate: (email, password) => authenticate("v1/auth/login", email, password),
+    createUser: retiredAuth,
+    authenticate: retiredAuth,
     async loadSnapshot(historyFilters) {
       let started = generation
       let session
       try { session = await request("v1/auth/session", s.sessionSchema) } catch (error) {
-        if (error instanceof BackendApiError && error.status === 401) { reset(); return empty() }
+        if (error instanceof BackendApiError && error.status === 401) {
+          if (error.code === "portal_revoked" && user) write(pendingKey(), null)
+          reset()
+          return empty()
+        }
         throw error
       }
       if (started !== generation) throw new WebsiteServerError("session_changed")
       setSession(session)
       started = generation
       if (!user!.emailVerified) return { ...empty(), user }
+      const entryLocale = typeof window === "undefined" ? null : new URLSearchParams(location.search).get("entryLocale")
+      if (entryLocale === "en" || entryLocale === "ru") {
+        await request("v1/preferences", s.preferencesSchema, "PUT", { locale: entryLocale })
+        const url = new URL(location.href)
+        url.searchParams.delete("entryLocale")
+        history.replaceState(null, "", url)
+      }
       const [profile, preferences, savedDraft, page] = await Promise.all([
         request("v1/profile", s.profileResourceSchema).catch(error => {
           if (error instanceof BackendApiError && error.code === "not_found") return null
@@ -188,8 +211,14 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     },
     async signOut() {
       const key = pendingKey()
-      await request("v1/auth/logout", voidSchema, "POST")
-      write(key, null); reset()
+      const proof = csrf ?? (await bootstrap()).csrfToken
+      reset()
+      await request("v1/auth/logout", voidSchema, "POST", undefined, { "X-CSRF-Token": proof })
+      write(key, null)
+      demoReceipt(null)
+      guestStorage()?.removeItem("fitcheck.guest-csrf")
+      guestStorage()?.removeItem("fitcheck.claim-key")
+      write("fitcheck.auth-change", crypto.randomUUID())
     },
     async saveLocale(_id, value) { await request("v1/preferences", s.preferencesSchema, "PUT", { locale: value }); locale = value },
     async saveProfile(_id, profile) {
@@ -203,8 +232,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       await request(`v1/analyses/${encodeURIComponent(id)}/feedback`, z.unknown(), "PUT", { correctedScore: feedback.correctedScore, ...(feedback.note ? { note: feedback.note } : {}) })
     },
     async clearHistory() { await request("v1/history", voidSchema, "DELETE") },
-    async deleteUser(_id, password) {
-      await request("v1/me", voidSchema, "DELETE", { password })
+    async deleteUser() {
+      await request("v1/me", voidSchema, "DELETE", { confirm: true })
       write(pendingKey(), null); reset()
     },
   }
@@ -224,6 +253,11 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   }
   return {
     repository, api,
+    startPortalSignIn,
+    invalidateSession() { reset() },
+    authConfig: () => client.request("v1/auth/config", {
+      validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),
+    }),
     hasPendingAnalysis: () => Boolean(read(pendingKey()) ?? (!user ? demoReceipt() : null)),
     async resumeAnalysis() {
       const key = pendingKey()
@@ -247,10 +281,6 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       if (started === pendingGeneration && read(key) === previous) write(key, receipt)
       return completed(admitted.jobId, receipt)
     },
-    requestVerification: (email: string) => request("v1/auth/verify-email/request", voidSchema, "POST", { email }),
-    verifyEmail: (token: string) => request("v1/auth/verify-email", voidSchema, "POST", { token }),
-    requestPasswordReset: (email: string) => request("v1/auth/password-reset/request", voidSchema, "POST", { email }),
-    confirmPasswordReset: (token: string, password: string) => request("v1/auth/password-reset/confirm", voidSchema, "POST", { token, password }),
     async createGuest() {
       reset(); csrf = (await bootstrap()).csrfToken
       const session = await request("v1/guest-sessions", s.csrfSchema, "POST")

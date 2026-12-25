@@ -1,3 +1,4 @@
+import { portalSignIn } from "./portal"
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test"
 import { derivePassword } from "../lib/web/password"
 import { defaultProfile, detectedJob, goAnalysis } from "../lib/mock-data"
@@ -40,19 +41,9 @@ async function expectClipboardUntouched(page: Page) {
   }).fitcheckClipboardProbe)).toEqual({ value: "User clipboard content", writes: [], permissions: [] })
 }
 
-async function register(page: Page, email: string, locale: Locale = "en", onVerification?: () => Promise<void>) {
-  const copy = webMessages[locale]
-  await page.goto("/")
-  if (locale === "ru") await page.getByRole("button", { name: "RU", exact: true }).click()
-  await page.getByLabel(copy.email, { exact: true }).fill(email)
-  await page.getByLabel(copy.password, { exact: true }).fill(password)
-  await page.getByRole("button", { name: copy.createAccount, exact: true }).click()
-  await expect(page.getByRole("heading", { name: locale === "ru" ? "Подтвердите email" : "Verify your email" })).toBeVisible()
-  await onVerification?.()
-  const mail = await page.request.get(`http://127.0.0.1:38154/testing/mail?email=${encodeURIComponent(email)}`)
-  await page.getByLabel(locale === "ru" ? "Код подтверждения" : "Verification code").fill((await mail.json()).token)
-  await page.getByRole("button", { name: locale === "ru" ? "Подтвердить" : "Verify", exact: true }).click()
-  await expect(page.getByRole("heading", { name: copy.completeProfileTitle })).toBeVisible()
+async function register(page: Page, email: string, locale: Locale = "en", beforePortal?: () => Promise<void>) {
+  await login(page, email, locale, beforePortal)
+  await expect(page.getByRole("heading", { name: webMessages[locale].completeProfileTitle })).toBeVisible()
 }
 async function profile(page: Page, locale: Locale = "en") {
   const copy = webMessages[locale]
@@ -102,15 +93,11 @@ async function task(page: Page, title: string, locale: Locale = "en", descriptio
     if (onScreen) await page.unroute(admissionPath, holdAdmission)
   }
 }
-async function login(page: Page, email: string, locale: Locale = "en") {
-  const copy = webMessages[locale]
+async function login(page: Page, email: string, locale: Locale = "en", beforePortal?: () => Promise<void>) {
   await page.goto("/")
   if (locale === "ru") await page.getByRole("button", { name: "RU", exact: true }).click()
-  await page.getByRole("button", { name: copy.switchToSignIn }).click()
-  await page.getByLabel(copy.email, { exact: true }).fill(email)
-  await page.getByLabel(copy.password, { exact: true }).fill(password)
-  await page.getByRole("button", { name: copy.signIn, exact: true }).click()
-  await expect(page.getByRole("button", { name: copy.signOut, exact: true })).toBeVisible()
+  await portalSignIn(page, email, beforePortal)
+  await expect(page.getByRole("button", { name: webMessages[locale].signOut, exact: true })).toBeVisible()
 }
 
 async function checkContrast(page: Page) {
@@ -360,7 +347,7 @@ async function checkShortViewport(page: Page, locale: Locale) {
   await page.emulateMedia({ colorScheme: null, reducedMotion: null })
 }
 
-async function checkProfileControls(page: Page, locale: Locale, email: string) {
+async function checkProfileControls(page: Page, locale: Locale) {
   const copy = webMessages[locale]
   const suggest = page.getByRole("button", { name: copy.suggestSkills, exact: true })
   const destructive = page.getByRole("button", { name: copy.deleteAccount, exact: true })
@@ -377,11 +364,11 @@ async function checkProfileControls(page: Page, locale: Locale, email: string) {
     await checkRenderedContrast(destructive)
     await page.mouse.move(0, 0)
   }
-  const name = page.locator("header").getByText(email.split("@")[0], { exact: true })
+  const accountAction = page.locator("header").getByRole("button", { name: copy.signOut, exact: true })
   for (const width of [640, 768, 1023, 1280]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(name).toBeVisible()
-    expect(await name.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
+    await expect(accountAction).toBeVisible()
+    expect(await accountAction.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   await page.setViewportSize(originalViewport)
@@ -413,7 +400,7 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
   page.on("pageerror", error => errors.push(error.message))
   await page.goto("/")
   if (ru) await page.getByRole("button", { name: "RU", exact: true }).click()
-  await expect(page.getByLabel(copy.email, { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: /Continue with Payment Portal|Войти через Payment Portal/ })).toBeVisible()
   await checkContrast(page)
   await page.keyboard.press("Tab")
   expect(await page.evaluate(() => {
@@ -421,35 +408,12 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
     return focused?.matches(":focus-visible") && getComputedStyle(focused).outlineStyle !== "none"
   })).toBe(true)
   await screenshot("registration")
-  await page.getByRole("button", { name: copy.switchToSignIn }).click()
-  await screenshot("sign-in")
-  await page.goto("/auth/password-reset")
-  await expect(page.getByRole("heading", { name: ru ? "Восстановление пароля" : "Reset password" })).toBeVisible()
-  const resetEmailLabel = page.locator('label[for="reset-email"]')
-  await expect(resetEmailLabel).toHaveText("Email")
-  await expect(resetEmailLabel).toBeVisible()
-  await screenshot("password-reset")
-  await page.getByLabel("Email", { exact: true }).fill(`reset-visual-${locale}@example.com`)
-  await expect(resetEmailLabel).toBeVisible()
-  await page.getByRole("button", { name: ru ? "Запросить письмо" : "Request email" }).click()
-  await expect(page.getByRole("status")).toHaveText(ru ? "Письмо запрошено. Проверьте почту." : "Email requested. Check your inbox.")
-  await page.goto("/auth/password-reset#token=invalid-test-token")
-  await page.reload()
-  const resetPasswordLabel = page.locator('label[for="reset-password"]')
-  await expect(resetPasswordLabel).toHaveText(ru ? "Новый пароль" : "New password")
-  await expect(resetPasswordLabel).toBeVisible()
-  await screenshot("password-reset-confirm")
-  await page.getByLabel(ru ? "Новый пароль" : "New password", { exact: true }).fill(password)
-  await expect(resetPasswordLabel).toBeVisible()
-  await page.getByRole("button", { name: ru ? "Сохранить пароль" : "Save password" }).click()
-  const resetError = page.locator("main").getByRole("alert")
-  await expect(resetError).toHaveText(ru ? "Код неверен или истёк. Запросите новое письмо." : "This code is invalid or expired. Request a new email.")
-  await checkRenderedContrast(resetError)
-  await screenshot("password-reset-error")
+  await page.goto("/auth/portal/callback#code=invalid&state=invalid")
+  await expect(page.getByText("Sign-in could not be completed", { exact: false })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe("")
   await page.goto("/")
-  if (ru) await page.getByRole("button", { name: "RU", exact: true }).click()
   await page.getByRole("button", { name: copy.tryDemo }).click()
-  await expect(page.getByText(ru ? "Лимит демо — один анализ. После подтверждения email результат можно сохранить в аккаунт." : "The demo allows one analysis. Verify your email to save the result to your account.")).toBeVisible()
+  await expect(page.getByText(ru ? "Лимит демо — один анализ. После входа через Payment Portal результат можно сохранить в аккаунт." : "The demo allows one analysis. Sign in with Payment Portal to save the result to your account.")).toBeVisible()
   await expect(page.getByRole("heading", { name: copy.completeProfileTitle })).toBeVisible()
   await screenshot("demo-profile")
   await profile(page, locale)
@@ -464,20 +428,7 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
   expect(quota).toMatchObject({ remaining: 0, registrationRequired: true, operations: { analysis: { limit: 1, consumed: 1 } } })
   await page.getByRole("button", { name: ru ? "Создать аккаунт / войти" : "Create account / sign in" }).click()
   const email = `e2e-${locale}-long-account-name-for-header-${Date.now()}@example.com`
-  await register(page, email, locale, async () => {
-    const verificationLabel = page.locator('label[for="verification-code"]')
-    const code = ru ? "Код подтверждения" : "Verification code"
-    await expect(verificationLabel).toHaveText(code)
-    await expect(verificationLabel).toBeVisible()
-    await screenshot("verification")
-    await page.getByLabel(code, { exact: true }).fill("invalid-test-code")
-    await expect(verificationLabel).toBeVisible()
-    await page.getByRole("button", { name: ru ? "Подтвердить" : "Verify", exact: true }).click()
-    const error = page.locator("main").getByRole("alert")
-    await expect(error).toHaveText(ru ? "Код неверен или истёк. Запросите новое письмо." : "This code is invalid or expired. Request a new email.")
-    await checkRenderedContrast(error)
-    await screenshot("verification-error")
-  })
+  await register(page, email, locale)
   await screenshot("profile")
   await checkShortViewport(page, locale)
   for (const [id, label, value] of [
@@ -492,7 +443,7 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
     await expect(inputLabel).toBeVisible()
     await input.clear()
   }
-  await checkProfileControls(page, locale, email)
+  await checkProfileControls(page, locale)
   const keys: (string | undefined)[] = []
   let failRefresh = false
   await page.route("**/api/backend/v1/guest-claims", async route => {

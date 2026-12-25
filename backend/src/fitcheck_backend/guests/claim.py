@@ -31,7 +31,7 @@ class GuestClaimService:
                     raise AuthError('unauthenticated')
                 user=s.get(User,account.user_id)
                 if user is None or user.owner_id!=account.owner_id:raise AuthError('unauthenticated')
-                if user.email_verified_at is None:raise AuthError('email_not_verified')
+                if user.email_verified_at is None and account.portal_revision is None:raise AuthError('email_not_verified')
                 active_session(AuthRepository(s),account,self.clock())
                 live=require_identity(s,guest,self.clock(),allow_claim_receipt=True)
                 receipt=s.scalar(select(GuestClaimReceipt).where(GuestClaimReceipt.account_owner_id==account.owner_id,GuestClaimReceipt.idempotency_key==idempotency_key))

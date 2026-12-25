@@ -32,7 +32,12 @@ class BudgetRepository:
             if owner.kind=='guest' and session_row.owner_id!=owner.id:raise QuotaError('budget_exceeded')
             if owner.kind=='user':
                 user=self.s.get(User,session_row.user_id)
-                if user is None or user.owner_id!=owner.id or user.email_verified_at is None:raise QuotaError('budget_exceeded')
+                if user is None or user.owner_id != owner.id:
+                    raise QuotaError('budget_exceeded')
+                if user.email_verified_at is None:
+                    from .portal_identity import PortalUser
+                    if self.s.scalar(select(PortalUser.user_id).where(PortalUser.user_id == user.id)) is None:
+                        raise QuotaError('budget_exceeded')
         job=None
         if attempt.job_id is not None:
             job=self.s.scalar(select(Job).where(Job.id==attempt.job_id).with_for_update())

@@ -203,9 +203,7 @@ def test_two_accounts_cannot_read_mutate_reanalyze_or_reuse_cursor(profile_http)
     a, c, _, issued, h = profile_http
     ids = seed(profile_http, count=2)
     cursor = c.get('/v1/history', params={'limit': 1}).json()['nextCursor']
-    other = a.service.register('other-history@example.com', 'correct horse battery', '127.0.0.2')
-    with unit_of_work(a.engine) as s:
-        s.get(User, other.principal.user_id).email_verified_at = a.clock()
+    other = c.app.state.auth_runtime.portal.issue("other-history")
     c.cookies.set('__Host-fitcheck_session', other.token)
     other_h = {'Origin': WEB, 'X-CSRF-Token': other.csrf_token, 'Idempotency-Key': 'foreign'}
     c.app.state.settings.jobs_enabled = True
@@ -250,17 +248,16 @@ def test_auth_csrf_input_and_clear_preserves_profile(profile_http):
     c.cookies.clear()
     assert c.get('/v1/history').status_code == 401
     c.cookies.set('__Host-fitcheck_session', issued.token)
-    with unit_of_work(a.engine) as s:
-        s.get(User, issued.principal.user_id).email_verified_at = None
-    assert c.get('/v1/history').status_code == 403
+    c.app.state.auth_runtime.portal.logout(issued)
+    assert c.get('/v1/history').status_code == 401
 
 
 def test_revoked_session_cannot_mutate_service(profile_http):
     from fitcheck_backend.auth.errors import AuthError
     _, c, runtime, issued, h = profile_http
     identifier = seed(profile_http)[0]
-    principal = runtime.auth.resolve(issued.token, 'web')
-    runtime.auth.logout(principal)
+    principal = runtime.portal_sessions.resolve(issued.token, runtime.portal).principal
+    runtime.portal.logout(issued)
     with pytest.raises(AuthError, match='unauthenticated'):
         runtime.history.clear(principal)
     with pytest.raises(AuthError, match='unauthenticated'):
@@ -274,7 +271,7 @@ def test_concurrent_partial_annotations_preserve_both_fields(profile_http):
     from fitcheck_backend.contracts.resources import FeedbackUpdate
     _, _, runtime, issued, _ = profile_http
     identifier = UUID(seed(profile_http, annotation=False)[0])
-    principal = runtime.auth.resolve(issued.token, 'web')
+    principal = runtime.portal_sessions.resolve(issued.token, runtime.portal).principal
     barrier = Barrier(2)
     def update(index):
         barrier.wait(timeout=5)
@@ -295,7 +292,7 @@ def test_concurrent_reanalysis_replay_and_key_conflicts(profile_http):
     from fitcheck_backend.jobs.errors import JobError
     a, _, runtime, issued, _ = profile_http
     ids = seed(profile_http, count=2)
-    principal = runtime.auth.resolve(issued.token, 'web')
+    principal = runtime.portal_sessions.resolve(issued.token, runtime.portal).principal
     barrier = Barrier(2)
     def admit(_):
         barrier.wait(timeout=5)

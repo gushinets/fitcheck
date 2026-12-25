@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -8,38 +8,6 @@ import { AccountMessageNotice, type AccountMessage } from "./account-message"
 import type { Locale } from "@/lib/types"
 import type { ServerWebsite } from "@/lib/web/server"
 import { serverErrorMessage } from "@/lib/web/server-errors"
-
-export function VerifyAccount({ server, email, locale, onVerified, onSignOut }: { server: ServerWebsite; email: string; locale: Locale; onVerified: () => Promise<void>; onSignOut: () => Promise<void> }) {
-  const ru = locale === "ru"
-  const [token, setToken] = useState("")
-  const [status, setStatus] = useState<AccountMessage | null>(null)
-  const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-    const value = new URLSearchParams(window.location.hash.slice(1)).get("token")
-    if (value) { setToken(value); window.history.replaceState(null, "", window.location.pathname) }
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [])
-  async function run(action: () => Promise<void>) {
-    setBusy(true); setStatus(null)
-    try { await action() } catch (e) { setStatus({ kind: "error", text: serverErrorMessage(e, locale) }) } finally { setBusy(false) }
-  }
-  return <main className="grid min-h-svh place-items-center p-4">
-    <section className="glass-panel grid w-full max-w-md gap-5 rounded-3xl p-5 sm:p-8"><h1 className="text-2xl font-semibold">{ru ? "Подтвердите email" : "Verify your email"}</h1>
-    <p>{email}</p><p>{ru ? "Запросите письмо и вставьте код подтверждения из него." : "Request an email and paste its verification code."}</p>
-    <Button disabled={busy} onClick={() => run(async () => { await server.requestVerification(email); setStatus({ kind: "success", text: ru ? "Письмо запрошено. Проверьте почту." : "Email requested. Check your inbox." }) })}>{ru ? "Отправить письмо" : "Send verification email"}</Button>
-    <form className="grid gap-3" onSubmit={event => { event.preventDefault(); void run(async () => { await server.verifyEmail(token); await onVerified() }) }}>
-      <div className="space-y-2">
-        <Label htmlFor="verification-code">{ru ? "Код подтверждения" : "Verification code"}</Label>
-        <Input id="verification-code" autoComplete="one-time-code" required value={token} onChange={event => setToken(event.target.value)} />
-      </div>
-      <Button type="submit" disabled={busy || !token.trim()}>{ru ? "Подтвердить" : "Verify"}</Button>
-    </form>
-    <AccountMessageNotice message={status} />
-    <Button variant="outline" disabled={busy} onClick={() => run(onSignOut)}>{ru ? "Выйти" : "Sign out"}</Button>
-  </section></main>
-}
 
 export function ServerAccountTools({ server, locale, refresh }: { server: ServerWebsite; locale: Locale; refresh: () => Promise<void> }) {
   const ru = locale === "ru"

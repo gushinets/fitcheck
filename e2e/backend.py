@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from fastapi import HTTPException
+from portal_fixture import install_portal_fixture
 
 from fitcheck_backend.config import Settings
 from fitcheck_backend.api.app import create_app
@@ -39,26 +39,30 @@ admin.dispose()
 settings = Settings(env='test', database_url=url.render_as_string(hide_password=False),
     auth_enabled=True, jobs_enabled=True, guest_enabled=True, auth_secret='ab' * 32,
     allowed_origins=['http://127.0.0.1:38153'], auth_web_base_url='http://127.0.0.1:38153',
-    guest_create_hourly_limit=100, guest_create_daily_limit=100)
+    guest_create_hourly_limit=100, guest_create_daily_limit=100,
+    portal_api_url='http://127.0.0.1:38154',
+    portal_authorize_url='http://127.0.0.1:38154/en/backend/authorize',
+    portal_service_key='local-e2e', portal_consumer_id='fitcheck-e2e',
+    portal_tenant_id='test', portal_region='local',
+    portal_credential_key='bc' * 32, portal_credential_key_id='local-e2e')
 run_migrations(settings)
 
 
-class Mailbox:
-    def __init__(self): self.messages = []
-    def available(self): return True
-    def send(self, message): self.messages.append(message)
-
-
-# The suite creates independent accounts through one loopback IP. Keep the
-# real limiter and storage, with enough registration capacity for the full suite.
 from fitcheck_backend.auth.rate_limit import POLICIES
-POLICIES['register'] = [('ip', 100, 3600)]
+POLICIES["bootstrap"] = [("ip", 200, 900)]
 
-mailbox = Mailbox()
-runtime = AuthRuntime(settings, mailer=mailbox)
+runtime = AuthRuntime(settings)
 with runtime.engine.begin() as connection:
     connection.execute(text('TRUNCATE owners, provider_calls, auth_rate_buckets CASCADE'))
 app = create_app(settings, auth_runtime=runtime)
+install_portal_fixture(app, runtime)
+
+
+@app.post("/testing/guest-mode")
+def set_guest_mode(enabled: bool):
+    settings.guest_enabled = enabled
+    return {"guestEnabled": settings.guest_enabled}
+
 domain = json.loads((Path(__file__).parents[1] / 'backend/tests/fixtures/domain.json').read_text(encoding='utf-8'))
 
 
@@ -71,13 +75,6 @@ def captured_task_page(url):
 
 # Replace only the external page fetch; extraction/auth/API/storage remain real.
 runtime.extraction.fetch_page = captured_task_page
-
-
-@app.get('/testing/mail')
-def mail(email: str):
-    for message in reversed(mailbox.messages):
-        if message.recipient == email: return {'token': message.token}
-    raise HTTPException(404)
 
 
 stop = threading.Event()

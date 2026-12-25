@@ -53,9 +53,9 @@ def test_disabled_unverified_and_sanitized_invalid_data(profile_http):
     headers=h|{'Idempotency-Key':'safe'}
     assert c.post('/v1/import-jobs',headers=headers,json=payload()).status_code==503
     c.app.state.settings.jobs_enabled=True
-    with unit_of_work(a.engine) as s:s.get(User,issued.principal.user_id).email_verified_at=None
-    assert c.post('/v1/import-jobs',headers=headers,json=payload()).status_code==403
-    with unit_of_work(a.engine) as s:s.get(User,issued.principal.user_id).email_verified_at=a.clock()
+    c.cookies.clear()
+    assert c.post('/v1/import-jobs',headers=headers,json=payload()).status_code==401
+    c.cookies.set('__Host-fitcheck_session', issued.token)
     result=c.post('/v1/import-jobs',headers=headers,json=payload(history=[{'id':'bad','password':'DO-NOT-PERSIST'}],profile={'password':'DO-NOT-PERSIST'}))
     assert result.status_code==202,result.text
     with unit_of_work(a.engine) as s:
@@ -93,8 +93,7 @@ def test_concurrent_same_key_admission_and_foreign_owner(profile_http):
         assert s.scalar(select(func.count()).select_from(Job))==1
         events=list(s.scalars(select(MetricJournal).where(MetricJournal.name=='job_admitted')))
         assert len(events)==1 and events[0].domain_key==f'job:{identifier}:admitted'
-    other=a.service.register('other-import@example.com','correct horse battery','127.0.0.2')
-    with unit_of_work(a.engine) as s:s.get(User,other.principal.user_id).email_verified_at=a.clock()
+    other=r.portal.issue("other-import")
     c.cookies.clear();c.cookies.set('__Host-fitcheck_session',other.token)
     assert c.get('/v1/import-jobs/'+identifier).status_code==404
 

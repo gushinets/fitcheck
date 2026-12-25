@@ -1,3 +1,4 @@
+from portal_http_fixtures import SETTINGS, SeededPortal
 """F01: a real disabled runtime must not turn missing observations into zero."""
 from datetime import timedelta
 from uuid import uuid4
@@ -37,8 +38,10 @@ def setup_coverage(engine):
 
 def runtime(engine, mailer, enabled, clock):
     settings = Settings(database_url=engine.url.render_as_string(hide_password=False), auth_enabled=True, auth_secret='78'*32, auth_web_base_url='https://web.example.com',
-        metrics_enabled=enabled, metrics_environment='test', metrics_database_environment='test')
-    return AuthRuntime(settings, engine=engine, mailer=mailer, clock=clock)
+        metrics_enabled=enabled, metrics_environment='test', metrics_database_environment='test', **SETTINGS)
+    value = AuthRuntime(settings, engine=engine, mailer=mailer, clock=clock)
+    value.portal = SeededPortal(value)
+    return value
 
 
 def registration_row(engine, start, end, environment='test'):
@@ -51,7 +54,7 @@ def registration_row(engine, start, end, environment='test'):
 def test_disabled_auth_runtime_registration_is_not_a_covered_zero(engine, auth_components):
     now = setup_coverage(engine)
     disabled = runtime(engine, auth_components.mailer, False, lambda: now)
-    disabled.auth.register('gap@example.com', 'correct horse battery', '127.0.0.1')
+    disabled.portal.issue('gap')
     end = utcnow() + timedelta(seconds=1)
     start = now - timedelta(days=1)
     with engine.connect() as c:
@@ -139,7 +142,7 @@ def test_marker_storage_failure_does_not_block_business_or_produce_false_zero(en
         yield
     monkeypatch.setattr(coverage, 'unit_of_work', unavailable)
     disabled = runtime(engine, auth_components.mailer, False, lambda: now)
-    disabled.auth.register('marker-failure@example.com', 'correct horse battery', '127.0.0.1')
+    disabled.portal.issue('marker-failure')
     end = utcnow() + timedelta(seconds=1)
     _, row = registration_row(engine, now - timedelta(days=1), end)
     assert not row.available

@@ -19,7 +19,8 @@ function harness() {
     const path = String(url).replace("/api/backend/", "")
     calls.push({ path, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined })
     if (overrides.has(path)) return overrides.get(path)!()
-    if (path === "v1/auth/session" || path === "v1/auth/login" || path === "v1/auth/register") return Response.json({ user: { id: account, email: `${account}@example.com`, emailVerified: verified }, csrfToken: `csrf-${account}` })
+    if (path === "v1/auth/session") return Response.json({ user: { id: account, email: `${account}@example.com`, emailVerified: verified }, csrfToken: `csrf-${account}` })
+    if (path === "v1/auth/portal/start") return Response.json({ authorizeUrl: "https://portal.example/en/backend/authorize" })
     if (path === "v1/auth/csrf") return Response.json({ csrfToken: "bootstrap" })
     if (path === "v1/profile") return Response.json({ profile: defaultProfile, revision: "2" })
     if (path === "v1/preferences") return Response.json({ locale: "ru" })
@@ -92,12 +93,12 @@ describe("server website", () => {
     expect((await server.loadHistory(null, { applicationStatus: "", verdict: "" })).history.map(entry => entry.id)).toEqual(["analysis-1"])
     expect(h.calls.at(-1)!.path).toBe("v1/history?limit=100")
   })
-  it("authenticates with bootstrap CSRF and submits only credentials, never a client owner", async () => {
-    const h = harness(); const server = h.server()
-    await server.repository.createUser({ name: "Ignored local display name", email: "a@example.com", password: "long-password-123" })
-    const registration = h.calls.find(c => c.path === "v1/auth/register")!
-    expect(registration.headers.get("x-csrf-token")).toBe("bootstrap")
-    expect(registration.body).toEqual({ email: "a@example.com", password: "long-password-123" })
+  it("starts Portal sign-in using bootstrap CSRF and a local return path", async () => {
+    const h = harness()
+    expect(await h.server().startPortalSignIn()).toBe("https://portal.example/en/backend/authorize")
+    const start = h.calls.find(call => call.path === "v1/auth/portal/start")!
+    expect(start.headers.get("x-csrf-token")).toBe("bootstrap")
+    expect(start.body).toEqual({ returnPath: "/" })
   })
 
   it("restores server profile/history on a second browser and isolates the next account after logout", async () => {
@@ -196,12 +197,12 @@ describe("server website", () => {
     await expect(server.repository.saveProfile("a", defaultProfile)).rejects.toMatchObject({ code: "profile_revision_conflict" })
   })
 
-  it("preserves the guest proof across registration, and claims with both CSRF proofs", async () => {
+  it("preserves the guest proof after Portal sign-in, and claims with both CSRF proofs", async () => {
     const h = harness(); const server = h.server()
     await server.createGuest()
     const demo = await server.analyzeGuest(input)
     expect(demo.entry.userId).toBe("guest")
-    await server.repository.createUser({ name: "a", email: "a@example.com", password: "long-password-123" })
+    await server.repository.loadSnapshot()
     await server.claimGuest()
     const claim = h.calls.find(c => c.path === "v1/guest-claims")!
     expect(claim.headers.get("x-csrf-token")).toBe("csrf-a")
@@ -341,4 +342,16 @@ it.each(['resume', 'analyze'] as const)('does not erase a newer receipt when the
   h.overrides.delete('v1/analysis-jobs')
   expect((await server.resumeAnalysis())?.entry.id).toBe('analysis-1')
   expect(h.calls.filter(call => call.path === 'v1/analysis-jobs').at(-1)?.headers.get('idempotency-key')).toBe('new-key')
+})
+
+it("loads public guest configuration when the unauthenticated session resolves first", async () => {
+  const h = harness()
+  h.overrides.set("v1/auth/session", () => error(401, "unauthenticated"))
+  let resolve!: (response: Response) => void
+  h.overrides.set("v1/auth/config", () => new Promise<Response>(done => { resolve = done }))
+  const server = h.server()
+  const config = server.authConfig()
+  expect((await server.repository.loadSnapshot()).user).toBeNull()
+  resolve(Response.json({ guestEnabled: true }))
+  await expect(config).resolves.toEqual({ guestEnabled: true })
 })

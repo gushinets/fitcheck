@@ -80,9 +80,8 @@ def test_auth_and_csrf_guard_all_extraction_before_network(profile_http, monkeyp
     client.cookies.clear()
     assert client.post('/v1/extractions', headers=headers, json=request).status_code == 401
     client.cookies.set('__Host-fitcheck_session', issued.token)
-    with unit_of_work(a.engine) as session:
-        session.get(User, issued.principal.user_id).email_verified_at = None
-    assert client.post('/v1/extractions', headers=headers, json=request).status_code == 403
+    runtime.portal.logout(issued)
+    assert client.post('/v1/extractions', headers=headers, json=request).status_code == 401
 
 
 @pytest.mark.parametrize('code,status', [('blocked_address',403), ('timeout',504),

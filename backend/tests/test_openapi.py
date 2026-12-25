@@ -11,8 +11,8 @@ from fitcheck_backend.config import Settings
 from fitcheck_backend.contracts.openapi import export_openapi
 
 EXPECTED = {
-    '/v1/auth/register': {'post'}, '/v1/auth/login': {'post'}, '/v1/auth/logout': {'post'},
-    '/v1/auth/verify-email': {'post'}, '/v1/auth/password-reset/request': {'post'}, '/v1/auth/password-reset/confirm': {'post'},
+    '/v1/auth/config': {'get'}, '/v1/auth/portal/start': {'post'},
+    '/v1/auth/portal/exchange': {'post'}, '/v1/auth/logout': {'post'},
     '/v1/me': {'get','delete'},
     '/v1/profile': {'get','put'}, '/v1/preferences': {'get','put'}, '/v1/draft': {'get','put','delete'},
     '/v1/profile/revisions/{revision}': {'get'}, '/v1/profile/revisions/{revision}/comparison': {'get'},
@@ -34,7 +34,7 @@ def test_complete_valid_contract_and_live_route_separation():
             operation = document['paths'][path][method]
             implemented = method in app.openapi()['paths'].get(path,{})
             assert operation['x-fitcheck-implementation'] == ('implemented' if implemented else 'planned')
-            assert operation['x-fitcheck-owner-task'].startswith('ANY-')
+            assert operation['x-fitcheck-owner-task'].startswith(('ANY-', 'DEV-'))
             ids.append(operation['operationId'])
             for status in ['400','401','403','404','409','413','415','429','500','502','503','504']:
                 assert operation['responses'][status]['content']['application/json']['schema']['$ref'].endswith('/ErrorEnvelope')

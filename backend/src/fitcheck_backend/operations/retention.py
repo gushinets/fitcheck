@@ -2,6 +2,7 @@
 from datetime import timedelta
 from sqlalchemy import delete, select, update, exists, func, text
 from ..storage.database import unit_of_work
+from ..storage.portal_identity import prune_portal_storage
 from ..storage.models import (Owner, Guest, Job, AuthSession, AuthToken,
     AnalysisRecord, ProviderCall, QuotaReservation, ExtractionReservation, CallReservation)
 from ..metrics.retention import valid_limit, maintenance_guard
@@ -56,5 +57,6 @@ def cleanup(engine, *, now, execute=False, limit=100):
             .order_by(ProviderCall.id).limit(limit).with_for_update(skip_locked=True)).all()
         counts['anonymous_provider_calls'] = len(calls)
         if execute and calls: session.execute(delete(ProviderCall).where(ProviderCall.id.in_(calls)))
+        counts.update(prune_portal_storage(session, now, limit, execute=execute))
         counts['executed'] = execute
     return counts

@@ -20,7 +20,7 @@ class VisitorProof(DTO):
     expires_at: Annotated[StrictInt, Field(ge=0)]
     request_id: UUID
     method: Literal['POST']
-    path: Literal['/v1/auth/register','/v1/auth/login','/v1/guest-claims']
+    path: Literal['/v1/auth/portal/exchange','/v1/guest-claims']
 
 
 @dataclass(frozen=True)

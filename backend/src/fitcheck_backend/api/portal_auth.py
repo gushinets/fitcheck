@@ -1,0 +1,92 @@
+"""Payment Portal browser handoff and server-side code exchange."""
+
+from math import ceil
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
+
+from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options
+from ..auth.errors import AuthError
+from ..contracts import resources as r
+from ..contracts.openapi import ERRORS
+from .errors import ErrorEnvelope
+from ..integrations.anytoolai.client import PortalCodeInvalid, PortalExpired, PortalRevoked, PortalUnavailable
+from ..metrics.identity import visitor_context
+from .auth import metadata
+from .dependencies import client_ip, required_runtime, validate_bootstrap
+
+
+router = APIRouter(
+    dependencies=[Depends(required_runtime)],
+    responses={status: {"model": ErrorEnvelope, "description": code} for status, code in ERRORS.items()},
+)
+
+
+def browser_cookie(settings):
+    return ("__Host-" if settings.env == "production" else "") + "fitcheck_portal_browser"
+
+
+def portal_runtime(request):
+    runtime = required_runtime(request)
+    if runtime.portal is None or runtime.portal_sessions is None:
+        raise AuthError("service_unavailable")
+    return runtime
+
+
+@router.get("/v1/auth/config", response_model=r.AuthConfig, operation_id="getAuthConfig", openapi_extra=metadata("public"))
+def auth_config(request: Request):
+    return r.AuthConfig(guestEnabled=request.app.state.settings.guest_enabled)
+
+
+@router.post("/v1/auth/portal/start", response_model=r.PortalStartResource, operation_id="startPortalAuth", openapi_extra=metadata("public", csrf=True, origin=True))
+def start(body: r.PortalStartRequest, request: Request):
+    validate_bootstrap(request)
+    runtime = portal_runtime(request)
+    runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
+    runtime.portal_sessions.cleanup()
+    name = browser_cookie(runtime.settings)
+    browser = request.cookies.get(name, "")
+    fresh_browser = None if TOKEN_PATTERN.fullmatch(browser) else runtime.crypto.new_token()
+    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path)
+    response = JSONResponse(r.PortalStartResource(
+        authorizeUrl=runtime.portal.begin(attempt.state, attempt.challenge)
+    ).model_dump())
+    if fresh_browser is not None:
+        response.set_cookie(name, fresh_browser, max_age=86400, **cookie_options(runtime.settings))
+    return response
+
+
+@router.post("/v1/auth/portal/exchange", response_model=r.PortalExchangeResource, operation_id="exchangePortalCode", openapi_extra=metadata("public", csrf=True, origin=True))
+def exchange(body: r.PortalExchangeRequest, request: Request):
+    validate_bootstrap(request)
+    runtime = portal_runtime(request)
+    runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
+    attempt = runtime.portal_sessions.consume(request.cookies.get(browser_cookie(runtime.settings), ""), body.state)
+    try:
+        delegated = runtime.portal.exchange(body.code, attempt.verifier)
+        token = delegated.access_token.get_secret_value()
+        verified = runtime.portal.introspect(token, delegated.user_id)
+    except PortalCodeInvalid:
+        raise AuthError("invalid_token") from None
+    except PortalExpired:
+        raise AuthError("portal_expired") from None
+    except PortalRevoked:
+        raise AuthError("portal_revoked") from None
+    except PortalUnavailable:
+        raise AuthError("service_unavailable") from None
+    if verified.scope != delegated.scope or verified.user_id != delegated.user_id:
+        raise AuthError("service_unavailable")
+    revision = verified.consumer_policy_revision
+    accepted = runtime.portal_sessions.observe_revision(verified.scope, verified.user_id, revision)
+    if not accepted or revision < delegated.consumer_policy_revision:
+        raise AuthError("service_unavailable")
+    issued = runtime.portal_sessions.install(
+        attempt, verified.scope, verified.user_id, token,
+        min(delegated.expires_at, verified.valid_until), revision,
+    )
+    runtime.identity.auth(visitor_context(request), issued, "registered" if issued.new_account else "login")
+    response = JSONResponse(r.PortalExchangeResource(returnPath=attempt.return_path).model_dump())
+    ttl = max(0, ceil((issued.expires_at - runtime.clock()).total_seconds()))
+    response.set_cookie(cookie_name(runtime.settings), issued.token, max_age=ttl, **cookie_options(runtime.settings))
+    response.delete_cookie(cookie_name(runtime.settings, bootstrap=True), **cookie_options(runtime.settings))
+    return response
