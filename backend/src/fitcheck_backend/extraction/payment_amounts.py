@@ -74,11 +74,25 @@ def normalized_number(raw):
     return value
 
 
+# Literal denomination equivalences, not payment-purpose vocabulary.
+CURRENCY_NAMES = {
+    "ЕВРО": "EUR",
+    "EURO": "EUR",
+    "EUROS": "EUR",
+    "US DOLLAR": "USD",
+    "US DOLLARS": "USD",
+    "ДОЛЛАР США": "USD",
+    "ДОЛЛАРА США": "USD",
+    "ДОЛЛАРОВ США": "USD",
+}
+
+
 def normalized_currency(raw):
-    unit = raw.strip().upper().rstrip(".").strip()
+    unit = " ".join(raw.strip().upper().rstrip(".").split())
     if re.fullmatch(r"(?:US|USD)\s*\$", unit):
         return "USD"
     return {
+        **CURRENCY_NAMES,
         "USD": "USD",
         "$": "USD",
         "US$": "USD",
@@ -165,6 +179,32 @@ class SourceNumbers:
             self.nonspace.append(self.nonspace[-1] + (not character.isspace()))
         self.positions = {(t.start, t.end): i for i, t in enumerate(self.numbers)}
         self.token_positions = {(t.start, t.end): i for i, t in enumerate(self.tokens)}
+        # Treat exact multiword denominations as one lexical unit. Constituent
+        # words must not interrupt a range or conceal its unary sign.
+        self.currency_units = []
+        self.currency_words = set()
+        for a, b in zip(self.tokens, self.tokens[1:]):
+            if (
+                a.kind == b.kind == "word"
+                and normalized_currency(a.text + " " + b.text) is not None
+                and self.nonspace[a.end] == self.nonspace[b.start]
+                and "\n" not in source[a.end : b.start]
+                and "\r" not in source[a.end : b.start]
+            ):
+                self.currency_units.append(
+                    Token(a.start, b.end, source[a.start : b.end], "word")
+                )
+                self.currency_words.update(((a.start, a.end), (b.start, b.end)))
+        self.identifier_numbers = set()
+        for i, number in enumerate(self.numbers):
+            position = self.token_positions[(number.start, number.end)]
+            if position:
+                marker = self.tokens[position - 1]
+                if (
+                    marker.text == "№"
+                    and self.nonspace[marker.end] == self.nonspace[number.start]
+                ):
+                    self.identifier_numbers.add(i)
         # A scale is part of the numeric literal for unit attachment, so the
         # currency after 900k cannot be detached from that number.
         self.attachment_ends = []
@@ -186,6 +226,9 @@ class SourceNumbers:
         self.groups = list(range(len(self.numbers)))
         self.range_dash_positions = set()
         for i in range(1, len(self.numbers)):
+            # The number sign denotes an identifier, not a monetary endpoint.
+            if i - 1 in self.identifier_numbers or i in self.identifier_numbers:
+                continue
             a, b = self.numbers[i - 1 : i + 1]
             between = self.tokens[
                 self.token_positions[(a.start, a.end)] + 1 : self.token_positions[
@@ -205,7 +248,11 @@ class SourceNumbers:
                 ):
                     cursor += 2
                     continue
-                if not formal_unit(t) and (t.start, t.end) not in unit_tokens:
+                if (
+                    not formal_unit(t)
+                    and (t.start, t.end) not in unit_tokens
+                    and (t.start, t.end) not in self.currency_words
+                ):
                     residual.append(t)
                 cursor += 1
             declared = bool(
@@ -250,7 +297,10 @@ class SourceNumbers:
                     currency_prefixed = (
                         prefix is not None
                         and prefix.start >= separator.end
-                        and formal_unit(prefix)
+                        and (
+                            formal_unit(prefix)
+                            or (prefix.start, prefix.end) in self.currency_words
+                        )
                         and not scale(prefix)
                         and self.nonspace[prefix.end] == self.nonspace[b.start]
                     )
@@ -273,6 +323,7 @@ class SourceNumbers:
                                 suffix.kind == "word"
                                 and not formal_unit(suffix)
                                 and (suffix.start, suffix.end) not in unit_tokens
+                                and (suffix.start, suffix.end) not in self.currency_words
                                 and not CONNECTOR.fullmatch(suffix.text)
                             )
                         )
@@ -322,7 +373,10 @@ class SourceNumbers:
         while prefix >= 0:
             previous = self.tokens[prefix]
             if (
-                not formal_unit(previous)
+                not (
+                    formal_unit(previous)
+                    or (previous.start, previous.end) in self.currency_words
+                )
                 or self.nonspace[previous.end] != self.nonspace[boundary]
             ):
                 break
@@ -347,6 +401,8 @@ class SourceNumbers:
             if (start, end) not in self.positions:
                 raise ValueError("Number proof is not a complete source token")
             i = self.positions[(start, end)]
+            if i in self.identifier_numbers:
+                raise ValueError("A number-sign identifier is not a monetary token")
             token = self.numbers[i]
             if (start, end) in self.negative_group_numbers or self._negative_prefix(
                 self.token_positions[(start, end)]
@@ -433,7 +489,7 @@ class SourceNumbers:
     def required_units(self, start, end, numeric_spans):
         required = []
         selected = {self.positions[pair] for pair in numeric_spans}
-        for token in self.tokens:
+        for token in self.tokens + self.currency_units:
             symbol = token.kind == "symbol" and unicodedata.category(token.text) == "Sc"
             currency_unit = symbol or normalized_currency(token.text) is not None
             multiplier = scale(token)

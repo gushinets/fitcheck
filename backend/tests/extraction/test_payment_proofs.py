@@ -780,3 +780,113 @@ def test_leading_decimal_cannot_hide_a_negative_sign(sign):
     source = f"Budget: {sign}$.5k"
     with pytest.raises(ValueError):
         check(source, proof_payment(source, "$.5k", [".5"], scales=[0]))
+
+
+@pytest.mark.parametrize("gap", ["", " ", "\u00a0"])
+@pytest.mark.parametrize("dash", ["-", "–", "—"])
+def test_number_sign_identifier_does_not_extend_budget_range(gap, dash):
+    source = f"Задача №{gap}1 {dash} 500–800 ₽ за разработку сайта."
+    check(
+        source,
+        proof_payment(
+            source,
+            "500–800 ₽",
+            ["500", "800"],
+            maximum=800,
+            currency="RUB",
+            currency_tokens=("₽",),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, "500", ["500"], currency=None, currency_tokens=()),
+        )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, "1", ["1"], minimum=1, currency=None, currency_tokens=()
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "unit,currency",
+    [
+        ("евро", "EUR"),
+        ("euro", "EUR"),
+        ("euros", "EUR"),
+        ("US dollar", "USD"),
+        ("US dollars", "USD"),
+        ("доллар США", "USD"),
+        ("доллара США", "USD"),
+        ("долларов США", "USD"),
+    ],
+)
+def test_literal_currency_words_are_supported_and_mandatory(unit, currency):
+    source = f"Build an API. Budget: 500–800 {unit}."
+    check(
+        source,
+        proof_payment(
+            source,
+            f"500–800 {unit}",
+            ["500", "800"],
+            maximum=800,
+            currency=currency,
+            currency_tokens=(unit,),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "500–800",
+                ["500", "800"],
+                maximum=800,
+                currency=None,
+                currency_tokens=(),
+            ),
+        )
+
+
+@pytest.mark.parametrize("unit", ["US dollars", "долларов США"])
+def test_repeated_multiword_currency_preserves_both_bounds(unit):
+    source = f"Budget: 500 {unit}–800 {unit}"
+    check(
+        source,
+        proof_payment(
+            source,
+            source[8:],
+            ["500", "800"],
+            maximum=800,
+            currency_tokens=(unit, unit),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, f"500 {unit}", ["500"], currency_tokens=(unit,)),
+        )
+
+
+@pytest.mark.parametrize("unit", ["US dollars", "долларов США"])
+def test_multiword_currency_cannot_hide_a_negative_sign_or_be_borrowed(unit):
+    source = f"Budget: -{unit} 500"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, f"{unit} 500", ["500"], currency_tokens=(unit,)),
+        )
+    source = f"Client spend: 900k {unit}. Budget: 500 EUR"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "500", ["500"], currency_tokens=(unit,)))
+
+
+@pytest.mark.parametrize("unit", ["US dollars", "долларов США"])
+def test_uncited_multiword_currency_on_next_line_does_not_change_ownership(unit):
+    source = f"Fixed budget: 500\n{unit} payments are supported."
+    check(
+        source, proof_payment(source, "500", ["500"], currency=None, currency_tokens=())
+    )

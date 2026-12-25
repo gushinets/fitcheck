@@ -110,3 +110,13 @@ An explicit currency prefix on the right operand keeps both range bounds mandato
 Leading-decimal literals `.5` / `,5` are complete numeric tokens. `$.5k` validates as 500 USD, while a proof cropped to `5k` is rejected; negative-sign protection remains active. Sixteen new combinations cover range preservation before prose, percentage spacing, decimal punctuation/precision and forged proofs, with two additional negative-sign variants. Four prepared gold cases exercise one-call publication and account/guest HTTP admission. All previous 52 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 56/56. No prompt, public schema, unit vocabulary or provider limit changes; no paid AI calls were made.
 
 Local validation: 2630 backend passed / 2 skipped, 589 PostgreSQL passed / 3 skipped, 539 extraction tests, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.
+
+## Review: number-sign identifiers and currency names
+
+A number explicitly marked by `№` is excluded from monetary components and cannot itself be cited as money. The following `500–800 ₽` remains complete without requiring the task identifier as an extra endpoint; partial budget proofs are still rejected. No task-label dictionary is used.
+
+Literal denomination equivalences now include `евро`, `euro(s)`, `US dollar(s)` and `доллар/доллара/долларов США`. Multiword units are indexed as complete lexical spans, required when attached to the selected expression, and preserved across repeated bounds. Their constituent words cannot hide a minus or make another number's currency available to the budget. The existing physical-line rule still prevents uncited next-line requirements from assigning a currency. No semantic ownership/classification rules, prompt, public schema or provider limits change.
+
+Twenty-three formal regression variants cover identifier spacing/dashes, partial/forged proofs, denomination aliases and omission, repeated units, negative signs, borrowing and next-line ownership. Five new gold/protocol cases pass one-call publication and exercise account/guest HTTP admission. All previous 56 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 61/61. No paid AI calls were made.
+
+Local validation: 2658 backend passed / 2 skipped, 599 PostgreSQL passed / 3 skipped, 567 extraction tests, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.
