@@ -107,6 +107,17 @@ def test_currency_ownership_is_a_semantic_evaluation_failure_even_for_literal_ev
     assert not score(case, public_payment(payment))
 
 
+def test_detached_hyphen_meaning_is_not_a_formal_negative_sign_rule():
+    # Retain the former "- USD 500" negative expectation on the semantic layer:
+    # identical punctuation can be a list marker, so proof validity cannot grade it.
+    source = "Build an API. Budget: - USD 500"
+    payment = Payment.model_validate(
+        proof_payment(source, "500", ["500"], currency_tokens=("USD",))
+    )
+    validate_payment(payment, source)
+    assert not score(dict(expected={}), public_payment(payment))
+
+
 def test_all_historical_http_expectations_including_absence_are_scored():
     from payment_evaluation import assess_public, http_sources
 

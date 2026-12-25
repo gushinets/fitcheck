@@ -191,7 +191,9 @@ class SourceNumbers:
             i = self.positions[(start, end)]
             token = self.numbers[i]
             # Inspect the complete currency-prefixed literal, not just the
-            # character before its digits. Range connectors remain structural.
+            # character before its digits. A detached ASCII hyphen is ambiguous
+            # prose/list punctuation; its meaning belongs to the model. A joined
+            # hyphen or the mathematical minus remains a literal negative sign.
             prefix = self.token_positions[(token.start, token.end)] - 1
             boundary = token.start
             while prefix >= 0:
@@ -207,6 +209,10 @@ class SourceNumbers:
             if (
                 prefix >= 0
                 and self.tokens[prefix].text in "-−"
+                and (
+                    self.tokens[prefix].text == "−"
+                    or self.tokens[prefix].end == boundary
+                )
                 and self.nonspace[self.tokens[prefix].end] == self.nonspace[boundary]
                 and (i == 0 or self.groups[i] != self.groups[i - 1])
             ):

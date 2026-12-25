@@ -245,7 +245,6 @@ def test_currency_letters_cannot_be_assembled_into_a_different_designation(
     [
         ("-$500", "USD", "$"),
         ("−€500", "EUR", "€"),
-        ("- USD 500", "USD", "USD"),
         ("− US $500", "USD", "US $"),
     ],
 )
@@ -303,3 +302,26 @@ def test_scaled_attachment_preserves_a_valid_currency_and_multiplier_proof():
             currency_tokens=("USD",),
         ),
     )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Budget:\n- $500 for implementation.\n- Delivery in May.",
+        "Fixed budget - $500",
+        "Fixed budget: $500",
+        "Budget:\r\n  -\t$500 for implementation.",
+    ],
+)
+def test_detached_hyphen_does_not_negate_model_selected_amount(source):
+    check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize("expression", ["-$ 500", "-USD 500", "− $500", "− USD 500"])
+def test_signed_literals_remain_rejected_with_spacing_inside_currency_prefix(
+    expression,
+):
+    source = "Build an API. Budget: " + expression
+    unit = "USD" if "USD" in expression else "$"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "500", ["500"], currency_tokens=(unit,)))
