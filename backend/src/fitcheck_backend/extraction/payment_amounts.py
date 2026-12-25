@@ -195,6 +195,15 @@ class SourceNumbers:
                     Token(a.start, b.end, source[a.start : b.end], "word")
                 )
                 self.currency_words.update(((a.start, a.end), (b.start, b.end)))
+        # ATX heading prefixes use 1–6 hashes, at most three leading spaces,
+        # and horizontal whitespace before their numeric content. They are
+        # formatting syntax, unlike an attached #1 or an inline task marker.
+        heading_markers = {
+            match.end(1) - 1
+            for match in re.finditer(
+                r"(?:\A|[\r\n]) {0,3}(#{1,6})[ \t]+(?=\d|[.,]\d)", source
+            )
+        }
         self.identifier_numbers = set()
         for i, number in enumerate(self.numbers):
             position = self.token_positions[(number.start, number.end)]
@@ -202,6 +211,7 @@ class SourceNumbers:
                 marker = self.tokens[position - 1]
                 if (
                     marker.text in {"№", "#"}
+                    and marker.start not in heading_markers
                     and self.nonspace[marker.end] == self.nonspace[number.start]
                 ):
                     self.identifier_numbers.add(i)

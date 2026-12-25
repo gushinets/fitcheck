@@ -128,3 +128,9 @@ The existing numeric-identifier boundary now handles `#` alongside `№`. Curren
 Twenty-three additional formal variants exercise both identifier signs, LF/CRLF/CR inside repeated denominations, partial ranges, negative prefixes, borrowing and next-line ownership. Two new gold/protocol cases cover the exact English task-number and wrapped-currency examples through one-call extraction and account/guest HTTP admission. All previous 61 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 63/63. No unit vocabulary, prompt, public schema or provider limit changes; no paid AI calls were made.
 
 Local validation: 2683 backend passed / 2 skipped, 603 PostgreSQL passed / 3 skipped, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.
+
+## Review: numeric budget in a Markdown heading
+
+Line-leading ATX heading prefixes (1–6 hashes, at most three leading spaces, then horizontal whitespace before numeric content) no longer mark a budget as an identifier. Attached `#1`, inline task markers and `№` retain identifier protection. Fourteen formal variants cover heading levels/indentation, LF/CRLF/CR, document-start headings, complete budget bounds and attached task numbers. The exact reported input is also a prepared one-call extraction and account/guest HTTP case. All previous 63 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 64/64. No semantic word lists, unit vocabulary, prompt, public schema or provider limits change; no paid AI calls were made.
+
+Local validation: 2698 backend passed / 2 skipped, 605 PostgreSQL passed / 3 skipped, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.

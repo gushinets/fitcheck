@@ -2581,5 +2581,58 @@
         }
       }
     }
+  },
+  {
+    "id": "markdown-heading-budget",
+    "source": "Fixed budget for the project:\n# 500–800 EUR\nBuild an API.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget for the project:\n# 500–800 EUR\nBuild an API.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 EUR",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "EUR",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
   }
 ]

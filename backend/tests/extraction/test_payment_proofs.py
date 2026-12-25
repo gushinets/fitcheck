@@ -897,3 +897,57 @@ def test_uncited_multiword_currency_on_next_line_does_not_change_ownership(unit,
     check(
         source, proof_payment(source, "500", ["500"], currency=None, currency_tokens=())
     )
+
+
+@pytest.mark.parametrize("prefix", ["# ", "## ", "######\t", "   # "])
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_markdown_heading_does_not_turn_budget_into_identifier(prefix, newline):
+    source = f"Fixed budget for the project:{newline}{prefix}500–800 EUR{newline}Build an API."
+    check(
+        source,
+        proof_payment(
+            source,
+            "500–800 EUR",
+            ["500", "800"],
+            maximum=800,
+            currency="EUR",
+            currency_tokens=("EUR",),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, "500", ["500"], currency=None, currency_tokens=()),
+        )
+
+
+def test_attached_line_leading_hash_remains_an_identifier():
+    source = "#1 - $500–$800 fixed budget for implementing the API."
+    check(
+        source,
+        proof_payment(
+            source, "$500–$800", ["500", "800"], maximum=800, currency_tokens=("$", "$")
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, "1", ["1"], minimum=1, currency=None, currency_tokens=()
+            ),
+        )
+
+
+def test_markdown_budget_heading_at_source_start():
+    source = "# 500–800 EUR\nBuild an API."
+    check(
+        source,
+        proof_payment(
+            source,
+            "500–800 EUR",
+            ["500", "800"],
+            maximum=800,
+            currency="EUR",
+            currency_tokens=("EUR",),
+        ),
+    )
