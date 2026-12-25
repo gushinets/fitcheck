@@ -1,0 +1,562 @@
+"""Formal monetary tokens and exact arithmetic; no task/payment classification."""
+
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from bisect import bisect_left, bisect_right
+import re
+import unicodedata
+
+from .currency_codes import ISO_CURRENCY_CODES
+
+NUMBER = r"(?:\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?|[.,]\d{1,2})"
+WORD_HYPHENS = "-\u2010\u2011"
+WORD = rf"[^\W\d_]+(?:[{re.escape(WORD_HYPHENS)}][^\W\d_]+)*\.?"
+TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>{WORD})|(?P<symbol>\S)")
+# Literal unit equivalences only; these do not classify payment purpose/scope.
+SCALES = {
+    "k": 1000,
+    "thousand": 1000,
+    "тыс": 1000,
+    "тысяча": 1000,
+    "тысячи": 1000,
+    "тысяч": 1000,
+    "m": 1000000,
+    "million": 1000000,
+    "миллион": 1000000,
+    "миллиона": 1000000,
+    "миллионов": 1000000,
+    "млн": 1000000,
+}
+QUALIFIERS = {
+    "US",
+    "USD",
+    "C",
+    "CA",
+    "CAD",
+    "A",
+    "AU",
+    "AUD",
+    "NZ",
+    "NZD",
+    "HK",
+    "HKD",
+    "SG",
+    "SGD",
+    "R",
+    "BRL",
+}
+CONNECTOR = re.compile(r"(?:[-–—]|to|до)", re.I)
+
+
+@dataclass(frozen=True)
+class Token:
+    start: int
+    end: int
+    text: str
+    kind: str
+
+
+def tokens(source):
+    return [
+        Token(m.start(), m.end(), m[0], m.lastgroup) for m in TOKEN.finditer(source)
+    ]
+
+
+def normalized_number(raw):
+    if not re.fullmatch(NUMBER, raw):
+        raise ValueError("Cite a complete formal number token")
+    compact = raw.translate(str.maketrans("", "", " \u00a0\u202f\u2009"))
+    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", compact):
+        compact = compact.replace(",", "")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", compact):
+        compact = compact.replace(".", "").replace(",", ".")
+    else:
+        compact = compact.replace(",", ".")
+    try:
+        value = Decimal(compact)
+    except InvalidOperation as error:
+        raise ValueError("Invalid monetary number format") from error
+    if not value.is_finite() or value < 0:
+        raise ValueError("Invalid monetary value")
+    return value
+
+
+# Literal denomination equivalences, not payment-purpose vocabulary.
+CURRENCY_NAMES = {
+    "ЕВРО": "EUR",
+    "EURO": "EUR",
+    "EUROS": "EUR",
+    "US DOLLAR": "USD",
+    "US DOLLARS": "USD",
+    "ДОЛЛАР США": "USD",
+    "ДОЛЛАРА США": "USD",
+    "ДОЛЛАРОВ США": "USD",
+}
+
+
+def normalized_currency(raw):
+    unit = " ".join(raw.strip().upper().rstrip(".").split())
+    if re.fullmatch(r"(?:US|USD)\s*\$", unit):
+        return "USD"
+    return {
+        **CURRENCY_NAMES,
+        "USD": "USD",
+        "$": "USD",
+        "US$": "USD",
+        "USD$": "USD",
+        "EUR": "EUR",
+        "€": "EUR",
+        "RUB": "RUB",
+        "РУБ": "RUB",
+        "РУБЛЬ": "RUB",
+        "РУБЛЯ": "RUB",
+        "РУБЛЕЙ": "RUB",
+        "₽": "RUB",
+    }.get(unit)
+
+
+def scale(token):
+    return (
+        SCALES.get(token.text.rstrip(".").casefold()) if token.kind == "word" else None
+    )
+
+
+def whole_words(source, start, end, numeric_spans=()):
+    def word_link(position):
+        return (
+            0 < position < len(source) - 1
+            and source[position] in WORD_HYPHENS
+            and source[position - 1].isalpha()
+            and source[position + 1].isalpha()
+        )
+
+    if (
+        source[start].isalnum()
+        and start
+        and (
+            source[start - 1].isalnum()
+            or source[start - 1] == "_"
+            or word_link(start - 1)
+        )
+    ):
+        if not any(b == start for a, b in numeric_spans):
+            raise ValueError("Evidence clips the start of a word")
+    if (
+        source[end - 1].isalnum()
+        and end < len(source)
+        and (source[end].isalnum() or source[end] == "_" or word_link(end))
+    ):
+        if not any(a == end for a, b in numeric_spans):
+            raise ValueError("Evidence clips the end of a word")
+
+
+def formal_unit(token):
+    word = token.text.rstrip(".")
+    return bool(
+        scale(token)
+        or token.kind == "symbol"
+        and unicodedata.category(token.text) == "Sc"
+        or token.kind == "word"
+        and (
+            normalized_currency(token.text) is not None
+            or word.isupper()
+            and word in ISO_CURRENCY_CODES
+            or word in QUALIFIERS
+        )
+    )
+
+
+class SourceNumbers:
+    """Index complete tokens/range components once; never search payment meanings."""
+
+    def __init__(self, source, unit_spans=(), selected_range=None, connector_span=None):
+        self.source = source
+        self.connector_span = connector_span
+        self.tokens = tokens(source)
+        # Only exact, whole-source-bounded repetitions of model-cited evidence
+        # are supplied here. Ignore their unit words, never digits/connectors.
+        # This preserves range syntax without interpreting any period wording.
+        unit_tokens = set()
+        cursor = 0
+        for token in self.tokens:
+            while cursor < len(unit_spans) and unit_spans[cursor][1] <= token.start:
+                cursor += 1
+            if cursor < len(unit_spans):
+                a, b = unit_spans[cursor]
+                if (
+                    a <= token.start
+                    and token.end <= b
+                    and (token.kind == "word" or token.text == "/")
+                    and not CONNECTOR.fullmatch(token.text)
+                ):
+                    unit_tokens.add((token.start, token.end))
+        self.numbers = [t for t in self.tokens if t.kind == "number"]
+        self.number_starts = [t.start for t in self.numbers]
+        self.number_ends = [t.end for t in self.numbers]
+        self.nonspace = [0]
+        for character in source:
+            self.nonspace.append(self.nonspace[-1] + (not character.isspace()))
+        self.positions = {(t.start, t.end): i for i, t in enumerate(self.numbers)}
+        self.token_positions = {(t.start, t.end): i for i, t in enumerate(self.tokens)}
+        # Treat exact multiword denominations as one lexical unit. Constituent
+        # words must not interrupt a range or conceal its unary sign.
+        self.currency_units = []
+        self.currency_words = set()
+        for a, b in zip(self.tokens, self.tokens[1:]):
+            if (
+                a.kind == b.kind == "word"
+                and normalized_currency(a.text + " " + b.text) is not None
+                # Currency normalization accepts all whitespace; source
+                # indexing must preserve exactly the same lexical unit.
+                and self.nonspace[a.end] == self.nonspace[b.start]
+            ):
+                self.currency_units.append(
+                    Token(a.start, b.end, source[a.start : b.end], "word")
+                )
+                self.currency_words.update(((a.start, a.end), (b.start, b.end)))
+        # ATX heading prefixes use 1–6 hashes, at most three leading spaces,
+        # and horizontal whitespace before their numeric content. They are
+        # formatting syntax, unlike an attached #1 or an inline task marker.
+        heading_markers = {
+            match.end(1) - 1
+            for match in re.finditer(
+                r"(?:\A|[\r\n]) {0,3}(#{1,6})[ \t]+(?=\d|[.,]\d)", source
+            )
+        }
+        self.identifier_numbers = set()
+        for i, number in enumerate(self.numbers):
+            position = self.token_positions[(number.start, number.end)]
+            if position:
+                marker = self.tokens[position - 1]
+                if (
+                    marker.text in {"№", "#"}
+                    and marker.start not in heading_markers
+                    and self.nonspace[marker.end] == self.nonspace[number.start]
+                ):
+                    self.identifier_numbers.add(i)
+        # A scale is part of the numeric literal for unit attachment, so the
+        # currency after 900k cannot be detached from that number.
+        self.attachment_ends = []
+        for number in self.numbers:
+            end = number.end
+            following = self.token_positions[(number.start, number.end)] + 1
+            if following < len(self.tokens):
+                unit = self.tokens[following]
+                if (
+                    scale(unit)
+                    and self.nonspace[end] == self.nonspace[unit.start]
+                    and (
+                        unit.end == len(source)
+                        or not (source[unit.end].isalnum() or source[unit.end] == "_")
+                    )
+                ):
+                    end = unit.end
+            self.attachment_ends.append(end)
+        self.groups = list(range(len(self.numbers)))
+        self.range_dash_positions = set()
+        for i in range(1, len(self.numbers)):
+            # The number sign denotes an identifier, not a monetary endpoint.
+            if i - 1 in self.identifier_numbers or i in self.identifier_numbers:
+                continue
+            a, b = self.numbers[i - 1 : i + 1]
+            between = self.tokens[
+                self.token_positions[(a.start, a.end)] + 1 : self.token_positions[
+                    (b.start, b.end)
+                ]
+            ]
+            residual = []
+            cursor = 0
+            while cursor < len(between):
+                t = between[cursor]
+                # Dimensional notation is syntax only: /h, /item, /day all
+                # preserve a range. This does not classify the payment period.
+                if (
+                    t.text == "/"
+                    and cursor + 1 < len(between)
+                    and between[cursor + 1].kind == "word"
+                ):
+                    cursor += 2
+                    continue
+                if (
+                    not formal_unit(t)
+                    and (t.start, t.end) not in unit_tokens
+                    and (t.start, t.end) not in self.currency_words
+                ):
+                    residual.append(t)
+                cursor += 1
+            declared = bool(
+                residual
+                and selected_range is not None
+                and connector_span is not None
+                and selected_range[0] <= a.start
+                and b.end <= selected_range[1]
+                and a.end <= connector_span[0]
+                and connector_span[1] <= b.start
+                and all(
+                    connector_span[0] <= t.start and t.end <= connector_span[1]
+                    for t in residual
+                )
+            )
+            if declared or len(residual) == 1 and CONNECTOR.fullmatch(residual[0].text):
+                separator = residual[0]
+                gap = source[a.end : separator.start]
+                line_break = max(gap.rfind("\n"), gap.rfind("\r"))
+                # This layout can be a list item or a wrapped range. Only a
+                # model-selected range quote containing both complete numbers
+                # may join it; unit evidence alone must not extend a single pay.
+                if (
+                    separator.text == "-"
+                    and line_break >= 0
+                    and not gap[line_break + 1 :].strip(" \t")
+                    and source[separator.end : separator.end + 1] in (" ", "\t")
+                ):
+                    if selected_range is None or not (
+                        selected_range[0] <= a.start and b.end <= selected_range[1]
+                    ):
+                        continue
+                # Compact range notation is a hard lexical link; a word
+                # after its upper literal must never make that link optional.
+                complete_left = self.groups[i - 1] != i - 1
+                compact = (
+                    # A compact pair is mandatory; an additional uncited
+                    # quantity must not grow it into a three-bound range.
+                    not complete_left
+                    and separator.text in "-–—"
+                    and not source[separator.start - 1].isspace()
+                    and not source[separator.end].isspace()
+                )
+                position = self.token_positions[(b.start, b.end)]
+                prefix = self.tokens[position - 1]
+                currency_prefixed = (
+                    prefix.start >= separator.end
+                    and (
+                        formal_unit(prefix)
+                        or (prefix.start, prefix.end) in self.currency_words
+                    )
+                    and not scale(prefix)
+                    and self.nonspace[prefix.end] == self.nonspace[b.start]
+                )
+                selected = selected_range is not None and (
+                    selected_range[0] <= a.start and b.end <= selected_range[1]
+                )
+                # Across an otherwise ambiguous separator, association stays
+                # with the supplied proof. Newlines do not change unit identity.
+                if (
+                    not (compact or currency_prefixed or selected)
+                    and self._unproven_unit_follows(i, unit_tokens)
+                ):
+                    continue
+                self.groups[i] = self.groups[i - 1]
+                # Parentheses may group positive endpoints around a binary
+                # dash; another operator before that dash makes it unary.
+                operators = [t for t in residual if t.text not in "()[]{}"]
+                if len(operators) == 1 and operators[0].text == "-":
+                    self.range_dash_positions.add(operators[0].start)
+        self.members = {}
+        for i, group in enumerate(self.groups):
+            self.members.setdefault(group, []).append(i)
+        # Track lexical sign scope in the full source, independently of any
+        # model quote. A clipped quote cannot erase a surrounding negative group.
+        self.negative_group_numbers = set()
+        enclosures = []
+        brackets = {"(": ")", "[": "]", "{": "}"}
+        for position, token in enumerate(self.tokens):
+            if token.text in brackets:
+                negative = self._negative_prefix(position) or (
+                    bool(enclosures) and enclosures[-1][1]
+                )
+                enclosures.append((brackets[token.text], negative))
+            elif enclosures and token.text == enclosures[-1][0]:
+                enclosures.pop()
+            elif token.kind == "number" and enclosures and enclosures[-1][1]:
+                self.negative_group_numbers.add((token.start, token.end))
+
+    def _unproven_unit_follows(self, index, cited_units):
+        # After any monetary amount, a separate quantity can itself be a range.
+        # Inspect at most two endpoints without interpreting the unit's meaning.
+        for endpoint in (index, index + 1):
+            if endpoint >= len(self.numbers):
+                return False
+            number = self.numbers[endpoint]
+            end = self.attachment_ends[endpoint]
+            following = self.token_positions[(number.start, number.end)] + 1
+            following += end > number.end
+            if following >= len(self.tokens):
+                return False
+            unit = self.tokens[following]
+            if endpoint == index and index + 1 < len(self.numbers):
+                other = self.numbers[index + 1]
+                # Adjacent operator/number tokens exclude an intervening
+                # currency prefix; known currency suffixes stay formal below.
+                if (
+                    CONNECTOR.fullmatch(unit.text)
+                    and following + 1 == self.token_positions[(other.start, other.end)]
+                ):
+                    continue
+            if (
+                unit.text in WORD_HYPHENS
+                and unit.start == end
+                and following + 1 < len(self.tokens)
+                and self.tokens[following + 1].start == unit.end
+            ):
+                unit = self.tokens[following + 1]
+            elif self.nonspace[end] != self.nonspace[unit.start]:
+                return False
+            return unit.text == "%" or (
+                unit.kind == "word"
+                and not formal_unit(unit)
+                and (unit.start, unit.end) not in cited_units
+                and (unit.start, unit.end) not in self.currency_words
+                and not CONNECTOR.fullmatch(unit.text)
+            )
+        return False
+
+    def _negative_prefix(self, position):
+        boundary = self.tokens[position].start
+        prefix = position - 1
+        while prefix >= 0:
+            previous = self.tokens[prefix]
+            if (
+                not (
+                    formal_unit(previous)
+                    or (previous.start, previous.end) in self.currency_words
+                )
+                or self.nonspace[previous.end] != self.nonspace[boundary]
+            ):
+                break
+            boundary = previous.start
+            prefix -= 1
+        if prefix < 0:
+            return False
+        sign = self.tokens[prefix]
+        claimed_connector = self.connector_span is not None and (
+            self.connector_span[0] <= sign.start and sign.end <= self.connector_span[1]
+        )
+        return (
+            sign.text in "-−"
+            and (sign.text == "−" or sign.end == boundary or claimed_connector)
+            and self.nonspace[sign.end] == self.nonspace[boundary]
+            and (sign.text == "−" or sign.start not in self.range_dash_positions)
+        )
+
+    def component(self, spans):
+        indices = []
+        for start, end in spans:
+            if (start, end) not in self.positions:
+                raise ValueError("Number proof is not a complete source token")
+            i = self.positions[(start, end)]
+            if i in self.identifier_numbers:
+                raise ValueError("A number-sign identifier is not a monetary token")
+            token = self.numbers[i]
+            if (start, end) in self.negative_group_numbers or self._negative_prefix(
+                self.token_positions[(start, end)]
+            ):
+                raise ValueError(
+                    "Negative amounts cannot be clipped to positive tokens"
+                )
+            if token.end < len(self.source) and self.source[token.end].isdigit():
+                raise ValueError("Number proof clips a larger number")
+            if token.start and self.source[token.start - 1].isdigit():
+                raise ValueError("Number proof clips a larger number")
+            indices.append(i)
+        if not indices or any(
+            self.groups[i] != self.groups[indices[0]] for i in indices
+        ):
+            raise ValueError(
+                "Number proofs must belong to one formal amount expression"
+            )
+        if indices != self.members[self.groups[indices[0]]]:
+            raise ValueError("Preserve every endpoint of the complete source range")
+        return set(indices)
+
+    def adjacent_numbers(self, start, end, *, same_line=False):
+        def whitespace_only(a, b):
+            return self.nonspace[a] == self.nonspace[b] and (
+                not same_line
+                or (
+                    self.source.find("\n", a, b) < 0
+                    and self.source.find("\r", a, b) < 0
+                )
+            )
+
+        result = set()
+        after = bisect_left(self.number_starts, end)
+        if after < len(self.numbers) and whitespace_only(
+            end, self.numbers[after].start
+        ):
+            result.add(after)
+        for ends in (self.number_ends, self.attachment_ends):
+            before = bisect_right(ends, start) - 1
+            if before >= 0 and whitespace_only(ends[before], start):
+                result.add(before)
+        return result
+
+    def currency_token(self, start, end, selected):
+        whole_words(
+            self.source,
+            start,
+            end,
+            [(self.numbers[i].start, self.numbers[i].end) for i in selected],
+        )
+        # Currency evidence cannot be a fragment of a literal qualified dollar.
+        for i, t in enumerate(self.tokens):
+            if t.text != "$" or not (start <= t.start < end):
+                continue
+            if i and self.tokens[i - 1].kind == "word":
+                before = self.tokens[i - 1]
+                # A scale attached to a selected number is numeric syntax,
+                # not a dollar qualifier. Its proof and arithmetic are still
+                # required by amount validation; other prefixes remain intact.
+                if scale(before) and i >= 2:
+                    number = self.tokens[i - 2]
+                    index = self.positions.get((number.start, number.end))
+                    if index in selected and self.attachment_ends[index] == before.end:
+                        continue
+                word = before.text.rstrip(".")
+                gap = self.source[before.end : t.start]
+                # A literal qualifier cannot inherit ownership from a prior
+                # line or paragraph. Explicit cross-line evidence is separate.
+                qualified = "\n" not in gap and "\r" not in gap and (
+                    (not gap and word.isascii() and len(word) <= 3)
+                    or (
+                        word.isupper()
+                        and word != "A"
+                        and (word in ISO_CURRENCY_CODES or word in QUALIFIERS)
+                    )
+                )
+                if qualified and start > before.start:
+                    raise ValueError(
+                        "Cite the complete qualified currency unit, not its dollar fragment"
+                    )
+        # Do not borrow the currency attached to another independent number.
+        attached = self.adjacent_numbers(start, end)
+        if attached and not attached.intersection(selected):
+            raise ValueError(
+                "Currency evidence belongs to a different numeric expression"
+            )
+
+    def required_units(self, start, end, numeric_spans):
+        required = []
+        selected = {self.positions[pair] for pair in numeric_spans}
+        for token in self.tokens + self.currency_units:
+            symbol = token.kind == "symbol" and unicodedata.category(token.text) == "Sc"
+            currency_unit = symbol or normalized_currency(token.text) is not None
+            multiplier = scale(token)
+            if not currency_unit and not multiplier:
+                continue
+            inside = start <= token.start and token.end <= end
+            # A currency unit on another line may be a requirement/label; only
+            # explicit model evidence assigns its ownership across that line.
+            attached = self.adjacent_numbers(
+                token.start,
+                token.end,
+                same_line=currency_unit and not inside,
+            )
+            adjacent = bool(attached.intersection(selected))
+            # A currency unit outside the expression may instead denominate
+            # the other adjacent amount. The model selects that association.
+            if currency_unit and not inside and attached - selected:
+                adjacent = False
+            if inside or adjacent:
+                required.append(token)
+        return required

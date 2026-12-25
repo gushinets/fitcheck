@@ -62,6 +62,48 @@ app = create_app(settings, auth_runtime=runtime)
 domain = json.loads((Path(__file__).parents[1] / 'backend/tests/fixtures/domain.json').read_text(encoding='utf-8'))
 
 
+# Captured provider output: exercise structured validation/accounting without paid I/O.
+from decimal import Decimal
+from fitcheck_backend.extraction.ai import TextExtractor, extraction_policy
+from fitcheck_backend.llm.gateway import ProviderGateway
+from fitcheck_backend.llm.types import ProviderReply
+from fitcheck_backend.llm.pricing import RATE_VERSION
+from fitcheck_backend.storage.provider_repository import ProviderLedger
+
+
+class CapturedTextAdapter:
+    def available(self): return True
+    async def complete(self, **kwargs):
+        source = json.loads(kwargs['messages'][1]['content'])['text']
+        corpus = json.loads((Path(__file__).parents[1] / 'test-fixtures/extraction-payment-semantics.json').read_text(encoding="utf-8"))
+        output = next((c['prepared'] for c in corpus if c['source']==source), None)
+        if output is None:
+            title, _, description = source.partition('\n')
+            # Explicit prepared protocol templates for older E2E flows with
+            # generated titles. This adapter does not evaluate model semantics.
+            templates = {
+                'Build a React application with TypeScript and accessible forms for customers.': dict(skills=['React','TypeScript'],payment=None),
+                'Build a React app. English B2 is required for client calls.': dict(skills=['React'],payment=None),
+            }
+            template = templates.get(description)
+            if template is None:
+                manual = 'Build reliable n8n workflows connecting webhooks and customer APIs. Remote work, all communication in English. Hourly budget: USD 25-35. Proposals: 248. Average bid: 500 USD.'
+                if description != manual:
+                    raise AssertionError('E2E text extraction requires an explicit captured provider reply')
+                template = dict(skills=['n8n','API','Webhooks'],payment=dict(kind='hourly',minimum=25,maximum=35,currency='USD',proof=dict(
+                    context=dict(text='Hourly budget: USD 25-35.',occurrence=0),amount=dict(text='USD 25-35',occurrence=0),
+                    numbers=[dict(token='25',multiplierIndex=None),dict(token='35',multiplierIndex=None)],
+                    currencies=[dict(text='USD',occurrence=0)],period=dict(unit='hour',quote=dict(text='Hourly budget:',occurrence=0)),shape='range')))
+            output=dict(title=title,**template)
+        return ProviderReply(json.dumps(output), 100, 40, Decimal('0.00003'), 'USD',
+            cached_input_tokens=0, cache_write_tokens=0, cost_basis='estimated', rate_version=RATE_VERSION,
+            service_tier='default', processing_region='global', response_model='gpt-6-luna')
+
+
+runtime.extraction.text_extractor = TextExtractor(
+    ProviderGateway(CapturedTextAdapter(), ProviderLedger(runtime.engine)), extraction_policy()).extract
+
+
 def captured_task_page(url):
     if url != 'https://tasks.example.test/projects/n8n/task?ref=history#details':
         raise ExtractionError('fetch_failed')

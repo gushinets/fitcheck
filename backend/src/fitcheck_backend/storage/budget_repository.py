@@ -40,7 +40,7 @@ class BudgetRepository:
             if attempt.execution_token is not None and (job.status!='running' or job.lease_token!=attempt.execution_token or job.lease_expires_at is None or job.lease_expires_at<=now):
                 raise ValueError('Invalid execution lease')
         start=now.astimezone(UTC).replace(hour=0,minute=0,second=0,microsecond=0);end=start+timedelta(days=1)
-        kind='suggestions' if attempt.operation=='skill_suggestions' else 'analysis'
+        kind = {'skill_suggestions': 'suggestions', 'extraction.text': 'extraction'}.get(attempt.operation, 'analysis')
         limits=(job.input or {}).get('limits',{}) if job else {}
         # v1 jobs have no frozen limits: safe defaults are snapshotted on first send.
         calls=limits.get('calls',getattr(policy,kind+'_calls'))

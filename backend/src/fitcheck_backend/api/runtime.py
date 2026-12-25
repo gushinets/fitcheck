@@ -45,7 +45,9 @@ class AuthRuntime:
         self.profiles = ProfileService(self.engine, clock, metrics_environment=metrics_environment)
         self.quota_policy = QuotaPolicy.from_settings(settings)
         self.quotas = QuotaService(self.engine,self.quota_policy,clock)
-        self.extraction = ExtractionService(self.limiter,quotas=self.quotas)
+        from ..extraction.ai import extract_with_provider
+        self.extraction = ExtractionService(self.limiter,quotas=self.quotas,
+            text_extractor=lambda owner_id, source: extract_with_provider(settings, self.engine, owner_id, source))
         self.jobs = JobAdmission(self.engine,self.limiter,model=settings.open_ai_model,metrics_environment=metrics_environment,policy=self.quota_policy,clock=clock)
         self.guests = GuestSessions(self.engine,self.crypto,self.quota_policy,clock,self.limiter)
         self.claims=GuestClaimService(self.engine,clock)

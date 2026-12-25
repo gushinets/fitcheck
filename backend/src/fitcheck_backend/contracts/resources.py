@@ -40,6 +40,8 @@ class Preferences(DTO):
 class DraftResource(DTO):
     vacancy: Vacancy
     locale: Locale
+    raw_source: Annotated[str, StringConstraints(strict=True, max_length=20_000)] = Field(default=None,
+        description='Original pasted text. Omit to preserve source for the same vacancy id; an explicit empty string clears it. A new vacancy id never inherits another draft source.')
 
 
 class DraftResponse(RootModel[DraftResource | None]):

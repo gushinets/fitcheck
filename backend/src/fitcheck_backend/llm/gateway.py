@@ -8,6 +8,7 @@ from .types import OperationContext, GatewayReply, ProviderReply
 from ..storage.provider_repository import ProviderAttempt
 from ..analysis.prompt import PROMPT_VERSION, AUDIT_PROMPT_VERSION
 from ..skill_suggestions.prompt import PROMPT_VERSION as SKILLS_PROMPT_VERSION
+from ..extraction.prompt import PROMPT_VERSION as EXTRACTION_PROMPT_VERSION
 
 
 class ProviderGateway:
@@ -41,7 +42,7 @@ class ProviderGateway:
         policy = context.policy
         self.ensure_available()
         version = {'analysis.generate':PROMPT_VERSION, 'analysis.audit':AUDIT_PROMPT_VERSION,
-            'skill_suggestions':SKILLS_PROMPT_VERSION}.get(operation)
+            'skill_suggestions':SKILLS_PROMPT_VERSION, 'extraction.text':EXTRACTION_PROMPT_VERSION}.get(operation)
         if version is None or not 1 <= semantic_attempt <= policy.semantic_attempts:
             raise LlmError('invalid_output')
         bounds=upper_call_bounds(messages=messages,response_schema=None,model=policy.model,max_output_tokens=max_tokens)

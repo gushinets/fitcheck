@@ -27,7 +27,7 @@ export const analysisResourceSchema = z.object({
 })
 export type ServerAnalysisResource = z.infer<typeof analysisResourceSchema>
 export const historyPageSchema = z.object({ items: z.array(analysisResourceSchema), hasMore: z.boolean(), nextCursor: z.string().nullable() })
-export const draftResourceSchema = z.object({ vacancy: serverVacancySchema, locale: z.enum(["en", "ru"]) }).nullable()
+export const draftResourceSchema = z.object({ vacancy: serverVacancySchema, locale: z.enum(["en", "ru"]), rawSource: z.string().max(20_000).optional() }).nullable()
 export const admissionSchema = z.object({ jobId: z.string().min(1) })
 const jobBase = { jobId: z.string().min(1), type: z.enum(["analysis", "skill_suggestions"]) }
 export const jobStateSchema = z.union([

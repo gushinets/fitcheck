@@ -789,6 +789,11 @@ export interface components {
              * @enum {string}
              */
             locale: "en" | "ru";
+            /**
+             * Rawsource
+             * @description Original pasted text. Omit to preserve source for the same vacancy id; an explicit empty string clears it. A new vacancy id never inherits another draft source.
+             */
+            rawSource?: string;
             vacancy: components["schemas"]["Vacancy"];
         };
         /** DraftResponse */

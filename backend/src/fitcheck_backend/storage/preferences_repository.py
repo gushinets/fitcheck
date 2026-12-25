@@ -26,15 +26,28 @@ def get_draft(session: Session, owner_id: UUID) -> DraftResource | None:
     value = session.get(Draft, owner_id)
     if value is None:
         return None
-    return DraftResource(vacancy=decode_vacancy(value.vacancy), locale=value.locale)
+    vacancy = decode_vacancy(value.vacancy)
+    source = value.source
+    raw = source['text'] if source and source.get('vacancyId') == vacancy.id else None
+    return DraftResource(vacancy=vacancy, locale=value.locale,
+        **({'rawSource': raw} if raw is not None else {}))
 
 
 def save_draft(session: Session, owner_id: UUID, value: DraftResource | None) -> DraftResource | None:
     if value is None:
         session.execute(delete(Draft).where(Draft.owner_id == owner_id))
     else:
+        previous = session.get(Draft, owner_id)
+        source = previous.source if previous and previous.vacancy.get('id') == value.vacancy.id else None
+        if source and source.get('vacancyId') != value.vacancy.id:
+            source = None
+        # Omission means an older client cannot round-trip this optional field.
+        # Explicit empty text clears it; a new vacancy never inherits old source.
+        if 'raw_source' in value.model_fields_set:
+            source = {'vacancyId': value.vacancy.id, 'text': value.raw_source} if value.raw_source else None
         payload = encode_vacancy(value.vacancy)
-        session.execute(insert(Draft).values(owner_id=owner_id, vacancy=payload, locale=value.locale)
+        session.execute(insert(Draft).values(owner_id=owner_id, vacancy=payload, source=source, locale=value.locale)
             .on_conflict_do_update(index_elements=[Draft.owner_id],
-                set_={'vacancy': payload, 'locale': value.locale, 'updated_at': utcnow()}))
+                set_={'vacancy': payload, 'source': source, 'locale': value.locale, 'updated_at': utcnow()}))
+        return value.model_copy(update={'raw_source': source['text'] if source else None})
     return value

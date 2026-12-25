@@ -342,3 +342,29 @@ it.each(['resume', 'analyze'] as const)('does not erase a newer receipt when the
   expect((await server.resumeAnalysis())?.entry.id).toBe('analysis-1')
   expect(h.calls.filter(call => call.path === 'v1/analysis-jobs').at(-1)?.headers.get('idempotency-key')).toBe('new-key')
 })
+
+it.each(["account", "demo"] as const)("extracts pasted text with identity/CSRF without analysis admission (%s)", async flow => {
+  const h = harness(), server = h.server()
+  if (flow === "account") await server.repository.loadSnapshot()
+  else await server.createGuest()
+  const text = "Нужен разработчик React и TypeScript для создания интерфейса."
+  h.overrides.set("v1/extractions", () => Response.json({ vacancy: { ...detectedJob, url: undefined, description: text } }))
+  const draft = await server.api.extractVacancyText(text)
+  expect(draft).toMatchObject({ sourceMode: "text", rawSource: text, description: text })
+  const extraction = h.calls.at(-1)!
+  expect(extraction.body).toEqual({ type: "text", text })
+  expect(extraction.headers.get("x-csrf-token")).toBe(flow === "account" ? "csrf-a" : "guest-proof")
+  expect(h.calls.some(call => call.path === "v1/analysis-jobs")).toBe(false)
+})
+
+it("round-trips the original source independently of corrected account requirements", async () => {
+  const h = harness(), server = h.server()
+  await server.repository.loadSnapshot()
+  const { textDraft } = await import("@/test-fixtures/text-draft")
+  const draft = { ...await textDraft("Original task requirements to preserve."), description: "Corrected task requirements." }
+  await server.repository.saveDraft("a", draft)
+  const body = h.calls.at(-1)!.body
+  expect(body).toMatchObject({ rawSource: draft.rawSource, vacancy: { description: draft.description } })
+  h.overrides.set("v1/draft", () => Response.json(body))
+  expect((await server.repository.loadSnapshot()).draft).toMatchObject({ rawSource: draft.rawSource, description: draft.description })
+})

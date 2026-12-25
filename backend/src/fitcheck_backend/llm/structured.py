@@ -91,7 +91,7 @@ class StructuredExecutor:
         return self._agents[schema]
 
     async def run(self, *, context: OperationContext, schema: type[BaseModel], operation: str,
-            instructions: str, input: str, max_tokens: int, validator=None) -> StructuredResult:
+            instructions: str, input: str, max_tokens: int, validator=None, validation_fallback=None) -> StructuredResult:
         state = ValidationState(context, operation, max_tokens, validator)
         token = self._state.set(state)
         try:
@@ -102,6 +102,14 @@ class StructuredExecutor:
         except UnexpectedModelBehavior:
             if state.last_reply is not None:
                 await self.gateway.areject(state.last_reply)
+                # Opt-in only: a caller may salvage independently valid fields
+                # after output-validation exhaustion, never provider failures.
+                if validation_fallback is not None:
+                    context.budget.remaining()
+                    output = validation_fallback(state.last_reply.reply.content)
+                    if output is not None:
+                        checked = schema.model_validate(output.model_dump(mode='json', by_alias=True))
+                        return StructuredResult(checked, state.last_reply)
             raise LlmError('invalid_output') from None
         except TimeoutError:
             raise LlmError('timeout') from None

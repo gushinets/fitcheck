@@ -1,3 +1,4 @@
+from test_extraction_http import ai_extraction
 import asyncio
 import json
 from pathlib import Path
@@ -23,7 +24,7 @@ INLINE = ('n8n workflow automation\nBuild reliable n8n workflows connecting webh
 
 
 @pytest.fixture(autouse=True)
-def current_auth_clock(auth_components):
+def a_current_auth_clock(auth_components):
     # Provider reservations recheck the actual originating session at DB time.
     # Issue test cookies now rather than the auth fixture's fixed January date.
     auth_components.now[0] = utcnow()
