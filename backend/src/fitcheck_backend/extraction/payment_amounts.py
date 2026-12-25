@@ -187,9 +187,9 @@ class SourceNumbers:
             if (
                 a.kind == b.kind == "word"
                 and normalized_currency(a.text + " " + b.text) is not None
+                # Currency normalization accepts all whitespace; source
+                # indexing must preserve exactly the same lexical unit.
                 and self.nonspace[a.end] == self.nonspace[b.start]
-                and "\n" not in source[a.end : b.start]
-                and "\r" not in source[a.end : b.start]
             ):
                 self.currency_units.append(
                     Token(a.start, b.end, source[a.start : b.end], "word")
@@ -201,7 +201,7 @@ class SourceNumbers:
             if position:
                 marker = self.tokens[position - 1]
                 if (
-                    marker.text == "№"
+                    marker.text in {"№", "#"}
                     and self.nonspace[marker.end] == self.nonspace[number.start]
                 ):
                     self.identifier_numbers.add(i)

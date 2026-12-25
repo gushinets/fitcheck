@@ -120,3 +120,11 @@ Literal denomination equivalences now include `евро`, `euro(s)`, `US dollar(
 Twenty-three formal regression variants cover identifier spacing/dashes, partial/forged proofs, denomination aliases and omission, repeated units, negative signs, borrowing and next-line ownership. Five new gold/protocol cases pass one-call publication and exercise account/guest HTTP admission. All previous 56 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 61/61. No paid AI calls were made.
 
 Local validation: 2658 backend passed / 2 skipped, 599 PostgreSQL passed / 3 skipped, 567 extraction tests, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.
+
+## Review: hash identifiers and wrapped currency units
+
+The existing numeric-identifier boundary now handles `#` alongside `№`. Currency-unit indexing accepts the same whitespace as denomination normalization, including internal line breaks. Wrapped `US dollars` / `долларов США` therefore retain complete ranges and negative-sign scope; uncited currency starting on a later physical line still does not gain ownership automatically.
+
+Twenty-three additional formal variants exercise both identifier signs, LF/CRLF/CR inside repeated denominations, partial ranges, negative prefixes, borrowing and next-line ownership. Two new gold/protocol cases cover the exact English task-number and wrapped-currency examples through one-call extraction and account/guest HTTP admission. All previous 61 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 63/63. No unit vocabulary, prompt, public schema or provider limit changes; no paid AI calls were made.
+
+Local validation: 2683 backend passed / 2 skipped, 603 PostgreSQL passed / 3 skipped, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.
