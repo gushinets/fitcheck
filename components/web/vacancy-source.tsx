@@ -81,7 +81,7 @@ export function VacancySource({
         }))
       }
     } catch (reason) {
-      setError(apiErrorMessage(reason, copy))
+      setError(apiErrorMessage(reason, copy, "extraction"))
     } finally {
       setBusy(false)
     }
@@ -130,8 +130,8 @@ export function VacancySource({
   )
 }
 
-function apiErrorMessage(error: unknown, copy: WebMessages) {
-  if (error instanceof BackendApiError || error instanceof BackendTransportError || error instanceof WebsiteServerError) return serverErrorMessage(error, copy.language === "Язык" ? "ru" : "en")
+function apiErrorMessage(error: unknown, copy: WebMessages, operation: "analysis" | "extraction" = "analysis") {
+  if (error instanceof BackendApiError || error instanceof BackendTransportError || error instanceof WebsiteServerError) return serverErrorMessage(error, copy.language === "Язык" ? "ru" : "en", operation)
   if (!(error instanceof WebApiError)) return copy.fetchFailed
   const messages: Partial<Record<WebApiError["code"], string>> = {
     invalid_request: copy.invalidRequest,

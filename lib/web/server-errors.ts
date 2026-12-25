@@ -10,6 +10,7 @@ const messages: Record<string, [string, string]> = {
   email_not_verified: ["Verify your email to continue.", "Подтвердите email, чтобы продолжить."],
   invalid_token: ["This code is invalid or expired. Request a new email.", "Код неверен или истёк. Запросите новое письмо."],
   quota_exceeded: ["Your analysis limit is reached. Try later or sign in after a demo.", "Лимит анализов исчерпан. Попробуйте позже или войдите после демо."],
+  extraction_quota_exceeded: ["Your text extraction limit is reached. Try again later.", "Лимит разбора текста исчерпан. Попробуйте позже."],
   budget_exceeded: ["The service limit is reached. Try later.", "Лимит сервиса исчерпан. Попробуйте позже."],
   rate_limited: ["Too many requests. Try again shortly.", "Слишком много запросов. Попробуйте чуть позже."],
   profile_revision_conflict: ["Your profile changed on another device. Reload before saving again.", "Профиль изменён на другом устройстве. Обновите страницу перед сохранением."],
@@ -22,8 +23,9 @@ const messages: Record<string, [string, string]> = {
   forbidden: ["The request could not be authorized. Reload the page.", "Запрос не авторизован. Обновите страницу."],
   invalid_output: ["The service returned an invalid result. Try again.", "Сервис вернул некорректный результат. Попробуйте снова."],
 }
-export function serverErrorMessage(error: unknown, locale: Locale): string {
+export function serverErrorMessage(error: unknown, locale: Locale, operation: "analysis" | "extraction" = "analysis"): string {
   if (error instanceof BackendTransportError && error.reason === "network") return locale === "ru" ? "Не удалось связаться с сервером. Попробуйте снова." : "Could not reach the server. Try again."
   const code = error instanceof BackendApiError || error instanceof WebsiteServerError ? error.code : ""
-  return messages[code]?.[locale === "ru" ? 1 : 0] ?? (locale === "ru" ? "Не удалось выполнить запрос. Попробуйте снова." : "Could not complete the request. Try again.")
+  const messageCode = code === "quota_exceeded" && operation === "extraction" ? "extraction_quota_exceeded" : code
+  return messages[messageCode]?.[locale === "ru" ? 1 : 0] ?? (locale === "ru" ? "Не удалось выполнить запрос. Попробуйте снова." : "Could not complete the request. Try again.")
 }

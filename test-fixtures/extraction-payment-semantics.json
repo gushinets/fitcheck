@@ -2634,5 +2634,164 @@
         }
       }
     }
+  },
+  {
+    "id": "english-thousand-scale",
+    "source": "Fixed budget: 50–80 thousand euros to build the dashboard.",
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000,
+        "maximum": 80000,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: 50–80 thousand euros to build the dashboard.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 thousand euros",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "euros",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "english-million-scale",
+    "source": "Fixed budget: 50–80 million euros to build the dashboard.",
+    "expected": {
+      "fixedBudget": 50000000,
+      "fixedBudgetMax": 80000000,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000000,
+        "maximum": 80000000,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: 50–80 million euros to build the dashboard.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 million euros",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "euros",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "russian-million-scale",
+    "source": "Сверстать лендинг. Бюджет: 50–80 миллионов евро.",
+    "expected": {
+      "fixedBudget": 50000000,
+      "fixedBudgetMax": 80000000,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000000,
+        "maximum": 80000000,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Сверстать лендинг. Бюджет: 50–80 миллионов евро.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 миллионов евро",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "евро",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
   }
 ]

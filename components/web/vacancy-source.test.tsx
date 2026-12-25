@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { webMessages } from "@/lib/i18n/web-messages"
 import { WebApiError } from "@/lib/web/api"
+import { BackendApiError } from "@/lib/backend/client"
 import { textDraft } from "@/test-fixtures/text-draft"
 import { VacancySource } from "./vacancy-source"
 
@@ -147,4 +148,19 @@ it("retains a URL extraction when saving fails", async () => {
   await waitFor(() => expect(onReview).toHaveBeenCalledTimes(2))
   expect(onLoadUrl).toHaveBeenCalledOnce()
   expect(onReview.mock.calls[1][0]).toBe(onReview.mock.calls[0][0])
+})
+
+it.each(["en", "ru"] as const)("shows the text extraction quota rather than analysis quota (%s)", async locale => {
+  const user = userEvent.setup(), copy = webMessages[locale], onReview = vi.fn()
+  const onLoadText = vi.fn().mockRejectedValue(new BackendApiError(429, "quota_exceeded", "Quota", undefined, []))
+  render(<VacancySource copy={copy} onLoadUrl={vi.fn()} onLoadText={onLoadText} onReview={onReview} />)
+  await user.click(screen.getByRole("button", { name: copy.pasteText }))
+  const source = "Build a production API for the operations team using Python."
+  await user.type(screen.getByLabelText(copy.vacancyDescription), source)
+  await user.click(screen.getByRole("button", { name: copy.parseText }))
+  const alert = await screen.findByRole("alert")
+  expect(alert).toHaveTextContent(locale === "ru" ? "Лимит разбора текста исчерпан" : "Your text extraction limit is reached")
+  expect(alert).not.toHaveTextContent(locale === "ru" ? "Лимит анализов" : "Your analysis limit")
+  expect(screen.getByLabelText(copy.vacancyDescription)).toHaveValue(source)
+  expect(onReview).not.toHaveBeenCalled()
 })

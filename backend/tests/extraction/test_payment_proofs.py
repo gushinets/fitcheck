@@ -951,3 +951,43 @@ def test_markdown_budget_heading_at_source_start():
             currency_tokens=("EUR",),
         ),
     )
+
+
+@pytest.mark.parametrize(
+    "unit,factor",
+    [
+        ("thousand", 1000),
+        ("million", 1000000),
+        ("миллион", 1000000),
+        ("миллиона", 1000000),
+        ("миллионов", 1000000),
+    ],
+)
+def test_spelled_out_multiplier_is_mandatory_and_arithmetically_linked(unit, factor):
+    source = f"Fixed budget: 50–80 {unit} euros to build the dashboard."
+    check(
+        source,
+        proof_payment(
+            source,
+            f"50–80 {unit} euros",
+            ["50", "80"],
+            minimum=50 * factor,
+            maximum=80 * factor,
+            scales=[0, 0],
+            currency="EUR",
+            currency_tokens=("euros",),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "50–80",
+                ["50", "80"],
+                minimum=50,
+                maximum=80,
+                currency="EUR",
+                currency_tokens=("euros",),
+            ),
+        )

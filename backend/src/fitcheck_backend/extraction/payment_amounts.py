@@ -13,11 +13,16 @@ TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>[^\W\d_]+\.?)|(?P<symbol>\S)
 # Literal unit equivalences only; these do not classify payment purpose/scope.
 SCALES = {
     "k": 1000,
+    "thousand": 1000,
     "тыс": 1000,
     "тысяча": 1000,
     "тысячи": 1000,
     "тысяч": 1000,
     "m": 1000000,
+    "million": 1000000,
+    "миллион": 1000000,
+    "миллиона": 1000000,
+    "миллионов": 1000000,
     "млн": 1000000,
 }
 QUALIFIERS = {
