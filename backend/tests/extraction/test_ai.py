@@ -275,3 +275,47 @@ def test_repeated_cited_period_preserves_hourly_range_through_extractor(
     else:
         assert result["hourlyRateMin"] == minimum and result["hourlyRateMax"] == maximum
         assert result["budgetCurrency"] == currency and len(adapter.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "line_break,indent", [("\n", ""), ("\r\n", "  "), ("\n", "\t")]
+)
+def test_new_line_list_marker_does_not_extend_a_model_selected_hourly_rate(
+    line_break, indent
+):
+    source = f"Rate: $50 per hour{line_break}{indent}- $1,000 previously spent by the client."
+    payment = proof_payment(
+        source,
+        "$50 per hour",
+        ["50"],
+        minimum=50,
+        kind="hourly",
+        period_quote="per hour",
+    )
+    result, ledger, adapter = extract([response(payment)], source)
+    assert result["hourlyRateMin"] == 50 and result["budgetCurrency"] == "USD"
+    assert "hourlyRateMax" not in result and len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize("period", ["/hr", "USD/hr"])
+@pytest.mark.parametrize("cropped", [False, True])
+def test_overlapping_currency_and_period_proofs_preserve_hourly_range(period, cropped):
+    source = "25 USD/hr to 50 USD/hr"
+    payment = proof_payment(
+        source,
+        "25 USD/hr" if cropped else source,
+        ["25"] if cropped else ["25", "50"],
+        minimum=25,
+        maximum=None if cropped else 50,
+        kind="hourly",
+        period_quote=period,
+        currency_tokens=("USD",) if cropped else ("USD", "USD"),
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    if cropped:
+        assert "hourlyRateMin" not in result and len(adapter.calls) == 2
+        assert all(row["state"] == "failed" for row in ledger.rows.values())
+    else:
+        assert result["hourlyRateMin"] == 25 and result["hourlyRateMax"] == 50
+        assert result["budgetCurrency"] == "USD" and len(adapter.calls) == 1

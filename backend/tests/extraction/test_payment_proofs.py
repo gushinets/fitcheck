@@ -412,3 +412,51 @@ def test_unrelated_partial_word_match_does_not_invalidate_whole_period_evidence(
             context="Rate: $25 Hour",
         ),
     )
+
+
+@pytest.mark.parametrize("connector", [" - ", " -\n", "\n– "])
+def test_inline_and_explicit_range_connectors_still_preserve_both_bounds(connector):
+    source = "$25 per hour" + connector + "$50 per hour"
+    check(
+        source,
+        proof_payment(
+            source,
+            source,
+            ["25", "50"],
+            minimum=25,
+            maximum=50,
+            kind="hourly",
+            period_quote="per hour",
+            currency_tokens=("$", "$"),
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "$25 per hour",
+                ["25"],
+                minimum=25,
+                kind="hourly",
+                period_quote="per hour",
+            ),
+        )
+
+
+def test_numeric_list_items_cannot_be_cited_as_one_formal_range():
+    source = "Rate: $50 per hour\n- $1,000"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "$50 per hour\n- $1,000",
+                ["50", "1,000"],
+                minimum=50,
+                maximum=1000,
+                kind="hourly",
+                period_quote="per hour",
+                currency_tokens=("$", "$"),
+            ),
+        )

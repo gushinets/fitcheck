@@ -187,10 +187,11 @@ def validate_payment(payment, source):
     pieces = []
     cursor = 0
     for a, b in sorted(covered):
-        if a < cursor:
-            continue
-        pieces.append(raw[cursor:a])
-        cursor = b
+        # Consume the union of evidence intervals, including a longer quote
+        # that overlaps a previously consumed currency/number interval.
+        if a > cursor:
+            pieces.append(raw[cursor:a])
+        cursor = max(cursor, b)
     pieces.append(raw[cursor:])
     residual = "".join(pieces).strip()
     if len(nums) == 2:

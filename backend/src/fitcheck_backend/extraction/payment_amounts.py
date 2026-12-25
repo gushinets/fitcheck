@@ -192,9 +192,21 @@ class SourceNumbers:
                     cursor += 2
                     continue
                 if not formal_unit(t) and (t.start, t.end) not in unit_tokens:
-                    residual.append(t.text)
+                    residual.append(t)
                 cursor += 1
-            if len(residual) == 1 and CONNECTOR.fullmatch(residual[0]):
+            if len(residual) == 1 and CONNECTOR.fullmatch(residual[0].text):
+                separator = residual[0]
+                gap = source[a.end : separator.start]
+                line_break = max(gap.rfind("\n"), gap.rfind("\r"))
+                # A line-leading hyphen followed by horizontal space starts a
+                # list item. Unit evidence must not turn it into a range dash.
+                if (
+                    separator.text == "-"
+                    and line_break >= 0
+                    and not gap[line_break + 1 :].strip(" \t")
+                    and source[separator.end : separator.end + 1] in (" ", "\t")
+                ):
+                    continue
                 self.groups[i] = self.groups[i - 1]
         self.members = {}
         for i, group in enumerate(self.groups):
