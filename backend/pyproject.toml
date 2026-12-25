@@ -14,7 +14,7 @@ dependencies = [
     "beautifulsoup4>=4.13,<5",
     "litellm>=1.111.0,<2",
     "pydantic-ai-slim>=1,<2",
-    "cryptography>=46,<50",
+    "cryptography>=50,<51",
     "httpx>=0.28,<1",
 ]
 [dependency-groups]

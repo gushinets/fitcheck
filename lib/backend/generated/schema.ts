@@ -3294,6 +3294,7 @@ export interface operations {
             query?: never;
             header: {
                 Origin: string;
+                "X-CSRF-Token": string;
             };
             path?: never;
             cookie?: never;

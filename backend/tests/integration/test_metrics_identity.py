@@ -54,7 +54,7 @@ def authenticate(fixture,visitor,*,kind='register',email='one@example.com',proof
     assert start.is_success,start.text
     state=parse_qs(urlsplit(start.json()['authorizeUrl']).query)['state'][0]
     path='/v1/auth/portal/exchange'
-    headers={'Origin':WEB}
+    headers={'Origin':WEB,'X-CSRF-Token':csrf}
     if proof:headers['X-FitCheck-Visitor-Proof']=assertion(a,visitor,path) if proof is True else proof
     code=runtime.portal.stage(email) if password==PASSWORD else 'C'*43
     outcome=c.post(path,headers=headers,json={'code':code,'state':state})
@@ -218,6 +218,7 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
     authenticate(identity_http,visitor)
     first=links(a)[0]
     c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete('__Host-fitcheck_portal_browser')
     authenticate(identity_http,visitor,email='two@example.com')
     second=links(a)[1]
     with unit_of_work(a.engine) as s:
@@ -229,6 +230,7 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
         result=account_at(identity_snapshot(s,'test',visitor,a.clock()),second.occurred_at)
         assert result.account_owner_id is None and result.reason=='ambiguous_sessions'
     c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete('__Host-fitcheck_portal_browser')
     authenticate(identity_http,visitor,email='three@example.com')
     third=links(a)[2]
     with unit_of_work(a.engine) as s:

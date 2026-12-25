@@ -32,7 +32,7 @@ def test_auth_readiness_requires_db_and_schema_head(http_auth):
         assert c.get('/health/ready').status_code==503
         assert c.get('/health/live').status_code==200
     finally:
-        with a.engine.begin() as conn:conn.execute(text("UPDATE alembic_version SET version_num='0017'"))
+        with a.engine.begin() as conn:conn.execute(text("UPDATE alembic_version SET version_num='0018'"))
 
 
 def test_ready_db_unavailable_does_not_fail_liveness(http_auth):

@@ -13,7 +13,7 @@ from .errors import ErrorEnvelope
 from ..integrations.anytoolai.client import PortalCodeInvalid, PortalExpired, PortalRevoked, PortalUnavailable
 from ..metrics.identity import visitor_context
 from .auth import metadata
-from .dependencies import client_ip, required_runtime, validate_bootstrap, validate_web_origin
+from .dependencies import client_ip, required_runtime, validate_bootstrap
 
 
 router = APIRouter(
@@ -56,9 +56,9 @@ def start(body: r.PortalStartRequest, request: Request):
     return response
 
 
-@router.post("/v1/auth/portal/exchange", response_model=r.PortalExchangeResource, operation_id="exchangePortalCode", openapi_extra=metadata("public", origin=True))
+@router.post("/v1/auth/portal/exchange", response_model=r.PortalExchangeResource, operation_id="exchangePortalCode", openapi_extra=metadata("public", csrf=True, origin=True))
 def exchange(body: r.PortalExchangeRequest, request: Request):
-    validate_web_origin(request)
+    validate_bootstrap(request)
     runtime = portal_runtime(request)
     runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
     attempt = runtime.portal_sessions.consume(request.cookies.get(browser_cookie(runtime.settings), ""), body.state)

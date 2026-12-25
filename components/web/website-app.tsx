@@ -89,6 +89,16 @@ export function WebsiteApp({
     }
   }, [metricsEnabled])
   const [server] = useState(() => suppliedServer ?? (repository ? null : createServerWebsite()))
+  useEffect(() => {
+    if (!server) return
+    const refreshIdentity = (event: StorageEvent) => {
+      if (event.key !== "fitcheck.auth-change") return
+      server.invalidateSession()
+      window.location.reload()
+    }
+    window.addEventListener("storage", refreshIdentity)
+    return () => window.removeEventListener("storage", refreshIdentity)
+  }, [server])
   const api = suppliedApi ?? server?.api ?? websiteApi
   const [store] = useState<WebsiteRepository>(() => repository ?? server!.repository)
   const [locale, setLocale] = useState<Locale>("en")

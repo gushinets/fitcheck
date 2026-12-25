@@ -6,14 +6,14 @@ afterEach(() => vi.unstubAllEnvs())
 const origin = "https://fitcheck.test"
 it("relays session cookies, CSRF and idempotency without forwarding service or browser bearer credentials", async () => {
   const upstream = vi.fn(async () => new Response(null, { status: 204, headers: { "set-cookie": "__Host-fitcheck_session=new; Path=/; Secure; HttpOnly; SameSite=Lax" } }))
-  const response = await relayBackend(new Request(`${origin}/api/backend/v1/auth/login`, { method: "POST", headers: {
+  const response = await relayBackend(new Request(`${origin}/api/backend/v1/auth/portal/exchange`, { method: "POST", headers: {
     origin, cookie: "__Host-fitcheck_session=old; unrelated=private", authorization: "Bearer private", "x-csrf-token": "proof", "idempotency-key": "job-key", "content-type": "application/json",
   }, body: "{}" }), "https://backend.test", upstream)
   expect(response.status).toBe(204)
   expect(response.headers.getSetCookie()).toHaveLength(1)
   const [url, init] = upstream.mock.calls[0] as unknown as [string, RequestInit]
   const headers = new Headers(init.headers)
-  expect(url).toBe("https://backend.test/v1/auth/login")
+  expect(url).toBe("https://backend.test/v1/auth/portal/exchange")
   expect(headers.get("cookie")).toBe("__Host-fitcheck_session=old")
   expect(headers.get("authorization")).toBeNull()
   expect(headers.get("x-csrf-token")).toBe("proof")
@@ -124,7 +124,7 @@ it('does not attest an expired visitor or when analytics configuration is absent
   const { visitorProof } = await import('@/lib/metrics/identity-proof')
   const { resolveVisitor, VISITOR_COOKIE, VISITOR_LIFETIME_MS } = await import('@/lib/metrics/cookie')
   const now=Date.now(); const visitor=resolveVisitor(undefined,'secret',now-VISITOR_LIFETIME_MS)!
-  const request=new Request(`${origin}/api/backend/v1/auth/login`,{method:'POST',headers:{cookie:`${VISITOR_COOKIE}=${visitor.cookieValue}`}})
-  expect(visitorProof(request,'/v1/auth/login',{cookieSecret:'secret',bridgeKey:'bridge',environment:'test'},now)).toBeUndefined()
-  expect(visitorProof(request,'/v1/auth/login',{},now)).toBeUndefined()
+  const request=new Request(`${origin}/api/backend/v1/auth/portal/exchange`,{method:'POST',headers:{cookie:`${VISITOR_COOKIE}=${visitor.cookieValue}`}})
+  expect(visitorProof(request,'/v1/auth/portal/exchange',{cookieSecret:'secret',bridgeKey:'bridge',environment:'test'},now)).toBeUndefined()
+  expect(visitorProof(request,'/v1/auth/portal/exchange',{},now)).toBeUndefined()
 })

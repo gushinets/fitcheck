@@ -21,17 +21,24 @@ export function GET() {
   const token = /^[A-Za-z0-9_-]{43}$/;
   if (fields.size !== 2 || !token.test(code || "") || !token.test(state || "")) return fail();
   try {
+    const bootstrap = await fetch("/api/backend/v1/auth/csrf", {
+      credentials: "same-origin", cache: "no-store", redirect: "error"
+    });
+    if (!bootstrap.ok) return fail();
+    const {csrfToken} = await bootstrap.json();
+    if (typeof csrfToken !== "string") return fail();
     const response = await fetch("/api/backend/v1/auth/portal/exchange", {
       method: "POST",
       credentials: "same-origin",
       cache: "no-store",
       redirect: "error",
-      headers: {"Content-Type": "application/json"},
+      headers: {"Content-Type": "application/json", "X-CSRF-Token": csrfToken},
       body: JSON.stringify({code, state})
     });
     if (!response.ok) return fail();
     const {returnPath} = await response.json();
     if (typeof returnPath !== "string" || !returnPath.startsWith("/") || new URL(returnPath, location.origin).origin !== location.origin) return fail();
+    try { localStorage.setItem("fitcheck.auth-change", crypto.randomUUID()); } catch {}
     location.replace(returnPath);
   } catch { fail(); }
 })();

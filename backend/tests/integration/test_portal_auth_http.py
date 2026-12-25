@@ -73,7 +73,9 @@ def start(client):
 
 
 def exchange(client, state):
-    return client.post("/v1/auth/portal/exchange", headers=ORIGIN, json={"code": "C" * 43, "state": state})
+    csrf = client.get("/v1/auth/csrf", headers=ORIGIN).json()["csrfToken"]
+    return client.post("/v1/auth/portal/exchange", headers=ORIGIN | {"X-CSRF-Token": csrf},
+                       json={"code": "C" * 43, "state": state})
 
 
 def test_exchange_inspects_immediately_and_replay_stays_local(website):

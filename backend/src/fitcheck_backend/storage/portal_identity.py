@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, LargeBinary, String, Text
+from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Index, LargeBinary, String, Text, delete, select
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, UTCDateTime
@@ -43,7 +43,7 @@ class PortalAttempt(Base):
         ForeignKey("portal_browsers.digest", ondelete="CASCADE"), index=True
     )
     generation: Mapped[UUID]
-    verifier: Mapped[str] = mapped_column(String(43))
+    verifier: Mapped[str] = mapped_column(Text)
     return_path: Mapped[str] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
 
@@ -68,7 +68,6 @@ def require_portal_revision(session, identity):
     # as PortalSessions.resolve. It spans admission and its database commit.
     if identity.portal_revision is None:
         return
-    from sqlalchemy import select
     from ..auth.errors import AuthError
 
     scope = session.scalar(select(PortalUser).where(PortalUser.user_id == identity.user_id))
@@ -79,3 +78,23 @@ def require_portal_revision(session, identity):
     ), with_for_update=True)
     if floor is None or floor.revision > identity.portal_revision:
         raise AuthError("service_unavailable")
+
+
+def prune_portal_storage(session, now, limit, *, execute):
+    from .identity import AuthSession
+
+    stale_sessions = select(AuthSession.id).where(AuthSession.expires_at <= now)
+    counts = {}
+    for model, key, deadline, expired in (
+        (PortalBrowser, PortalBrowser.digest, PortalBrowser.retain_until, PortalBrowser.retain_until <= now),
+        (PortalAttempt, PortalAttempt.state_digest, PortalAttempt.expires_at, PortalAttempt.expires_at <= now),
+        (PortalCredential, PortalCredential.session_id, PortalCredential.hard_deadline,
+         (PortalCredential.hard_deadline <= now) | PortalCredential.session_id.in_(stale_sessions)),
+    ):
+        keys = session.scalars(
+            select(key).where(expired).order_by(deadline, key).limit(limit).with_for_update(skip_locked=True)
+        ).all()
+        counts[model.__tablename__] = len(keys)
+        if execute and keys:
+            session.execute(delete(model).where(key.in_(keys)))
+    return counts

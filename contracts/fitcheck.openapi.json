@@ -5414,6 +5414,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -5560,6 +5568,10 @@
         },
         "security": [],
         "summary": "Exchange",
+        "x-fitcheck-cookie-mutation": {
+          "csrfHeader": "X-CSRF-Token",
+          "originRequired": true
+        },
         "x-fitcheck-implementation": "implemented",
         "x-fitcheck-owner-task": "ANY-645"
       }

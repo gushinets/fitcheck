@@ -7,7 +7,7 @@ Register the fixed website URL `https://<fitcheck-origin>/auth/portal/callback` 
 - `FITCHECK_PORTAL_SERVICE_KEY` from the backend secret store
 - `FITCHECK_PORTAL_CREDENTIAL_KEY` from the backend secret store, a separate 32-byte key encoded as 64 hex characters, and `FITCHECK_PORTAL_CREDENTIAL_KEY_ID`
 
-Apply Alembic revision 0017 before switching the web and API together. Hold the existing database backup under the usual access controls. Legacy rows remain in place. Portal users get separate FitCheck owners scoped by consumer, tenant, region, and UUID. A database downgrade refuses to discard Portal-only account mappings. Use a separately approved data-preserving recovery procedure after first sign-in.
+Apply Alembic revision 0018 before switching the web and API together. Hold the existing database backup under the usual access controls. Legacy rows remain in place. Portal users get separate FitCheck owners scoped by consumer, tenant, region, and UUID. A database downgrade refuses to discard Portal-only account mappings. Use a separately approved data-preserving recovery procedure after first sign-in.
 
 Set `FITCHECK_GUEST_ENABLED=true` to offer the demo or `false` to require sign-in before use. Restart the API after changing the value and validate both website states, guest-session creation, and admission with a pre-existing guest cookie. Keep the website and API on the same origin through the existing relay.
 

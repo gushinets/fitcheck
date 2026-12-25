@@ -213,6 +213,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       demoReceipt(null)
       guestStorage()?.removeItem("fitcheck.guest-csrf")
       guestStorage()?.removeItem("fitcheck.claim-key")
+      write("fitcheck.auth-change", crypto.randomUUID())
     },
     async saveLocale(_id, value) { await request("v1/preferences", s.preferencesSchema, "PUT", { locale: value }); locale = value },
     async saveProfile(_id, profile) {
@@ -248,7 +249,10 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   return {
     repository, api,
     startPortalSignIn,
-    authConfig: () => request("v1/auth/config", z.object({ guestEnabled: z.boolean() })),
+    invalidateSession() { reset() },
+    authConfig: () => client.request("v1/auth/config", {
+      validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),
+    }),
     hasPendingAnalysis: () => Boolean(read(pendingKey()) ?? (!user ? demoReceipt() : null)),
     async resumeAnalysis() {
       const key = pendingKey()
