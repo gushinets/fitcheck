@@ -190,3 +190,28 @@ def test_extra_nonpayment_fields_cannot_trigger_payment_only_fallback():
     bad = json.dumps(dict(title="Build API", skills=["Python"], payment=None, score=99))
     with pytest.raises(LlmError):
         extract([ProviderReply(bad, 100, 40, None, None)] * 2)
+
+
+@pytest.mark.parametrize("corrected", [True, False])
+def test_unparseable_number_uses_bounded_correction_and_unpaid_fallback(corrected):
+    source = "Build a production Python API. Budget: $1,234.567"
+    bad = proof_payment(source, "$1,234.567", ["1,234.567"])
+    result, ledger, adapter = extract(
+        [response(bad), response() if corrected else response(bad)], source
+    )
+    assert result["title"] == "Build API" and result["skills"] == ["Python"]
+    assert (
+        not {
+            "fixedBudget",
+            "fixedBudgetMax",
+            "budgetCurrency",
+            "hourlyRateMin",
+            "hourlyRateMax",
+        }
+        & result.keys()
+    )
+    assert len(adapter.calls) == 2
+    assert [r["state"] for r in ledger.rows.values()] == [
+        "failed",
+        "succeeded" if corrected else "failed",
+    ]

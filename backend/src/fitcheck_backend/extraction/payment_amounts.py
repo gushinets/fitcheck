@@ -1,7 +1,7 @@
 """Formal monetary tokens and exact arithmetic; no task/payment classification."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from bisect import bisect_left, bisect_right
 import re
 import unicodedata
@@ -56,7 +56,10 @@ def normalized_number(raw):
         compact = compact.replace(".", "").replace(",", ".")
     else:
         compact = compact.replace(",", ".")
-    value = Decimal(compact)
+    try:
+        value = Decimal(compact)
+    except InvalidOperation as error:
+        raise ValueError("Invalid monetary number format") from error
     if not value.is_finite() or value < 0:
         raise ValueError("Invalid monetary value")
     return value
@@ -132,6 +135,24 @@ class SourceNumbers:
             self.nonspace.append(self.nonspace[-1] + (not character.isspace()))
         self.positions = {(t.start, t.end): i for i, t in enumerate(self.numbers)}
         self.token_positions = {(t.start, t.end): i for i, t in enumerate(self.tokens)}
+        # A scale is part of the numeric literal for unit attachment, so the
+        # currency after 900k cannot be detached from that number.
+        self.attachment_ends = []
+        for number in self.numbers:
+            end = number.end
+            following = self.token_positions[(number.start, number.end)] + 1
+            if following < len(self.tokens):
+                unit = self.tokens[following]
+                if (
+                    scale(unit)
+                    and self.nonspace[end] == self.nonspace[unit.start]
+                    and (
+                        unit.end == len(source)
+                        or not (source[unit.end].isalnum() or source[unit.end] == "_")
+                    )
+                ):
+                    end = unit.end
+            self.attachment_ends.append(end)
         self.groups = list(range(len(self.numbers)))
         for i in range(1, len(self.numbers)):
             a, b = self.numbers[i - 1 : i + 1]
@@ -169,9 +190,24 @@ class SourceNumbers:
                 raise ValueError("Number proof is not a complete source token")
             i = self.positions[(start, end)]
             token = self.numbers[i]
+            # Inspect the complete currency-prefixed literal, not just the
+            # character before its digits. Range connectors remain structural.
+            prefix = self.token_positions[(token.start, token.end)] - 1
+            boundary = token.start
+            while prefix >= 0:
+                previous = self.tokens[prefix]
+                if (
+                    not formal_unit(previous)
+                    or scale(previous)
+                    or self.nonspace[previous.end] != self.nonspace[boundary]
+                ):
+                    break
+                boundary = previous.start
+                prefix -= 1
             if (
-                token.start
-                and self.source[token.start - 1] in "-−"
+                prefix >= 0
+                and self.tokens[prefix].text in "-−"
+                and self.nonspace[self.tokens[prefix].end] == self.nonspace[boundary]
                 and (i == 0 or self.groups[i] != self.groups[i - 1])
             ):
                 raise ValueError(
@@ -195,17 +231,15 @@ class SourceNumbers:
     def adjacent_numbers(self, start, end):
         result = set()
         after = bisect_left(self.number_starts, end)
-        before = bisect_right(self.number_ends, start) - 1
         if (
             after < len(self.numbers)
             and self.nonspace[end] == self.nonspace[self.numbers[after].start]
         ):
             result.add(after)
-        if (
-            before >= 0
-            and self.nonspace[self.numbers[before].end] == self.nonspace[start]
-        ):
-            result.add(before)
+        for ends in (self.number_ends, self.attachment_ends):
+            before = bisect_right(ends, start) - 1
+            if before >= 0 and self.nonspace[ends[before]] == self.nonspace[start]:
+                result.add(before)
         return result
 
     def currency_token(self, start, end, selected):

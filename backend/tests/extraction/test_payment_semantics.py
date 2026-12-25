@@ -105,3 +105,25 @@ def test_currency_ownership_is_a_semantic_evaluation_failure_even_for_literal_ev
     payment = Payment.model_validate(bad)
     validate_payment(payment, case["source"])
     assert not score(case, public_payment(payment))
+
+
+def test_all_historical_http_expectations_including_absence_are_scored():
+    from payment_evaluation import assess_public, http_sources
+
+    rows = json.loads(
+        (ROOT / "test-fixtures/extraction-payment-history/http-cases.json").read_text()
+    )
+    references = {case["source"]: case for case in http_sources()}
+    absent = [row for row in rows if row["expected"] == {}]
+    assert len(absent) == 38
+    for row in rows:
+        reference = references[row["source"]]
+        assert row["expected"] in reference["positives"]
+        assert assess_public(reference, row["expected"])["passed"] is True
+    for row in absent:
+        assert (
+            assess_public(references[row["source"]], {"fixedBudget": 12345678})[
+                "passed"
+            ]
+            is False
+        )

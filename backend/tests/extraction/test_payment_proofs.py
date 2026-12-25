@@ -238,3 +238,68 @@ def test_currency_letters_cannot_be_assembled_into_a_different_designation(
                 source, "500", ["500"], currency=currency, currency_tokens=(raw,)
             ),
         )
+
+
+@pytest.mark.parametrize(
+    "expression,currency,unit",
+    [
+        ("-$500", "USD", "$"),
+        ("−€500", "EUR", "€"),
+        ("- USD 500", "USD", "USD"),
+        ("− US $500", "USD", "US $"),
+    ],
+)
+def test_negative_sign_before_currency_cannot_be_omitted(expression, currency, unit):
+    source = "Build an API. Budget: " + expression
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source, "500", ["500"], currency=currency, currency_tokens=(unit,)
+            ),
+        )
+
+
+@pytest.mark.parametrize("other", ["900", "900k", "900 тыс.", "900 m"])
+def test_currency_attached_to_scaled_independent_amount_cannot_be_borrowed(other):
+    source = f"Client spend: {other} USD. Budget: 500 EUR"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "500", ["500"], currency_tokens=("USD",)))
+
+
+@pytest.mark.parametrize("raw", ["1,234.567", "1.234,567"])
+def test_unparseable_formal_number_raises_controlled_validation_error(raw):
+    source = "Build an API. Budget: $" + raw
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$" + raw, [raw]))
+
+
+@pytest.mark.parametrize("quote", [" ", "\n", "\t", "\u00a0"])
+def test_whitespace_is_not_literal_period_evidence(quote):
+    source = "Build an API." + quote + "Budget: $500"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(source, "$500", ["500"], kind="hourly", period_quote=quote),
+        )
+
+
+def test_scaled_attachment_index_still_requires_an_omitted_multiplier():
+    source = "Build an API. Budget: $500k"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+def test_scaled_attachment_preserves_a_valid_currency_and_multiplier_proof():
+    source = "Build an API. Budget: 500k USD"
+    check(
+        source,
+        proof_payment(
+            source,
+            "500k",
+            ["500"],
+            minimum=500000,
+            scales=[0],
+            currency_tokens=("USD",),
+        ),
+    )

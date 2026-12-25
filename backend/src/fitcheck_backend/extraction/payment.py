@@ -15,7 +15,9 @@ from .payment_amounts import (
     whole_words,
 )
 
-RawText = Annotated[str, StringConstraints(strict=True, min_length=1, max_length=2000)]
+RawText = Annotated[
+    str, StringConstraints(strict=True, min_length=1, max_length=2000, pattern=r"\S")
+]
 Index = Annotated[StrictInt, Field(ge=0, le=20000)]
 
 

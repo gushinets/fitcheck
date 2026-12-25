@@ -107,6 +107,6 @@ def http_sources():
                 negatives=[],
             ),
         )
-        if row["expected"] and row["expected"] not in entry["positives"]:
+        if row["expected"] not in entry["positives"]:
             entry["positives"].append(row["expected"])
     return list(result.values())
