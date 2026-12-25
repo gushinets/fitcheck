@@ -173,3 +173,42 @@ def test_historical_http_reference_selection_is_independent_of_row_order(
     monkeypatch.setattr(payment_evaluation, "ROOT", tmp_path)
     reference_map = lambda cases: {case["source"]: case["positives"] for case in cases}
     assert reference_map(payment_evaluation.http_sources()) == reference_map(original)
+
+
+def test_ambiguous_line_hyphen_scope_is_evaluated_semantically():
+    # The same layout can mean a wrapped range or a new list item. Formal
+    # evidence permits either selection; only the semantic reference grades it.
+    source = "Fixed budget range: $250\n- $750"
+    cropped = Payment.model_validate(
+        proof_payment(source, "$250", ["250"], minimum=250)
+    )
+    validate_payment(cropped, source)
+    assert not score(
+        dict(
+            expected={
+                "fixedBudget": 250,
+                "fixedBudgetMax": 750,
+                "budgetCurrency": "USD",
+            }
+        ),
+        public_payment(cropped),
+    )
+
+    source = "Rate: $50 per hour\n- $1,000 previously spent by the client."
+    combined = Payment.model_validate(
+        proof_payment(
+            source,
+            "$50 per hour\n- $1,000",
+            ["50", "1,000"],
+            minimum=50,
+            maximum=1000,
+            kind="hourly",
+            period_quote="per hour",
+            currency_tokens=("$", "$"),
+        )
+    )
+    validate_payment(combined, source)
+    assert not score(
+        dict(expected={"hourlyRateMin": 50, "budgetCurrency": "USD"}),
+        public_payment(combined),
+    )

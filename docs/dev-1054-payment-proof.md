@@ -49,6 +49,8 @@ Only existing Vacancy fields are published. Quotes, indices, raw tokens, shape, 
 
 Formal regexes and unit tables remain for token shapes and supported currency designations. There is no backend word list for payment purpose, requirements, languages, sentences or semantics.
 
+A line-leading ASCII hyphen followed by horizontal space is ambiguous between a new list item and a wrapped range. The existing model-selected `shape="range"` and exact `amount` quote resolve that association: both complete endpoints must lie in the same cited range expression. A single-payment proof does not join the next item merely because a repeated period unit was cited. Mandatory range links, full numeric tokens and arithmetic remain enforced. The model can still make a coherent semantic mistake about this ambiguous layout; semantic evaluation, rather than a label dictionary, grades that decision.
+
 ## Correction and safe degradation
 
 `ProviderGateway`, reservation/settlement, orphan recovery, prompt-injection isolation and model selection remain unchanged. Normal success is **one call**, output validation allows **at most two calls**. Transport attempts remain 1, total deadline 22 seconds, per-attempt limit 20 seconds, output cap 1,600 tokens. No additional auditor or preliminary extraction is introduced. Proofs use the existing token allowance; actual token consumption still depends on the reply.

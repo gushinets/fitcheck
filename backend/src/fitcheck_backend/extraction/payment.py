@@ -109,7 +109,11 @@ def validate_payment(payment, source):
             except ValueError:
                 continue  # An unrelated substring is not a repeated whole unit.
             period_spans.append((match.start(), match.end()))
-    indexed = SourceNumbers(source, period_spans)
+    indexed = SourceNumbers(
+        source,
+        period_spans,
+        selected_range=(amount_start, amount_end) if p.shape == "range" else None,
+    )
     ts = list(TOKEN.finditer(raw))
     nums = [t for t in ts if t.lastgroup == "number"]
     units = [

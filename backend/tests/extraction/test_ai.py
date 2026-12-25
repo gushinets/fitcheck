@@ -319,3 +319,23 @@ def test_overlapping_currency_and_period_proofs_preserve_hourly_range(period, cr
     else:
         assert result["hourlyRateMin"] == 25 and result["hourlyRateMax"] == 50
         assert result["budgetCurrency"] == "USD" and len(adapter.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "line_break,indent", [("\n", ""), ("\r\n", "  "), ("\n", "\t")]
+)
+def test_model_selected_range_can_cross_a_line_leading_hyphen(line_break, indent):
+    expression = f"$250{line_break}{indent}- $750"
+    source = "Fixed budget range: " + expression
+    payment = proof_payment(
+        source,
+        expression,
+        ["250", "750"],
+        minimum=250,
+        maximum=750,
+        currency_tokens=("$", "$"),
+    )
+    result, ledger, adapter = extract([response(payment)] * 2, source)
+    assert result["fixedBudget"] == 250 and result["fixedBudgetMax"] == 750
+    assert result["budgetCurrency"] == "USD" and len(adapter.calls) == 1
+    assert all(row["state"] == "succeeded" for row in ledger.rows.values())

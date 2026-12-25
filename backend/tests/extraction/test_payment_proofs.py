@@ -444,19 +444,50 @@ def test_inline_and_explicit_range_connectors_still_preserve_both_bounds(connect
         )
 
 
-def test_numeric_list_items_cannot_be_cited_as_one_formal_range():
+def test_ambiguous_line_hyphen_accepts_explicit_joint_range_evidence():
     source = "Rate: $50 per hour\n- $1,000"
+    check(
+        source,
+        proof_payment(
+            source,
+            "$50 per hour\n- $1,000",
+            ["50", "1,000"],
+            minimum=50,
+            maximum=1000,
+            kind="hourly",
+            period_quote="per hour",
+            currency_tokens=("$", "$"),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "source,expression,numbers,minimum,maximum",
+    [
+        ("$100 - $250\n- $750", "$250\n- $750", ["250", "750"], 250, 750),
+        ("$250\n- $750 - $900", "$250\n- $750", ["250", "750"], 250, 750),
+        ("$250\n- $500\n- $750", "$250\n- $500\n- $750", ["250", "750"], 250, 750),
+        (
+            "$250\nOther fact: - $750",
+            "$250\nOther fact: - $750",
+            ["250", "750"],
+            250,
+            750,
+        ),
+    ],
+)
+def test_ambiguous_line_break_cannot_hide_mandatory_bounds_or_unrelated_tokens(
+    source, expression, numbers, minimum, maximum
+):
     with pytest.raises(ValueError):
         check(
             source,
             proof_payment(
                 source,
-                "$50 per hour\n- $1,000",
-                ["50", "1,000"],
-                minimum=50,
-                maximum=1000,
-                kind="hourly",
-                period_quote="per hour",
+                expression,
+                numbers,
+                minimum=minimum,
+                maximum=maximum,
                 currency_tokens=("$", "$"),
             ),
         )

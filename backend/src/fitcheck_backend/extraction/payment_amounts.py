@@ -124,7 +124,7 @@ def formal_unit(token):
 class SourceNumbers:
     """Index complete tokens/range components once; never search payment meanings."""
 
-    def __init__(self, source, unit_spans=()):
+    def __init__(self, source, unit_spans=(), selected_range=None):
         self.source = source
         self.tokens = tokens(source)
         # Only exact, whole-source-bounded repetitions of model-cited evidence
@@ -198,15 +198,19 @@ class SourceNumbers:
                 separator = residual[0]
                 gap = source[a.end : separator.start]
                 line_break = max(gap.rfind("\n"), gap.rfind("\r"))
-                # A line-leading hyphen followed by horizontal space starts a
-                # list item. Unit evidence must not turn it into a range dash.
+                # This layout can be a list item or a wrapped range. Only a
+                # model-selected range quote containing both complete numbers
+                # may join it; unit evidence alone must not extend a single pay.
                 if (
                     separator.text == "-"
                     and line_break >= 0
                     and not gap[line_break + 1 :].strip(" \t")
                     and source[separator.end : separator.end + 1] in (" ", "\t")
                 ):
-                    continue
+                    if selected_range is None or not (
+                        selected_range[0] <= a.start and b.end <= selected_range[1]
+                    ):
+                        continue
                 self.groups[i] = self.groups[i - 1]
         self.members = {}
         for i, group in enumerate(self.groups):
