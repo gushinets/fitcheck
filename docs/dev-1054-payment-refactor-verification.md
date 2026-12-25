@@ -142,3 +142,11 @@ The existing SCALES equivalence table now includes `thousand`, `million` and the
 Text extraction now supplies its operation context to the shared error-message mapper. `quota_exceeded` displays a text-extraction limit in RU/EN, while the default Fit Score message stays unchanged. Source-screen tests assert the correct alert, retained input and absence of review publication; mapper tests cover backend and website errors in both languages. Public error codes, API contracts, quota accounting, AI prompt and call limits are unchanged. No paid AI calls were made.
 
 Local validation: 2706 backend passed / 2 skipped, 611 PostgreSQL passed / 3 skipped, 2654 frontend passed / 4 skipped, targeted source/message tests 22 passed. Production build, TypeScript, ESLint, scoped Ruff syntax/name and diff checks pass. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.
+
+## Review: scaled quantity following a monetary range
+
+The existing ambiguity check now inspects the unit after the complete numeric literal, using the existing scale-attachment index. A number such as `2 million impressions` therefore does not automatically extend a selected `€500–€800` expression. No impression/ad/project vocabulary is consulted. Existing currency markers, cited period units, selected-range evidence and physical-line boundaries retain their roles.
+
+Eight regression variants cover scalar/ranged budgets before thousand/million quantities with two unrelated dimensional words. Six controls preserve complete scaled monetary ranges with an upper currency prefix, a following currency name, or a terminal bare multiplier. Two prepared gold cases exercise one-call extraction and account/guest HTTP admission for the exact reported quantities. All previous 67 curated cases and the 997/441/88 historical records remain unchanged; prepared offline replies pass 69/69. Unit dictionaries, prompt, public schema and provider limits are unchanged. No paid AI calls were made.
+
+Local validation: 2722 backend passed / 2 skipped, 615 PostgreSQL passed / 3 skipped, scoped Ruff syntax/name and diff checks. Final head CI re-verifies frontend, E2E, Windows and operations for both push and PR triggers.

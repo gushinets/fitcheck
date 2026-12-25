@@ -991,3 +991,83 @@ def test_spelled_out_multiplier_is_mandatory_and_arithmetically_linked(unit, fac
                 currency_tokens=("euros",),
             ),
         )
+
+
+@pytest.mark.parametrize("unit", ["million", "thousand"])
+@pytest.mark.parametrize("dimension", ["impressions", "widgets"])
+@pytest.mark.parametrize(
+    "expression,maximum,markers",
+    [
+        ("€500", None, ("€",)),
+        ("€500–€800", 800, ("€", "€")),
+    ],
+)
+def test_scaled_quantity_does_not_extend_selected_money(
+    unit, dimension, expression, maximum, markers
+):
+    source = f"Ad campaign. Fixed budget: {expression} — 2 {unit} {dimension} required."
+    check(
+        source,
+        proof_payment(
+            source,
+            expression,
+            ["500", "800"] if maximum else ["500"],
+            maximum=maximum,
+            currency="EUR",
+            currency_tokens=markers,
+        ),
+    )
+    if maximum:
+        with pytest.raises(ValueError):
+            check(
+                source,
+                proof_payment(
+                    source, "€500", ["500"], currency="EUR", currency_tokens=("€",)
+                ),
+            )
+
+
+@pytest.mark.parametrize("unit,factor", [("million", 1000000), ("thousand", 1000)])
+@pytest.mark.parametrize("notation", ["prefix", "suffix", "bare"])
+def test_scaled_monetary_range_still_requires_complete_bounds(unit, factor, notation):
+    expression = {
+        "prefix": f"€5–€8 {unit}",
+        "suffix": f"5–8 {unit} euros",
+        "bare": f"€5–8 {unit}",
+    }[notation]
+    shared = notation != "prefix"
+    source = expression + (
+        " total for the implementation." if notation != "bare" else ""
+    )
+    markers = (
+        ("€", "€")
+        if notation == "prefix"
+        else ("euros",)
+        if notation == "suffix"
+        else ("€",)
+    )
+    check(
+        source,
+        proof_payment(
+            source,
+            expression,
+            ["5", "8"],
+            minimum=5 * factor if shared else 5,
+            maximum=8 * factor,
+            scales=[0, 0] if shared else [None, 0],
+            currency="EUR",
+            currency_tokens=markers,
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "€5" if notation != "suffix" else "5",
+                ["5"],
+                minimum=5,
+                currency="EUR",
+                currency_tokens=(markers[0],),
+            ),
+        )

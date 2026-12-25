@@ -2793,5 +2793,119 @@
         }
       }
     }
+  },
+  {
+    "id": "budget-before-million-quantity",
+    "source": "Ad campaign. Fixed budget: €500–€800 — 2 million impressions required.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Ad campaign. Fixed budget: €500–€800 — 2 million impressions required.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€500–€800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            },
+            {
+              "text": "€",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-before-thousand-quantity",
+    "source": "Ad campaign. Fixed budget: €500–€800 — 2 thousand impressions required.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Ad campaign. Fixed budget: €500–€800 — 2 thousand impressions required.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€500–€800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            },
+            {
+              "text": "€",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
   }
 ]

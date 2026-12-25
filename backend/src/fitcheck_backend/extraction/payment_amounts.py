@@ -304,9 +304,15 @@ class SourceNumbers:
                 # ambiguous (price — quantity, or a range followed by prose).
                 # Its meaning belongs to the model. Only its selected range
                 # may join the numbers; no natural-language unit list is used.
-                following = self.token_positions[(b.start, b.end)] + 1
+                number_position = self.token_positions[(b.start, b.end)]
+                following = number_position + 1
+                # A scale belongs to the numeric literal. Inspect the unit
+                # after it using the same attachment boundary as currencies.
+                numeric_end = self.attachment_ends[i]
+                if numeric_end > b.end:
+                    following += 1
                 if following < len(self.tokens):
-                    prefix = self.tokens[following - 2] if following >= 2 else None
+                    prefix = self.tokens[number_position - 1] if number_position else None
                     # An explicit monetary prefix on the right operand is
                     # formal range evidence even when prose follows it.
                     currency_prefixed = (
@@ -324,7 +330,7 @@ class SourceNumbers:
                     # ambiguity as a spaced quantity, regardless of the word.
                     compound = (
                         suffix.text in {"-", "\u2010", "\u2011"}
-                        and suffix.start == b.end
+                        and suffix.start == numeric_end
                         and following + 1 < len(self.tokens)
                         and self.tokens[following + 1].start == suffix.end
                     )
@@ -342,13 +348,11 @@ class SourceNumbers:
                                 and not CONNECTOR.fullmatch(suffix.text)
                             )
                         )
+                        and "\n" not in source[b.end : suffix.start]
+                        and "\r" not in source[b.end : suffix.start]
                         and (
                             compound
-                            or (
-                                self.nonspace[b.end] == self.nonspace[suffix.start]
-                                and "\n" not in source[b.end : suffix.start]
-                                and "\r" not in source[b.end : suffix.start]
-                            )
+                            or self.nonspace[numeric_end] == self.nonspace[suffix.start]
                         )
                         and not (
                             selected_range is not None
