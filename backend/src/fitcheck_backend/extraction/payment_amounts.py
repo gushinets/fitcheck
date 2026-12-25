@@ -248,7 +248,7 @@ class SourceNumbers:
                     # A tightly joined number-word compound is the same
                     # ambiguity as a spaced quantity, regardless of the word.
                     compound = (
-                        suffix.text == "-"
+                        suffix.text in {"-", "\u2010", "\u2011"}
                         and suffix.start == b.end
                         and following + 1 < len(self.tokens)
                         and self.tokens[following + 1].start == suffix.end

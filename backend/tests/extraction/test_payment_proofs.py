@@ -658,8 +658,9 @@ def test_formal_right_hand_unit_still_requires_both_bounds(suffix):
 
 @pytest.mark.parametrize("suffix", ["2-week delivery.", "2-widget package."])
 @pytest.mark.parametrize("dash", ["-", "–", "—"])
-def test_compound_quantity_does_not_extend_a_selected_budget_range(suffix, dash):
-    source = f"Fixed budget: $500–$800 {dash} {suffix}"
+@pytest.mark.parametrize("hyphen", ["-", "\u2010", "\u2011"])
+def test_compound_quantity_does_not_extend_a_selected_budget_range(suffix, dash, hyphen):
+    source = f"Fixed budget: $500–$800 {dash} {suffix.replace('-', hyphen)}"
     check(
         source,
         proof_payment(source, "$500–$800", ["500", "800"], maximum=800,
