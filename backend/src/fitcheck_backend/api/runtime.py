@@ -38,7 +38,10 @@ class AuthRuntime:
         self.identity = IdentityRecorder(self.engine,settings,clock)
         metrics_environment = settings.metrics_environment if settings.metrics_enabled else None
         cipher = settings.make_portal_cipher(required=self.portal is not None)
-        self.portal_sessions = PortalSessions(self.engine, self.crypto, cipher, clock) if cipher else None
+        self.portal_sessions = (
+            PortalSessions(self.engine, self.crypto, cipher, clock, metrics_environment=metrics_environment)
+            if cipher else None
+        )
         self.deletion = AccountDeletionService(self.engine, passwords, self.limiter, clock, metrics_environment=metrics_environment)
         self.profiles = ProfileService(self.engine, clock, metrics_environment=metrics_environment)
         self.quota_policy = QuotaPolicy.from_settings(settings)

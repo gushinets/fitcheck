@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from ..integrations.anytoolai.client import PortalExpired, PortalPort, PortalRevoked, PortalUnavailable
 from ..integrations.anytoolai.contracts import PortalScope
+from ..metrics.lifecycle import append_domain_event, registration_key
 from ..storage.auth_repository import AuthRepository
 from ..storage.database import unit_of_work
 from ..storage.identity import AuthSession, Owner, User
@@ -48,11 +49,12 @@ def _scope_key(scope: PortalScope, user: UUID) -> dict:
 
 
 class PortalSessions:
-    def __init__(self, engine, crypto: AuthCrypto, cipher: CredentialCipher, clock: Clock):
+    def __init__(self, engine, crypto: AuthCrypto, cipher: CredentialCipher, clock: Clock, *, metrics_environment=None):
         self.engine = engine
         self.crypto = crypto
         self.cipher = cipher
         self.clock = clock
+        self.metrics_environment = metrics_environment
 
     def begin(self, browser: str, return_path: str) -> LoginAttempt:
         target = urlsplit(return_path)
@@ -128,6 +130,9 @@ class PortalSessions:
         db.add(user)
         db.flush()
         db.add(PortalUser(**key, user_id=user.id))
+        append_domain_event(db, name="account_registered", owner_id=owner.id,
+                            domain_key=registration_key(owner.id), occurred_at=user.created_at,
+                            properties={}, environment=self.metrics_environment)
         return LocalOwner(user.id, owner.id), True
 
     def observe_revision(self, scope: PortalScope, portal_user: UUID, revision: int) -> bool:

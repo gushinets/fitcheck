@@ -98,7 +98,9 @@ from ..guests.sessions import guest_cookie_name
 def resolve_identity(request: Request, mode: Literal['account','guest'] | None = None):
     runtime=required_runtime(request)
     if mode is None:
-        mode='account' if cookie_name(runtime.settings) in request.cookies else 'guest'
+        mode = 'account' if (
+            cookie_name(runtime.settings) in request.cookies or not runtime.settings.guest_enabled
+        ) else 'guest'
     if request.headers.getlist('authorization'):
         raise AuthError('forbidden' if request.cookies else 'unauthenticated')
     if mode=='guest':
