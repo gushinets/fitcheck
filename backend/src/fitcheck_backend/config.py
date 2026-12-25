@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     budget_deployment_daily_usd: Annotated[Decimal | None, BeforeValidator(not_bool)] = Field(default=Decimal("10.00"), gt=0, le=1000000, allow_inf_nan=False, decimal_places=12)
 
     auth_secret: SecretStr | None = None
+    portal_api_url: str | None = None
+    portal_authorize_url: str | None = None
+    portal_service_key: SecretStr | None = None
+    portal_consumer_id: str | None = None
+    portal_tenant_id: str | None = None
+    portal_region: str | None = None
     auth_web_base_url: str | None = None
     trusted_proxy_ips: list[str] = Field(default_factory=list)
     smtp_host: str | None = None
@@ -119,6 +125,7 @@ class Settings(BaseSettings):
                     or self.env == 'production' and p.scheme != 'https'):
                 raise ValueError('Invalid authentication web base URL')
             _ = p.port
+        self.make_portal_client()
         smtp = [self.smtp_host, self.smtp_port, self.smtp_username, self.smtp_password, self.smtp_from, self.smtp_security]
         if any(x is not None for x in smtp) and not all(x is not None and str(x) for x in smtp):
             raise ValueError('SMTP settings must be complete')
@@ -132,6 +139,29 @@ class Settings(BaseSettings):
             if '\r' in self.smtp_from or '\n' in self.smtp_from:
                 raise ValueError('Invalid SMTP sender')
         return self
+
+    def make_portal_client(self):
+        from .integrations.anytoolai.client import PortalClient
+        from .integrations.anytoolai.contracts import PortalScope
+
+        api, authorize, key, consumer, tenant, region = (
+            self.portal_api_url, self.portal_authorize_url, self.portal_service_key,
+            self.portal_consumer_id, self.portal_tenant_id, self.portal_region,
+        )
+        if all(value is None for value in (api, authorize, key, consumer, tenant, region)):
+            return None
+        if not (api and authorize and key and consumer and tenant and region):
+            raise ValueError("Payment Portal settings must be complete")
+        if self.env == "production" and any(
+            urlsplit(url).scheme != "https" for url in (api, authorize)
+        ):
+            raise ValueError("Production Payment Portal endpoints require HTTPS")
+        return PortalClient(
+            api_url=api,
+            authorize_url=authorize,
+            service_key=key.get_secret_value(),
+            scope=PortalScope(consumer, tenant, region),
+        )
 
     @field_validator("allowed_origins")
     @classmethod

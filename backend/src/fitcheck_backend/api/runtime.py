@@ -30,6 +30,7 @@ class AuthRuntime:
         if not settings.auth_enabled or settings.auth_secret is None:
             raise ValueError('Authentication runtime requires enabled settings')
         self.settings, self.clock = settings, clock
+        self.portal = settings.make_portal_client()
         self._owns_engine = engine is None
         self.engine = engine if engine is not None else create_engine(settings)
         self.crypto = AuthCrypto(bytes.fromhex(settings.auth_secret.get_secret_value()), clock)
