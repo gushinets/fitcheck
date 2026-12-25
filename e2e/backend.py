@@ -56,6 +56,13 @@ with runtime.engine.begin() as connection:
     connection.execute(text('TRUNCATE owners, provider_calls, auth_rate_buckets CASCADE'))
 app = create_app(settings, auth_runtime=runtime)
 install_portal_fixture(app, runtime)
+
+
+@app.post("/testing/guest-mode")
+def set_guest_mode(enabled: bool):
+    settings.guest_enabled = enabled
+    return {"guestEnabled": settings.guest_enabled}
+
 domain = json.loads((Path(__file__).parents[1] / 'backend/tests/fixtures/domain.json').read_text(encoding='utf-8'))
 
 

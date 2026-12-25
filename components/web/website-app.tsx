@@ -124,6 +124,28 @@ export function WebsiteApp({
   const historyPending = useRef(false)
   const copy = getWebMessages(locale)
 
+  useEffect(() => {
+    if (!server) return
+    const hidePrivateData = () => {
+      observationGeneration.current++
+      taskGeneration.current++
+      historyRequest.current++
+      historyPending.current = false
+      setHistoryBusy(false)
+      setHistoryFilters(emptyHistoryFilters)
+      historyFiltersRef.current = emptyHistoryFilters
+      viewedResults.current.clear()
+      setSnapshot(emptySnapshot)
+      setDraft(null)
+      setActiveEntry(null)
+      setAnalysisStep("source")
+      setView("analyze")
+      setDemo(false)
+    }
+    window.addEventListener("fitcheck:session-ended", hidePrivateData)
+    return () => window.removeEventListener("fitcheck:session-ended", hidePrivateData)
+  }, [server])
+
   function commitHistoryFilters(filters: HistoryFilters) {
     historyFiltersRef.current = filters
     setHistoryFilters(filters)

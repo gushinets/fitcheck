@@ -46,6 +46,11 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return value
     } catch (error) {
       if (started !== generation) throw new WebsiteServerError("session_changed")
+      if (user && error instanceof BackendApiError && (error.status === 401 || error.code === "session_changed")) {
+        if (error.code === "portal_revoked" || error.code === "session_changed") write(pendingKey(), null)
+        reset()
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("fitcheck:session-ended"))
+      }
       throw error
     }
   }

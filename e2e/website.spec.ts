@@ -347,7 +347,7 @@ async function checkShortViewport(page: Page, locale: Locale) {
   await page.emulateMedia({ colorScheme: null, reducedMotion: null })
 }
 
-async function checkProfileControls(page: Page, locale: Locale, email: string) {
+async function checkProfileControls(page: Page, locale: Locale) {
   const copy = webMessages[locale]
   const suggest = page.getByRole("button", { name: copy.suggestSkills, exact: true })
   const destructive = page.getByRole("button", { name: copy.deleteAccount, exact: true })
@@ -364,11 +364,11 @@ async function checkProfileControls(page: Page, locale: Locale, email: string) {
     await checkRenderedContrast(destructive)
     await page.mouse.move(0, 0)
   }
-  const name = page.locator("header").getByText(email.split("@")[0], { exact: true })
+  const accountAction = page.locator("header").getByRole("button", { name: copy.signOut, exact: true })
   for (const width of [640, 768, 1023, 1280]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(name).toBeVisible()
-    expect(await name.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
+    await expect(accountAction).toBeVisible()
+    expect(await accountAction.evaluate(element => element.scrollWidth <= element.clientWidth + 1 && element.scrollHeight <= element.clientHeight + 1)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
   await page.setViewportSize(originalViewport)
@@ -443,7 +443,7 @@ for (const locale of ["en", "ru"] as const) test(`demo → claim recovery → se
     await expect(inputLabel).toBeVisible()
     await input.clear()
   }
-  await checkProfileControls(page, locale, email)
+  await checkProfileControls(page, locale)
   const keys: (string | undefined)[] = []
   let failRefresh = false
   await page.route("**/api/backend/v1/guest-claims", async route => {

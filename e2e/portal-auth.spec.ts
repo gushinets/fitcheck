@@ -20,3 +20,18 @@ test("an invalid callback never starts a guest session", async ({ page }) => {
   expect(new URL(page.url()).hash).toBe("")
   expect((await page.context().cookies()).some(cookie => cookie.name === "fitcheck_guest")).toBe(false)
 })
+
+test("login-first hides the demo and independently denies guest access", async ({ page }) => {
+  const change = (enabled: boolean) => page.request.post(`http://127.0.0.1:38154/testing/guest-mode?enabled=${enabled}`)
+  expect((await change(false)).ok()).toBe(true)
+  try {
+    await page.goto("/")
+    await expect(page.getByRole("button", { name: "Continue with Payment Portal" })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Try without an account" })).toHaveCount(0)
+    expect((await page.request.get("/api/backend/v1/quota?mode=guest")).status()).toBe(403)
+    await portalSignIn(page, "login-first-acceptance")
+    expect((await page.request.get("/api/backend/v1/auth/session")).ok()).toBe(true)
+  } finally {
+    await change(true)
+  }
+})

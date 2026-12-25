@@ -42,6 +42,12 @@ def account_session(request: Request):
         issued = runtime.portal_sessions.resolve(cookie, runtime.portal)
         request.state.portal_session = issued
         request.state.owner_ref = runtime.crypto.subject_digest("log-owner", str(issued.principal.owner_id))[:24]
+    proofs = request.headers.getlist("x-csrf-token")
+    if request.method == "GET" and request.url.path != "/v1/auth/session" and proofs:
+        if len(proofs) != 1 or not TOKEN_PATTERN.fullmatch(proofs[0]) or not hmac.compare_digest(
+            proofs[0], issued.csrf_token
+        ):
+            raise AuthError("session_changed")
     return issued
 
 

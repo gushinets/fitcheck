@@ -145,3 +145,14 @@ def test_wrong_browser_cannot_exchange_another_browser_state(website):
     assert portal.exchanges == 0
     assert exchange(client, state).status_code == 200
     assert portal.exchanges == 1
+
+
+def test_stale_session_proof_cannot_read_the_next_account(website):
+    client, portal = website
+    assert exchange(client, start(client)).status_code == 200
+    previous = client.get("/v1/auth/session").json()
+    portal.user = uuid4()
+    assert exchange(client, start(client)).status_code == 200
+    response = client.get("/v1/me", headers={"X-CSRF-Token": previous["csrfToken"]})
+    assert response.status_code == 409 and response.json()["error"]["code"] == "session_changed"
+    assert client.get("/v1/auth/session").json()["user"]["id"] != previous["user"]["id"]

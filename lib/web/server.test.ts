@@ -343,3 +343,15 @@ it.each(['resume', 'analyze'] as const)('does not erase a newer receipt when the
   expect((await server.resumeAnalysis())?.entry.id).toBe('analysis-1')
   expect(h.calls.filter(call => call.path === 'v1/analysis-jobs').at(-1)?.headers.get('idempotency-key')).toBe('new-key')
 })
+
+it("loads public guest configuration when the unauthenticated session resolves first", async () => {
+  const h = harness()
+  h.overrides.set("v1/auth/session", () => error(401, "unauthenticated"))
+  let resolve!: (response: Response) => void
+  h.overrides.set("v1/auth/config", () => new Promise<Response>(done => { resolve = done }))
+  const server = h.server()
+  const config = server.authConfig()
+  expect((await server.repository.loadSnapshot()).user).toBeNull()
+  resolve(Response.json({ guestEnabled: true }))
+  await expect(config).resolves.toEqual({ guestEnabled: true })
+})
