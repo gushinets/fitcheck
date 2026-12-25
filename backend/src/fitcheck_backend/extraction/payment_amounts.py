@@ -343,9 +343,7 @@ class SourceNumbers:
                 # with the supplied proof. Newlines do not change unit identity.
                 if (
                     not (compact or currency_prefixed or selected)
-                    and self._unproven_unit_follows(
-                        i, unit_tokens, allow_range=complete_left
-                    )
+                    and self._unproven_unit_follows(i, unit_tokens)
                 ):
                     continue
                 self.groups[i] = self.groups[i - 1]
@@ -373,11 +371,10 @@ class SourceNumbers:
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
 
-    def _unproven_unit_follows(self, index, cited_units, *, allow_range=False):
-        # After a complete pair, a separate quantity can itself be a range.
+    def _unproven_unit_follows(self, index, cited_units):
+        # After any monetary amount, a separate quantity can itself be a range.
         # Inspect at most two endpoints without interpreting the unit's meaning.
-        endpoints = (index, index + 1) if allow_range else (index,)
-        for endpoint in endpoints:
+        for endpoint in (index, index + 1):
             if endpoint >= len(self.numbers):
                 return False
             number = self.numbers[endpoint]
@@ -387,7 +384,7 @@ class SourceNumbers:
             if following >= len(self.tokens):
                 return False
             unit = self.tokens[following]
-            if allow_range and endpoint == index and index + 1 < len(self.numbers):
+            if endpoint == index and index + 1 < len(self.numbers):
                 other = self.numbers[index + 1]
                 # Adjacent operator/number tokens exclude an intervening
                 # currency prefix; known currency suffixes stay formal below.

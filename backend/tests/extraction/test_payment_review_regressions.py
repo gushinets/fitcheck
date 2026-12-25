@@ -90,7 +90,8 @@ def test_confirmed_review_inputs_publish_with_one_supplied_reply(case):
     policy = extraction_policy()
     gateway, _, ledger, adapter = components([reply, reply], policy=policy)
     result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), source))
-    assert result.get("fixedBudget") == 500 and result.get("fixedBudgetMax") == 800
+    assert result.get("fixedBudget") == 500
+    assert result.get("fixedBudgetMax") == case["expected"].get("fixedBudgetMax")
     assert result.get("budgetCurrency") == currency
     assert len(adapter.calls) == 1
     assert all(row["state"] == "succeeded" for row in ledger.rows.values())
@@ -125,3 +126,37 @@ def test_lookahead_cannot_silently_discard_an_explicit_monetary_range(extra):
                 currency_tokens=("€", "€"),
             ),
         )
+
+
+def test_quantity_range_does_not_extend_a_single_fixed_budget():
+    source = "Fixed budget: $500 — 2–3 weeks to deliver the project."
+    check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize(
+    "expression,minimum,maximum,scales,markers",
+    [
+        ("$5–10k", 5000, 10000, [0, 0], ("$",)),
+        ("$500 — $800", 500, 800, None, ("$", "$")),
+    ],
+)
+def test_single_amount_lookahead_preserves_mandatory_money_bounds(
+    expression, minimum, maximum, scales, markers
+):
+    source = f"Fixed budget: {expression} for building a dashboard."
+    numbers = ["5", "10"] if scales else ["500", "800"]
+    check(
+        source,
+        proof_payment(
+            source,
+            expression,
+            numbers,
+            minimum=minimum,
+            maximum=maximum,
+            scales=scales,
+            currency_tokens=markers,
+        ),
+    )
+    first = numbers[0]
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$" + first, [first], minimum=int(first)))

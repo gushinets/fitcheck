@@ -106,38 +106,52 @@ def review_regression_cases():
         dict(
             id=case_id,
             source=source,
-            expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=currency),
+            expected=dict(
+                fixedBudget=500,
+                budgetCurrency=currency,
+                **({} if maximum is None else dict(fixedBudgetMax=maximum)),
+            ),
             prepared=dict(
                 title="Build API",
                 skills=["Python"],
                 payment=proof_payment(
                     source,
-                    f"{unit}500–{unit}800",
-                    ["500", "800"],
-                    maximum=800,
+                    f"{unit}500" + (f"–{unit}800" if maximum is not None else ""),
+                    ["500", "800"] if maximum is not None else ["500"],
+                    maximum=maximum,
                     currency=currency,
-                    currency_tokens=(unit, unit),
+                    currency_tokens=(unit, unit) if maximum is not None else (unit,),
                 ),
             ),
         )
-        for case_id, source, currency, unit in [
+        for case_id, source, currency, unit, maximum in [
+            (
+                "review-single-budget-quantity-range",
+                "Fixed budget: $500 — 2–3 weeks to deliver the project.",
+                "USD",
+                "$",
+                None,
+            ),
             (
                 "review-quantity-range",
                 "Fixed budget: $500–$800 — 2–3 weeks to deliver the project.",
                 "USD",
                 "$",
+                800,
             ),
             (
                 "review-unspaced-quantity",
                 "Fixed budget: €500–€800—2-week delivery required.",
                 "EUR",
                 "€",
+                800,
             ),
             (
                 "review-paragraph-qualifier",
                 "Required stack: PHP\n\n$500–$800 fixed budget for the project.",
                 "USD",
                 "$",
+                800,
             ),
         ]
     ]
