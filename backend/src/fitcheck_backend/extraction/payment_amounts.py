@@ -9,7 +9,9 @@ import unicodedata
 from .currency_codes import ISO_CURRENCY_CODES
 
 NUMBER = r"(?:\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?|[.,]\d{1,2})"
-TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>[^\W\d_]+\.?)|(?P<symbol>\S)")
+WORD_HYPHENS = "-\u2010\u2011"
+WORD = rf"[^\W\d_]+(?:[{re.escape(WORD_HYPHENS)}][^\W\d_]+)*\.?"
+TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>{WORD})|(?P<symbol>\S)")
 # Literal unit equivalences only; these do not classify payment purpose/scope.
 SCALES = {
     "k": 1000,
@@ -120,17 +122,29 @@ def scale(token):
 
 
 def whole_words(source, start, end, numeric_spans=()):
+    def word_link(position):
+        return (
+            0 < position < len(source) - 1
+            and source[position] in WORD_HYPHENS
+            and source[position - 1].isalpha()
+            and source[position + 1].isalpha()
+        )
+
     if (
         source[start].isalnum()
         and start
-        and (source[start - 1].isalnum() or source[start - 1] == "_")
+        and (
+            source[start - 1].isalnum()
+            or source[start - 1] == "_"
+            or word_link(start - 1)
+        )
     ):
         if not any(b == start for a, b in numeric_spans):
             raise ValueError("Evidence clips the start of a word")
     if (
         source[end - 1].isalnum()
         and end < len(source)
-        and (source[end].isalnum() or source[end] == "_")
+        and (source[end].isalnum() or source[end] == "_" or word_link(end))
     ):
         if not any(a == end for a, b in numeric_spans):
             raise ValueError("Evidence clips the end of a word")
@@ -300,67 +314,34 @@ class SourceNumbers:
                         selected_range[0] <= a.start and b.end <= selected_range[1]
                     ):
                         continue
-                # An uncited dimension after the right number makes this
-                # ambiguous (price — quantity, or a range followed by prose).
-                # Its meaning belongs to the model. Only its selected range
-                # may join the numbers; no natural-language unit list is used.
-                number_position = self.token_positions[(b.start, b.end)]
-                following = number_position + 1
-                # A scale belongs to the numeric literal. Inspect the unit
-                # after it using the same attachment boundary as currencies.
-                numeric_end = self.attachment_ends[i]
-                if numeric_end > b.end:
-                    following += 1
-                if following < len(self.tokens):
-                    prefix = self.tokens[number_position - 1] if number_position else None
-                    # An explicit monetary prefix on the right operand is
-                    # formal range evidence even when prose follows it.
-                    currency_prefixed = (
-                        prefix is not None
-                        and prefix.start >= separator.end
-                        and (
-                            formal_unit(prefix)
-                            or (prefix.start, prefix.end) in self.currency_words
-                        )
-                        and not scale(prefix)
-                        and self.nonspace[prefix.end] == self.nonspace[b.start]
+                # Compact range notation is a hard lexical link; a word
+                # after its upper literal must never make that link optional.
+                compact = (
+                    separator.text in "-–—"
+                    and not source[separator.start - 1].isspace()
+                    and not source[separator.end].isspace()
+                )
+                position = self.token_positions[(b.start, b.end)]
+                prefix = self.tokens[position - 1]
+                currency_prefixed = (
+                    prefix.start >= separator.end
+                    and (
+                        formal_unit(prefix)
+                        or (prefix.start, prefix.end) in self.currency_words
                     )
-                    suffix = self.tokens[following]
-                    # A tightly joined number-word compound is the same
-                    # ambiguity as a spaced quantity, regardless of the word.
-                    compound = (
-                        suffix.text in {"-", "\u2010", "\u2011"}
-                        and suffix.start == numeric_end
-                        and following + 1 < len(self.tokens)
-                        and self.tokens[following + 1].start == suffix.end
-                    )
-                    if compound:
-                        suffix = self.tokens[following + 1]
-                    if (
-                        not currency_prefixed
-                        and (
-                            suffix.text == "%"
-                            or (
-                                suffix.kind == "word"
-                                and not formal_unit(suffix)
-                                and (suffix.start, suffix.end) not in unit_tokens
-                                and (suffix.start, suffix.end) not in self.currency_words
-                                and not CONNECTOR.fullmatch(suffix.text)
-                            )
-                        )
-                        and "\n" not in source[b.end : suffix.start]
-                        and "\r" not in source[b.end : suffix.start]
-                        and (
-                            compound
-                            or self.nonspace[numeric_end] == self.nonspace[suffix.start]
-                        )
-                        and not (
-                            selected_range is not None
-                            and selected_range[0] <= a.start
-                            and b.end <= selected_range[1]
-                        )
-                    ):
-                        continue
+                    and not scale(prefix)
+                    and self.nonspace[prefix.end] == self.nonspace[b.start]
+                )
+                selected = selected_range is not None and (
+                    selected_range[0] <= a.start and b.end <= selected_range[1]
+                )
+                # Across an otherwise ambiguous separator, association stays
+                # with the supplied proof. Newlines do not change unit identity.
+                if (
+                    not (compact or currency_prefixed or selected)
+                    and self._unproven_unit_follows(i, unit_tokens)
+                ):
+                    continue
                 self.groups[i] = self.groups[i - 1]
                 # Parentheses may group positive endpoints around a binary
                 # dash; another operator before that dash makes it unary.
@@ -385,6 +366,31 @@ class SourceNumbers:
                 enclosures.pop()
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
+
+    def _unproven_unit_follows(self, index, cited_units):
+        number = self.numbers[index]
+        end = self.attachment_ends[index]
+        following = self.token_positions[(number.start, number.end)] + 1
+        following += end > number.end
+        if following >= len(self.tokens):
+            return False
+        unit = self.tokens[following]
+        if (
+            unit.text in WORD_HYPHENS
+            and unit.start == end
+            and following + 1 < len(self.tokens)
+            and self.tokens[following + 1].start == unit.end
+        ):
+            unit = self.tokens[following + 1]
+        elif self.nonspace[end] != self.nonspace[unit.start]:
+            return False
+        return unit.text == "%" or (
+            unit.kind == "word"
+            and not formal_unit(unit)
+            and (unit.start, unit.end) not in cited_units
+            and (unit.start, unit.end) not in self.currency_words
+            and not CONNECTOR.fullmatch(unit.text)
+        )
 
     def _negative_prefix(self, position):
         boundary = self.tokens[position].start

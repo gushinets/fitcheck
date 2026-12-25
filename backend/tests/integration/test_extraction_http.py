@@ -1,5 +1,6 @@
 import pytest
 
+from payment_stability_cases import stability_cases
 from test_profile_http import profile_http, WEB
 from fitcheck_backend.storage.database import unit_of_work
 from fitcheck_backend.storage.models import User
@@ -28,7 +29,7 @@ def test_text_extraction_returns_editable_vacancy_and_preserves_draft(profile_ht
 
 
 @pytest.mark.parametrize('mode', ['account', 'guest'])
-@pytest.mark.parametrize('case', __import__('payment_evaluation').cases(), ids=lambda c:c['id'])
+@pytest.mark.parametrize('case', __import__('payment_evaluation').cases() + stability_cases(), ids=lambda c:c['id'])
 def test_prepared_payment_contract_through_http(profile_http, monkeypatch, ai_extraction, mode, case):
     """B: a supplied correct response exercises the real API, gateway and ledger."""
     import json

@@ -2,6 +2,40 @@
 
 Scope: changes after `0c059c0` on the existing `DEV-1054` branch / PR #47. Reference architecture: merged PR #46 at `58a06e0`. See [protocol and limitations](dev-1054-payment-proof.md).
 
+## Stabilization boundary after `4940257`
+
+This section is the current verification contract; the chronological sections below retain their original results. Linear DEV-1054 and the existing PR diff were rechecked. This change touches only the internal payment lexer/linker, related tests and these documents. Public API/OpenAPI, database/migrations, auth, quotas/cost accounting, provider gateway, Fit Score, frontend, URL extraction, dependencies and CI configuration are unchanged.
+
+Root cause: a suffix-dependent source-range heuristic ran before hard lexical range constraints, and multiplier attachment, word boundaries and line boundaries used inconsistent definitions. It both allowed `$5` to escape `$5–10k` and dragged independent quantities into money. A clipped `Million` was also accepted from `Million-view`.
+
+The existing v3 protocol is retained. Compact ranges and explicit upper currency take precedence; ambiguous association stays with the supplied proof. One shared numeric-literal attachment boundary handles scales across whitespace. Word compounds stay whole in both source tokenization and citation-boundary checks. No subject-matter words or semantic ownership rules were added.
+
+The finite A/backend gate adds 15 positive cases: two compact monetary ranges, seven independent-quantity layouts, three compound-word layouts and three genuine wrapped-multiplier controls. They produce 38 direct/protocol checks, including original-context-edge forgeries, plus 30 account/guest HTTP checks. Before production changes the new module had **23 failed / 15 passed** on `4940257`. After the first production change it and every existing extraction test passed (**669 total**). The unchanged 69-reference corpus and its scorer tests remain B/semantic evaluation; supplied replies do not measure live model quality.
+
+Only actual failures of this frozen gate are addressed. No additional language formats are pursued after it passes.
+
+### Stabilization results
+
+| Check | Result |
+| --- | --- |
+| New frozen module, before / after | 23 failed + 15 passed / 38 passed |
+| Existing + new extraction tests | 669 passed |
+| Backend unit / PostgreSQL | 2760 passed + 2 skipped / 645 passed + 3 skipped |
+| Frontend | 2654 passed + 4 skipped |
+| Local E2E | 13 passed + 2 headed-only skips |
+| Original prepared references | 69/69, supplied outputs only |
+| Build / TypeScript / ESLint | passed |
+| OpenAPI / generated TS drift | unchanged |
+| Scoped Ruff syntax/name / diff checks | passed |
+
+A byte comparison against `4940257` preserves the 69-case JSON, all 997 historical decisions over 441 sources, all 88 HTTP variants and the archived test modules. Existing test assertions and expectations were not changed; the HTTP parameter list only adds the fixed 15 cases. The new current-iteration diff has six files: payment_amounts.py, payment_stability_cases.py, test_payment_stability.py, test_extraction_http.py and the two DEV-1054 documents. payment.py itself is unchanged: it already shares TOKEN and whole_words with the source index.
+
+Acceptance evidence from the existing unit/HTTP/E2E suites covers all six Linear criteria: one text field without pre-entered title/skills and retained URL input; an editable draft; ranges/currency/fixed-vs-hourly/no-budget outputs; corrected values used only on explicit Fit Score action; source preserved on back/reload; busy/error/retry behavior; RU/EN demo/account flows. Text and analysis providers in these tests are captured/stubbed, not paid semantic evaluations.
+
+Production size is nearly unchanged: 532 → 538 lines. An AST decision counter (If/IfExp/For/While/ExceptHandler/comprehensions plus extra BoolOp operands) changes 195 → 197 for the module, so total static branching grows slightly. The central constructor falls from 100 → 86; unit-following logic is shared instead of deeply nested in range linking. The small extra lexical checks keep compounds whole in both tokenization and evidence boundaries. Stability comes from fixed precedence and shared boundaries, not additional subject-matter exceptions.
+
+Practical limits: a coherent semantic misassignment or shared-multiplier scope error may still pass the formal contract and fail semantic evaluation. No universal NLP guarantee is claimed. Live canaries/evaluation were not run because paid calls are forbidden. Native Windows-specific tests cannot run on macOS and are covered by final head CI. Two real-tab-visibility tests require the separate headed configuration and are skipped by the standard headless suite. No infrastructure/frontend changes were made to bypass these conditions. Final push and PR CI/Security are checked before completion; no merge or PR closure is performed.
+
 1. Removed production semantic parsing: `PaymentContexts`, owners/anchors/currency_anchors/affix_ends, `TECHNOLOGY_HEADS`, semantic hourly and exclusion regexes and label dictionaries. `payment_context.py` and `payment_periods.py` are deleted. Formal tokens, supported currency normalization and the unit registry remain.
 2. AI owns title/skills and payment meaning, purpose, ownership, type, period, ambiguity, PHP role and multiplier scope. It returns linked literal proofs rather than a free-text explanation.
 3. Backend owns strict schema, exact linked citations, full tokens, formal range completeness, Decimal arithmetic, explicit multiplier links, currency denomination consistency, signs, bounds/maxima and contradictory structured fields.
