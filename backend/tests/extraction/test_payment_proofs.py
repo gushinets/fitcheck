@@ -654,3 +654,49 @@ def test_formal_right_hand_unit_still_requires_both_bounds(suffix):
     source = f"Budget: $500 — 800 {suffix}"
     with pytest.raises(ValueError):
         check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize("suffix", ["2-week delivery.", "2-widget package."])
+@pytest.mark.parametrize("dash", ["-", "–", "—"])
+def test_compound_quantity_does_not_extend_a_selected_budget_range(suffix, dash):
+    source = f"Fixed budget: $500–$800 {dash} {suffix}"
+    check(
+        source,
+        proof_payment(source, "$500–$800", ["500", "800"], maximum=800,
+                      currency_tokens=("$", "$")),
+    )
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize(
+    "expression,tokens,scales,maximum,currency_tokens",
+    [
+        ("5–10k$", ["5", "10"], [0, 0], 10000, ("$",)),
+        ("5k$–10k$", ["5", "10"], [0, 1], 10000, ("$", "$")),
+        ("5 k$–10 k$", ["5", "10"], [0, 1], 10000, ("$", "$")),
+        ("5m$–10m$", ["5", "10"], [0, 1], 10000000, ("$", "$")),
+    ],
+)
+def test_multiplier_before_dollar_is_not_a_currency_qualifier(
+    expression, tokens, scales, maximum, currency_tokens
+):
+    check(
+        expression,
+        proof_payment(expression, expression, tokens,
+                      minimum=maximum // 2, maximum=maximum,
+                      scales=scales, currency_tokens=currency_tokens),
+    )
+
+
+@pytest.mark.parametrize("prefix", ["C", "R", "MXN", "ARS", "AU", "NZ", "CAD"])
+def test_currency_qualifier_after_number_still_cannot_be_clipped(prefix):
+    source = f"Budget: 500{prefix}$"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, source.split(": ")[1], ["500"]))
+
+
+def test_multiplier_before_dollar_still_requires_scale_proof_and_arithmetic():
+    source = "Budget: 5k$"
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "5k$", ["5"], minimum=5))

@@ -1825,5 +1825,172 @@
         }
       }
     }
+  },
+  {
+    "id": "budget-range-before-compound-quantity",
+    "source": "Fixed budget: $500–$800 — 2-week delivery.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: $500–$800 — 2-week delivery.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "shared-scale-before-dollar",
+    "source": "Build an API. Budget: 5–10k$",
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 5000,
+        "maximum": 10000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 5–10k$",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "5–10k$",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "5",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "10",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "repeated-scale-before-dollar",
+    "source": "Build an API. Budget: 5k$–10k$",
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 5000,
+        "maximum": 10000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 5k$–10k$",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "5k$–10k$",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "5",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "10",
+              "multiplierIndex": 1
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
   }
 ]

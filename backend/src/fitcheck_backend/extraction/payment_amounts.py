@@ -245,14 +245,29 @@ class SourceNumbers:
                 following = self.token_positions[(b.start, b.end)] + 1
                 if following < len(self.tokens):
                     suffix = self.tokens[following]
+                    # A tightly joined number-word compound is the same
+                    # ambiguity as a spaced quantity, regardless of the word.
+                    compound = (
+                        suffix.text == "-"
+                        and suffix.start == b.end
+                        and following + 1 < len(self.tokens)
+                        and self.tokens[following + 1].start == suffix.end
+                    )
+                    if compound:
+                        suffix = self.tokens[following + 1]
                     if (
                         suffix.kind == "word"
                         and not formal_unit(suffix)
                         and (suffix.start, suffix.end) not in unit_tokens
                         and not CONNECTOR.fullmatch(suffix.text)
-                        and self.nonspace[b.end] == self.nonspace[suffix.start]
-                        and "\n" not in source[b.end : suffix.start]
-                        and "\r" not in source[b.end : suffix.start]
+                        and (
+                            compound
+                            or (
+                                self.nonspace[b.end] == self.nonspace[suffix.start]
+                                and "\n" not in source[b.end : suffix.start]
+                                and "\r" not in source[b.end : suffix.start]
+                            )
+                        )
                         and not (
                             selected_range is not None
                             and selected_range[0] <= a.start
@@ -373,6 +388,14 @@ class SourceNumbers:
                 continue
             if i and self.tokens[i - 1].kind == "word":
                 before = self.tokens[i - 1]
+                # A scale attached to a selected number is numeric syntax,
+                # not a dollar qualifier. Its proof and arithmetic are still
+                # required by amount validation; other prefixes remain intact.
+                if scale(before) and i >= 2:
+                    number = self.tokens[i - 2]
+                    index = self.positions.get((number.start, number.end))
+                    if index in selected and self.attachment_ends[index] == before.end:
+                        continue
                 word = before.text.rstrip(".")
                 gap = self.source[before.end : t.start]
                 qualified = (not gap and word.isascii() and len(word) <= 3) or (
