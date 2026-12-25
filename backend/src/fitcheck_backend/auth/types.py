@@ -13,7 +13,7 @@ class Principal:
     owner_id: UUID
     session_id: UUID
     kind: Literal['web']
-    email: str = field(repr=False)
+    email: str | None = field(repr=False)
     email_verified: bool
 
 

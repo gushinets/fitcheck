@@ -1,0 +1,247 @@
+"""Browser-bound Portal attempts and local FitCheck sessions."""
+
+import hashlib
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
+
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+
+from ..integrations.anytoolai.client import PortalExpired, PortalPort, PortalRevoked, PortalUnavailable
+from ..integrations.anytoolai.contracts import PortalScope
+from ..storage.database import unit_of_work
+from ..storage.identity import AuthSession, Owner, User
+from ..storage.portal_identity import PortalAttempt, PortalBrowser, PortalCredential, PortalPolicyFloor, PortalUser
+from .crypto import TOKEN_PATTERN, AuthCrypto, b64
+from .errors import AuthError
+from .portal_secrets import CredentialCipher
+from .types import Clock, IssuedSession, Principal
+
+
+@dataclass(frozen=True)
+class LoginAttempt:
+    state: str = field(repr=False)
+    challenge: str
+
+
+@dataclass(frozen=True)
+class ConsumedAttempt:
+    browser_digest: str = field(repr=False)
+    generation: UUID
+    verifier: str = field(repr=False)
+    return_path: str
+    expires_at: datetime
+
+
+@dataclass(frozen=True)
+class LocalOwner:
+    user_id: UUID
+    owner_id: UUID
+
+
+def _scope_key(scope: PortalScope, user: UUID) -> dict:
+    return dict(consumer_id=scope.consumer_id, tenant_id=scope.tenant_id, region=scope.region, portal_user_id=user)
+
+
+class PortalSessions:
+    def __init__(self, engine, crypto: AuthCrypto, cipher: CredentialCipher, clock: Clock):
+        self.engine = engine
+        self.crypto = crypto
+        self.cipher = cipher
+        self.clock = clock
+
+    def begin(self, browser: str, return_path: str) -> LoginAttempt:
+        target = urlsplit(return_path)
+        if (
+            not return_path.startswith("/") or return_path.startswith("//")
+            or target.scheme or target.netloc or "\\" in return_path
+            or any(ord(char) < 32 or ord(char) == 127 for char in return_path)
+        ):
+            raise AuthError("invalid_token")
+        digest = self._digest(browser)
+        state, verifier = self.crypto.new_token(), self.crypto.new_token()
+        now = self.clock()
+        with unit_of_work(self.engine) as db:
+            db.execute(insert(PortalBrowser).values(
+                digest=digest, generation=uuid4(), retain_until=now + timedelta(days=1)
+            ).on_conflict_do_nothing())
+            binding = db.get(PortalBrowser, digest, with_for_update=True)
+            binding.generation = uuid4()
+            binding.retain_until = now + timedelta(days=1)
+            db.add(PortalAttempt(
+                state_digest=self.crypto.digest(state),
+                browser_digest=digest,
+                generation=binding.generation,
+                verifier=verifier,
+                return_path=return_path,
+                expires_at=now + timedelta(minutes=5),
+            ))
+        return LoginAttempt(state, b64(hashlib.sha256(verifier.encode("ascii")).digest()))
+
+    def consume(self, browser: str, state: str) -> ConsumedAttempt:
+        browser_digest, state_digest = self._digest(browser), self._digest(state)
+        with unit_of_work(self.engine) as db:
+            binding = db.get(PortalBrowser, browser_digest, with_for_update=True)
+            if binding is None:
+                raise AuthError("invalid_token")
+            attempt = db.scalar(delete(PortalAttempt).where(
+                PortalAttempt.state_digest == state_digest,
+                PortalAttempt.browser_digest == browser_digest,
+                PortalAttempt.generation == binding.generation,
+                PortalAttempt.expires_at > self.clock(),
+            ).returning(PortalAttempt))
+            if attempt is None:
+                raise AuthError("invalid_token")
+            return ConsumedAttempt(browser_digest, attempt.generation, attempt.verifier, attempt.return_path, attempt.expires_at)
+
+    def owner_for(self, scope: PortalScope, portal_user: UUID) -> LocalOwner:
+        with unit_of_work(self.engine) as db:
+            return self._owner_for(db, _scope_key(scope, portal_user))
+
+    def _owner_for(self, db, key: dict) -> LocalOwner:
+        db.execute(insert(PortalPolicyFloor).values(**key, revision=0).on_conflict_do_nothing())
+        db.get(PortalPolicyFloor, key, with_for_update=True)
+        mapping = db.get(PortalUser, key)
+        if mapping is not None:
+            user = db.get(User, mapping.user_id)
+            return LocalOwner(user.id, user.owner_id)
+        owner = Owner(id=uuid4(), kind="user")
+        db.add(owner)
+        db.flush()
+        user = User(id=uuid4(), owner_id=owner.id)
+        db.add(user)
+        db.flush()
+        db.add(PortalUser(**key, user_id=user.id))
+        return LocalOwner(user.id, owner.id)
+
+    def observe_revision(self, scope: PortalScope, portal_user: UUID, revision: int) -> bool:
+        with unit_of_work(self.engine) as db:
+            floor = insert(PortalPolicyFloor).values(**_scope_key(scope, portal_user), revision=revision)
+            accepted = db.scalar(floor.on_conflict_do_update(
+                index_elements=list(PortalPolicyFloor.__table__.primary_key.columns),
+                set_={"revision": floor.excluded.revision},
+                where=PortalPolicyFloor.revision <= floor.excluded.revision,
+            ).returning(PortalPolicyFloor.revision))
+        return accepted is not None
+
+    def install(
+        self, attempt: ConsumedAttempt, scope: PortalScope, portal_user: UUID,
+        token: str, deadline: datetime, revision: int | None = None,
+    ) -> IssuedSession:
+        raw = self.crypto.new_token()
+        csrf = self.crypto.session_csrf(raw)
+        session_id = uuid4()
+        with unit_of_work(self.engine) as db:
+            binding = db.get(PortalBrowser, attempt.browser_digest, with_for_update=True)
+            now = self.clock()
+            if binding is None or binding.generation != attempt.generation or now >= attempt.expires_at:
+                raise AuthError("invalid_token")
+            if now >= deadline:
+                raise AuthError("portal_expired")
+            key = _scope_key(scope, portal_user)
+            owner = self._owner_for(db, key)
+            if revision is not None and db.get(PortalPolicyFloor, key).revision > revision:
+                raise AuthError("service_unavailable")
+            self._retire_browser_session(db, binding.digest)
+            binding.generation = uuid4()
+            binding.retain_until = max(binding.retain_until, deadline)
+            db.add(AuthSession(
+                id=session_id, user_id=owner.user_id, kind="web", token_digest=self.crypto.digest(raw),
+                csrf_digest=self.crypto.digest(csrf), expires_at=deadline,
+            ))
+            db.flush()
+            db.add(PortalCredential(
+                session_id=session_id, browser_digest=binding.digest, generation=binding.generation,
+                key_id=self.cipher.key_id, ciphertext=self.cipher.seal(token, session_id.bytes),
+                hard_deadline=deadline,
+            ))
+        principal = Principal(owner.user_id, owner.owner_id, session_id, "web", None, True)
+        return IssuedSession(principal, raw, csrf, deadline)
+
+    def resolve(self, raw: str, portal: PortalPort) -> IssuedSession:
+        if not TOKEN_PATTERN.fullmatch(raw):
+            raise AuthError("unauthenticated")
+        with unit_of_work(self.engine) as db:
+            row = db.execute(select(AuthSession, PortalCredential, PortalUser, User).join(
+                PortalCredential, PortalCredential.session_id == AuthSession.id
+            ).join(PortalUser, PortalUser.user_id == AuthSession.user_id).join(
+                User, User.id == AuthSession.user_id
+            ).where(AuthSession.token_digest == self.crypto.digest(raw))).one_or_none()
+        if row is None:
+            raise AuthError("unauthenticated")
+        session, credential, mapping, user = row
+        if session.revoked_at is not None:
+            raise AuthError("portal_revoked")
+        if session.expires_at <= self.clock():
+            raise AuthError("portal_expired")
+        scope = PortalScope(mapping.consumer_id, mapping.tenant_id, mapping.region)
+        token = self.cipher.open(credential.key_id, credential.ciphertext, session.id.bytes)
+        try:
+            verified = portal.introspect(token, mapping.portal_user_id)
+        except PortalExpired:
+            self._expire(session.id)
+            raise AuthError("portal_expired") from None
+        except PortalRevoked:
+            self._expire(session.id)
+            raise AuthError("portal_revoked") from None
+        except PortalUnavailable:
+            raise AuthError("service_unavailable") from None
+        if verified.scope != scope or verified.user_id != mapping.portal_user_id:
+            raise AuthError("service_unavailable")
+        revision = verified.consumer_policy_revision
+        if not self.observe_revision(scope, mapping.portal_user_id, revision):
+            raise AuthError("service_unavailable")
+        with unit_of_work(self.engine) as db:
+            floor = db.get(PortalPolicyFloor, _scope_key(scope, mapping.portal_user_id), with_for_update=True)
+            current = db.get(AuthSession, session.id, with_for_update=True)
+            if floor.revision > revision:
+                raise AuthError("service_unavailable")
+            if current is None or current.revoked_at is not None:
+                raise AuthError("portal_revoked")
+            deadline = min(current.expires_at, verified.valid_until, credential.hard_deadline)
+            current.expires_at = deadline
+        if deadline <= self.clock():
+            raise AuthError("portal_expired")
+        principal = Principal(user.id, user.owner_id, session.id, "web", None, True)
+        return IssuedSession(principal, raw, self.crypto.session_csrf(raw), deadline)
+
+    def logout(self, browser: str) -> None:
+        digest = self._digest(browser)
+        with unit_of_work(self.engine) as db:
+            binding = db.get(PortalBrowser, digest, with_for_update=True)
+            if binding is not None:
+                binding.generation = uuid4()
+                self._retire_browser_session(db, digest)
+                db.execute(delete(PortalAttempt).where(PortalAttempt.browser_digest == digest))
+
+    def cleanup(self, limit: int = 100) -> None:
+        now = self.clock()
+        with unit_of_work(self.engine) as db:
+            for model, key, deadline in (
+                (PortalAttempt, PortalAttempt.state_digest, PortalAttempt.expires_at),
+                (PortalCredential, PortalCredential.session_id, PortalCredential.hard_deadline),
+                (PortalBrowser, PortalBrowser.digest, PortalBrowser.retain_until),
+            ):
+                expired = select(key).where(deadline <= now).order_by(deadline).limit(limit).with_for_update(skip_locked=True)
+                db.execute(delete(model).where(key.in_(expired)))
+
+    def _expire(self, session_id: UUID) -> None:
+        with unit_of_work(self.engine) as db:
+            session = db.get(AuthSession, session_id, with_for_update=True)
+            if session is not None:
+                session.revoked_at = self.clock()
+                db.execute(delete(PortalCredential).where(PortalCredential.session_id == session_id))
+
+    def _retire_browser_session(self, db, browser_digest: str) -> None:
+        old = db.scalar(select(PortalCredential.session_id).where(
+            PortalCredential.browser_digest == browser_digest
+        ))
+        if old is not None:
+            db.execute(delete(AuthSession).where(AuthSession.id == old))
+
+    def _digest(self, raw: str) -> str:
+        if not TOKEN_PATTERN.fullmatch(raw):
+            raise AuthError("invalid_token")
+        return self.crypto.digest(raw)
