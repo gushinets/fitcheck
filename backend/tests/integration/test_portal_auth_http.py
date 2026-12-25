@@ -156,3 +156,18 @@ def test_stale_session_proof_cannot_read_the_next_account(website):
     response = client.get("/v1/me", headers={"X-CSRF-Token": previous["csrfToken"]})
     assert response.status_code == 409 and response.json()["error"]["code"] == "session_changed"
     assert client.get("/v1/auth/session").json()["user"]["id"] != previous["user"]["id"]
+
+
+def test_start_only_sets_a_fresh_browser_cookie(website):
+    client, _ = website
+    csrf = client.get("/v1/auth/csrf", headers=ORIGIN).json()["csrfToken"]
+    headers = ORIGIN | {"X-CSRF-Token": csrf}
+    body = {"returnPath": "/"}
+    first = client.post("/v1/auth/portal/start", headers=headers, json=body)
+    assert first.status_code == 200
+    assert "__Host-fitcheck_portal_browser=" in first.headers["set-cookie"]
+    second = client.post("/v1/auth/portal/start", headers=headers, json=body)
+    assert second.status_code == 200
+    assert "set-cookie" not in second.headers
+    state = parse_qs(urlsplit(second.json()["authorizeUrl"]).query)["state"][0]
+    assert exchange(client, state).status_code == 200

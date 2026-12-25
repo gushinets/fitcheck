@@ -46,13 +46,13 @@ def start(body: r.PortalStartRequest, request: Request):
     runtime.portal_sessions.cleanup()
     name = browser_cookie(runtime.settings)
     browser = request.cookies.get(name, "")
-    if not TOKEN_PATTERN.fullmatch(browser):
-        browser = runtime.crypto.new_token()
-    attempt = runtime.portal_sessions.begin(browser, body.return_path)
+    fresh_browser = None if TOKEN_PATTERN.fullmatch(browser) else runtime.crypto.new_token()
+    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path)
     response = JSONResponse(r.PortalStartResource(
         authorizeUrl=runtime.portal.begin(attempt.state, attempt.challenge)
     ).model_dump())
-    response.set_cookie(name, browser, max_age=86400, **cookie_options(runtime.settings))
+    if fresh_browser is not None:
+        response.set_cookie(name, fresh_browser, max_age=86400, **cookie_options(runtime.settings))
     return response
 
 

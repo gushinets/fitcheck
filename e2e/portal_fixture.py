@@ -15,7 +15,7 @@ from fitcheck_backend.storage.base import utcnow
 
 def install_portal_fixture(app, runtime):
     launch = runtime.portal
-    pending, delegated = {}, {}
+    launches, pending, delegated = {}, {}, {}
     lock = Lock()
 
     def identity(owner):
@@ -24,6 +24,10 @@ def install_portal_fixture(app, runtime):
 
     class PortalFixture:
         def begin(self, state, challenge):
+            code = AuthCrypto.new_token()
+            callback = f"http://127.0.0.1:38153/auth/portal/callback#code={code}&state={state}"
+            with lock:
+                launches[state] = (code, challenge, callback)
             return launch.begin(state, challenge)
 
         def exchange(self, code, verifier):
@@ -55,11 +59,13 @@ def install_portal_fixture(app, runtime):
     def authorize(consumer_id: str, state: str, code_challenge: str, code_challenge_method: str, fixture_user: str):
         if consumer_id != "fitcheck-e2e" or code_challenge_method != "S256":
             raise HTTPException(400)
-        code = AuthCrypto.new_token()
         with lock:
-            pending[code] = (code_challenge, uuid5(NAMESPACE_URL, "fitcheck-e2e:" + fixture_user))
-        fragment = f"code={code}&state={state}"
+            issued = launches.get(state)
+            if issued is None or issued[1] != code_challenge:
+                raise HTTPException(400)
+            code, challenge, callback = launches.pop(state)
+            pending[code] = (challenge, uuid5(NAMESPACE_URL, "fitcheck-e2e:" + fixture_user))
         return RedirectResponse(
-            f"http://127.0.0.1:38153/auth/portal/callback#{fragment}",
+            callback,
             headers={"Cache-Control": "no-store"},
         )
