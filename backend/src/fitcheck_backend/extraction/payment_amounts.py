@@ -316,10 +316,11 @@ class SourceNumbers:
                         continue
                 # Compact range notation is a hard lexical link; a word
                 # after its upper literal must never make that link optional.
+                complete_left = self.groups[i - 1] != i - 1
                 compact = (
                     # A compact pair is mandatory; an additional uncited
                     # quantity must not grow it into a three-bound range.
-                    self.groups[i - 1] == i - 1
+                    not complete_left
                     and separator.text in "-–—"
                     and not source[separator.start - 1].isspace()
                     and not source[separator.end].isspace()
@@ -342,7 +343,9 @@ class SourceNumbers:
                 # with the supplied proof. Newlines do not change unit identity.
                 if (
                     not (compact or currency_prefixed or selected)
-                    and self._unproven_unit_follows(i, unit_tokens)
+                    and self._unproven_unit_follows(
+                        i, unit_tokens, allow_range=complete_left
+                    )
                 ):
                     continue
                 self.groups[i] = self.groups[i - 1]
@@ -370,30 +373,46 @@ class SourceNumbers:
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
 
-    def _unproven_unit_follows(self, index, cited_units):
-        number = self.numbers[index]
-        end = self.attachment_ends[index]
-        following = self.token_positions[(number.start, number.end)] + 1
-        following += end > number.end
-        if following >= len(self.tokens):
-            return False
-        unit = self.tokens[following]
-        if (
-            unit.text in WORD_HYPHENS
-            and unit.start == end
-            and following + 1 < len(self.tokens)
-            and self.tokens[following + 1].start == unit.end
-        ):
-            unit = self.tokens[following + 1]
-        elif self.nonspace[end] != self.nonspace[unit.start]:
-            return False
-        return unit.text == "%" or (
-            unit.kind == "word"
-            and not formal_unit(unit)
-            and (unit.start, unit.end) not in cited_units
-            and (unit.start, unit.end) not in self.currency_words
-            and not CONNECTOR.fullmatch(unit.text)
-        )
+    def _unproven_unit_follows(self, index, cited_units, *, allow_range=False):
+        # After a complete pair, a separate quantity can itself be a range.
+        # Inspect at most two endpoints without interpreting the unit's meaning.
+        endpoints = (index, index + 1) if allow_range else (index,)
+        for endpoint in endpoints:
+            if endpoint >= len(self.numbers):
+                return False
+            number = self.numbers[endpoint]
+            end = self.attachment_ends[endpoint]
+            following = self.token_positions[(number.start, number.end)] + 1
+            following += end > number.end
+            if following >= len(self.tokens):
+                return False
+            unit = self.tokens[following]
+            if allow_range and endpoint == index and index + 1 < len(self.numbers):
+                other = self.numbers[index + 1]
+                # Adjacent operator/number tokens exclude an intervening
+                # currency prefix; known currency suffixes stay formal below.
+                if (
+                    CONNECTOR.fullmatch(unit.text)
+                    and following + 1 == self.token_positions[(other.start, other.end)]
+                ):
+                    continue
+            if (
+                unit.text in WORD_HYPHENS
+                and unit.start == end
+                and following + 1 < len(self.tokens)
+                and self.tokens[following + 1].start == unit.end
+            ):
+                unit = self.tokens[following + 1]
+            elif self.nonspace[end] != self.nonspace[unit.start]:
+                return False
+            return unit.text == "%" or (
+                unit.kind == "word"
+                and not formal_unit(unit)
+                and (unit.start, unit.end) not in cited_units
+                and (unit.start, unit.end) not in self.currency_words
+                and not CONNECTOR.fullmatch(unit.text)
+            )
+        return False
 
     def _negative_prefix(self, position):
         boundary = self.tokens[position].start

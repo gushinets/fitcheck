@@ -101,7 +101,7 @@ def stability_cases():
 
 
 def review_regression_cases():
-    """Two confirmed findings after fb19c79; the original 15-case gate is unchanged."""
+    """Confirmed review inputs after fb19c79; the original 15-case gate is unchanged."""
     return [
         dict(
             id=case_id,
@@ -121,6 +121,12 @@ def review_regression_cases():
             ),
         )
         for case_id, source, currency, unit in [
+            (
+                "review-quantity-range",
+                "Fixed budget: $500–$800 — 2–3 weeks to deliver the project.",
+                "USD",
+                "$",
+            ),
             (
                 "review-unspaced-quantity",
                 "Fixed budget: €500–€800—2-week delivery required.",

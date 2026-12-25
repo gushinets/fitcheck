@@ -94,3 +94,34 @@ def test_confirmed_review_inputs_publish_with_one_supplied_reply(case):
     assert result.get("budgetCurrency") == currency
     assert len(adapter.calls) == 1
     assert all(row["state"] == "succeeded" for row in ledger.rows.values())
+
+
+def test_quantity_range_does_not_extend_a_complete_monetary_range():
+    source = "Fixed budget: $500–$800 — 2–3 weeks to deliver the project."
+    check(
+        source,
+        proof_payment(
+            source, "$500–$800", ["500", "800"], maximum=800, currency_tokens=("$", "$")
+        ),
+    )
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+@pytest.mark.parametrize(
+    "extra", ["2–3 EUR for implementation.", "2–€3 for implementation."]
+)
+def test_lookahead_cannot_silently_discard_an_explicit_monetary_range(extra):
+    source = f"Fixed budget: €500–€800 — {extra}"
+    with pytest.raises(ValueError):
+        check(
+            source,
+            proof_payment(
+                source,
+                "€500–€800",
+                ["500", "800"],
+                maximum=800,
+                currency="EUR",
+                currency_tokens=("€", "€"),
+            ),
+        )
