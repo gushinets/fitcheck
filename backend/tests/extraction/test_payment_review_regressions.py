@@ -128,6 +128,11 @@ def test_lookahead_cannot_silently_discard_an_explicit_monetary_range(extra):
         )
 
 
+def test_unspaced_quantity_range_does_not_extend_a_single_fixed_budget():
+    source = "Fixed budget: $500—2–3 weeks to deliver the project."
+    check(source, proof_payment(source, "$500", ["500"]))
+
+
 def test_quantity_range_does_not_extend_a_single_fixed_budget():
     source = "Fixed budget: $500 — 2–3 weeks to deliver the project."
     check(source, proof_payment(source, "$500", ["500"]))
@@ -138,6 +143,7 @@ def test_quantity_range_does_not_extend_a_single_fixed_budget():
     [
         ("$5–10k", 5000, 10000, [0, 0], ("$",)),
         ("$500 — $800", 500, 800, None, ("$", "$")),
+        ("$500—800", 500, 800, None, ("$",)),
     ],
 )
 def test_single_amount_lookahead_preserves_mandatory_money_bounds(

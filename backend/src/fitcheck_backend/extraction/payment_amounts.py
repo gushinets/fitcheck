@@ -314,8 +314,9 @@ class SourceNumbers:
                         selected_range[0] <= a.start and b.end <= selected_range[1]
                     ):
                         continue
-                # Compact range notation is a hard lexical link; a word
-                # after its upper literal must never make that link optional.
+                # A word after a compact two-bound pair cannot make its
+                # upper bound optional. A following two-bound quantity may
+                # instead start after the separator, even without whitespace.
                 complete_left = self.groups[i - 1] != i - 1
                 compact = (
                     # A compact pair is mandatory; an additional uncited
@@ -341,11 +342,10 @@ class SourceNumbers:
                 )
                 # Across an otherwise ambiguous separator, association stays
                 # with the supplied proof. Newlines do not change unit identity.
-                if (
-                    not (compact or currency_prefixed or selected)
-                    and self._unproven_unit_follows(i, unit_tokens)
-                ):
-                    continue
+                if not (currency_prefixed or selected):
+                    quantity_size = self._uncited_quantity_size(i, unit_tokens)
+                    if quantity_size and (not compact or quantity_size == 2):
+                        continue
                 self.groups[i] = self.groups[i - 1]
                 # Parentheses may group positive endpoints around a binary
                 # dash; another operator before that dash makes it unary.
@@ -371,18 +371,19 @@ class SourceNumbers:
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
 
-    def _unproven_unit_follows(self, index, cited_units):
-        # After any monetary amount, a separate quantity can itself be a range.
-        # Inspect at most two endpoints without interpreting the unit's meaning.
+    def _uncited_quantity_size(self, index, cited_units):
+        # Return 0, 1 or 2 bounds followed by an uncited unit. Keeping the
+        # arity lets a compact monetary pair stay mandatory while a separate
+        # quantity range can begin after it. No unit meaning is interpreted.
         for endpoint in (index, index + 1):
             if endpoint >= len(self.numbers):
-                return False
+                return 0
             number = self.numbers[endpoint]
             end = self.attachment_ends[endpoint]
             following = self.token_positions[(number.start, number.end)] + 1
             following += end > number.end
             if following >= len(self.tokens):
-                return False
+                return 0
             unit = self.tokens[following]
             if endpoint == index and index + 1 < len(self.numbers):
                 other = self.numbers[index + 1]
@@ -401,15 +402,16 @@ class SourceNumbers:
             ):
                 unit = self.tokens[following + 1]
             elif self.nonspace[end] != self.nonspace[unit.start]:
-                return False
-            return unit.text == "%" or (
+                return 0
+            uncited = unit.text == "%" or (
                 unit.kind == "word"
                 and not formal_unit(unit)
                 and (unit.start, unit.end) not in cited_units
                 and (unit.start, unit.end) not in self.currency_words
                 and not CONNECTOR.fullmatch(unit.text)
             )
-        return False
+            return endpoint - index + 1 if uncited else 0
+        return 0
 
     def _negative_prefix(self, position):
         boundary = self.tokens[position].start

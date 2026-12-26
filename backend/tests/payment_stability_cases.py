@@ -126,6 +126,13 @@ def review_regression_cases():
         )
         for case_id, source, currency, unit, maximum in [
             (
+                "review-single-budget-unspaced-quantity-range",
+                "Fixed budget: $500—2–3 weeks to deliver the project.",
+                "USD",
+                "$",
+                None,
+            ),
+            (
                 "review-single-budget-quantity-range",
                 "Fixed budget: $500 — 2–3 weeks to deliver the project.",
                 "USD",
