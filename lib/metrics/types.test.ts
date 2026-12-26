@@ -3,7 +3,11 @@ import { validateClientEvent, clientPropertySchemas } from './types'
 const event = (name: string, properties: unknown) => ({ eventId: crypto.randomUUID(), name, schemaVersion: 1, occurredAt: new Date().toISOString(), properties })
 describe('client registry', () => {
   it('matches every client event and rejects unknown facts, properties and malformed context', () => {
-    expect(Object.keys(clientPropertySchemas)).toHaveLength(16)
+    expect(Object.keys(clientPropertySchemas)).toHaveLength(18)
+    for (const name of ['guest_started', 'registration_handoff']) {
+      expect(validateClientEvent(event(name, { locale: 'ru' }))?.name).toBe(name)
+      expect(validateClientEvent(event(name, { email: 'private@example.test' }))).toBeNull()
+    }
     expect(validateClientEvent(event('analysis_finished', {}))).toBeNull()
     expect(validateClientEvent(event('page_viewed', { campaign: 'raw?secret=1' }))).toBeNull()
     expect(validateClientEvent(event('page_viewed', { locale: 'de' }))).toBeNull()
