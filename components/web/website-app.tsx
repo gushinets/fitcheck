@@ -105,6 +105,7 @@ export function WebsiteApp({
   const [snapshot, setSnapshot] = useState<WebsiteSnapshot>(emptySnapshot)
   const [initialized, setInitialized] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [logoutPending, setLogoutPending] = useState(() => server?.logoutNeedsRetry?.() ?? false)
   const [authError, setAuthError] = useState<string | null>(null)
   const [view, setView] = useState<WebView>("analyze")
   const [analysisStep, setAnalysisStep] = useState<"source" | "review" | "analyzing" | "result">("source")
@@ -238,6 +239,8 @@ export function WebsiteApp({
   }
 
   async function signOut() {
+    setLogoutPending(true)
+    setBusy(true)
     const logout = store.signOut()
     observationGeneration.current++
     taskGeneration.current++
@@ -245,7 +248,10 @@ export function WebsiteApp({
     resumed.current = false
     setSnapshot(emptySnapshot); setDraft(null); setActiveEntry(null); setAnalysisStep("source"); setView("analyze")
     setDemo(false)
-    await logout
+    try {
+      await logout
+      setLogoutPending(false)
+    } finally { setBusy(false) }
   }
 
   async function createAccount(input: {
@@ -580,6 +586,15 @@ export function WebsiteApp({
     return <main className="grid min-h-svh place-items-center p-4"><LoadingState label={copy.loading} /></main>
   }
 
+  if (logoutPending) {
+    return <main className="grid min-h-svh place-items-center p-4">
+      <section className="glass-panel grid w-full max-w-md gap-4 rounded-3xl p-6">
+        {globalError ? <p role="alert">{globalError}</p> : null}
+        <Button disabled={busy} onClick={() => void guarded(signOut)}>{busy ? copy.loading : copy.signOut}</Button>
+      </section>
+    </main>
+  }
+
   if (!snapshot.user) {
     if (server && guestEnabled && demo) return <DemoAnalysis server={server} locale={locale} observe={observe} onAccount={() => { setDemo(false) }} />
     if (server) return (
@@ -589,9 +604,18 @@ export function WebsiteApp({
           {globalError ? <p role="alert">{globalError}</p> : null}
           <Button variant={guestEnabled ? "outline" : "default"} disabled={busy} onClick={() => {
             setBusy(true)
-            void guarded(async () => { window.location.assign(await server.startPortalSignIn(locale)) }).finally(() => setBusy(false))
+            void guarded(async () => {
+              const target = await server.startPortalSignIn(locale)
+              observe("registration_handoff", { locale })
+              const delivery = metrics.current?.flush()
+              if (delivery) await Promise.race([delivery, new Promise(resolve => setTimeout(resolve, 750))])
+              window.location.assign(target)
+            }).finally(() => setBusy(false))
           }}>{locale === "ru" ? "Войти через Payment Portal" : "Continue with Payment Portal"}</Button>
-          {guestEnabled && !globalError ? <Button onClick={() => setDemo(true)}>{copy.tryDemo}</Button> : null}
+          {guestEnabled && !globalError ? <Button onClick={() => {
+            observe("guest_started", { locale })
+            setDemo(true)
+          }}>{copy.tryDemo}</Button> : null}
           <LanguageSwitch locale={locale} label={copy.language} onChange={changeLocale} />
         </section>
       </main>
@@ -607,7 +631,7 @@ export function WebsiteApp({
 
   return (
     <AppShell user={snapshot.user} locale={locale} copy={copy} activeView={view} onNavigate={navigate} onLocaleChange={value => guarded(() => changeLocale(value))} onSignOut={() => guarded(signOut)}>
-      {globalError ? <div role="alert" className="error-notice mb-4 space-y-3 text-sm">{globalError}<Button variant="outline" onClick={() => guarded(async () => { await refresh(); if (server?.hasPendingAnalysis()) { const result = await server.resumeAnalysis(); if (result) { setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze") } } })}>{copy.retry}</Button>{server?.hasPendingAnalysis() ? <Button variant="outline" onClick={() => { server.forgetPendingAnalysis(); setGlobalError(null) }}>{locale === "ru" ? "РќР°С‡Р°С‚СЊ РЅРѕРІС‹Р№ Р°РЅР°Р»РёР·" : "Start a new analysis"}</Button> : null}</div> : null}
+      {globalError ? <div role="alert" className="error-notice mb-4 space-y-3 text-sm">{globalError}<Button variant="outline" onClick={() => guarded(async () => { await refresh(); if (server?.hasPendingAnalysis()) { const result = await server.resumeAnalysis(); if (result) { setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze") } } })}>{copy.retry}</Button>{server?.hasPendingAnalysis() ? <Button variant="outline" onClick={() => { server.forgetPendingAnalysis(); setGlobalError(null) }}>{locale === "ru" ? "Начать новый анализ" : "Start a new analysis"}</Button> : null}</div> : null}
       {content()}
     </AppShell>
   )

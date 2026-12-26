@@ -39,12 +39,17 @@ class MetricsCollector:
                     if adjusted:
                         event.occurred_at = received
                     if event.name == 'page_viewed':
-                        first = session.scalar(select(MetricJournal).where(
-                            MetricJournal.subject_kind=='visitor', MetricJournal.subject_id==event.subject_id,
-                            MetricJournal.environment==self.settings.metrics_environment,
-                            MetricJournal.name=='page_viewed').order_by(MetricJournal.received_at, MetricJournal.event_id).limit(1))
-                        if first is not None and first.properties.get('entryVariant') is not None:
-                            event.properties['entryVariant'] = first.properties['entryVariant']
+                        pages = select(MetricJournal).where(
+                            MetricJournal.subject_kind == 'visitor', MetricJournal.subject_id == event.subject_id,
+                            MetricJournal.environment == self.settings.metrics_environment,
+                            MetricJournal.name == 'page_viewed',
+                        ).order_by(MetricJournal.received_at, MetricJournal.event_id)
+                        first = session.scalar(pages.limit(1))
+                        first_variant = session.scalar(pages.with_only_columns(
+                            MetricJournal.properties['entryVariant'].as_string()
+                        ).where(MetricJournal.properties['entryVariant'].as_string().is_not(None)).limit(1))
+                        if first_variant is not None:
+                            event.properties['entryVariant'] = first_variant
                         campaign = event.properties.get('campaign')
                         event.properties['campaign'] = (first.properties['campaign'] if first else
                             'direct' if campaign is None else campaign if campaign in {'direct', 'other'} or campaign in self.settings.metrics_campaign_codes else 'other')

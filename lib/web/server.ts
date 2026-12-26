@@ -15,6 +15,7 @@ export class WebsiteServerError extends Error {
 }
 const storage = () => typeof window === "undefined" ? undefined : window.localStorage
 const guestStorage = () => typeof window === "undefined" ? undefined : window.sessionStorage
+const LOGOUT_PENDING = "fitcheck.logout-pending"
 const DEMO_RESULT = "fitcheck.demo-result"
 function demoReceipt(value?: string | null): string | null {
   try {
@@ -37,6 +38,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   let locale: Locale = "en"
   let generation = 0
   let pendingGeneration = 0
+  let pendingLogout: { key: string; proof: string | null } | null = null
   const delay = config.delay ?? (() => new Promise<void>(resolve => setTimeout(resolve, 1500)))
   async function request<T>(path: string, schema: z.ZodType<T>, method = "GET", body?: unknown, extra?: Record<string, string>) {
     const started = generation
@@ -46,13 +48,27 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return value
     } catch (error) {
       if (started !== generation) throw new WebsiteServerError("session_changed")
+      if (user && error instanceof BackendApiError && error.code === "portal_revoked") {
+        write(pendingKey(), null)
+        write("fitcheck.auth-change", crypto.randomUUID())
+      }
       if (user && error instanceof BackendApiError && (error.status === 401 || error.code === "session_changed")) {
-        if (error.code === "portal_revoked" || error.code === "session_changed") write(pendingKey(), null)
+        if (error.code === "session_changed") write(pendingKey(), null)
         reset()
         if (typeof window !== "undefined") window.dispatchEvent(new Event("fitcheck:session-ended"))
       }
       throw error
     }
+  }
+  function logoutNeedsRetry() {
+    try { return Boolean(pendingLogout || guestStorage()?.getItem(LOGOUT_PENDING)) }
+    catch { return Boolean(pendingLogout) }
+  }
+  function markLogout(key: string | null) {
+    try {
+      if (key === null) guestStorage()?.removeItem(LOGOUT_PENDING)
+      else guestStorage()?.setItem(LOGOUT_PENDING, key)
+    } catch { /* The in-memory retry remains active. */ }
   }
   const pendingKey = () => `fitcheck.pending-analysis.${user?.id ?? "guest"}`
   function reset() { generation++; csrf = null; user = null; revision = null }
@@ -175,6 +191,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     createUser: retiredAuth,
     authenticate: retiredAuth,
     async loadSnapshot(historyFilters) {
+      if (logoutNeedsRetry()) return empty()
       let started = generation
       let session
       try { session = await request("v1/auth/session", s.sessionSchema) } catch (error) {
@@ -191,7 +208,6 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       if (!user!.emailVerified) return { ...empty(), user }
       const entryLocale = typeof window === "undefined" ? null : new URLSearchParams(location.search).get("entryLocale")
       if (entryLocale === "en" || entryLocale === "ru") {
-        await request("v1/preferences", s.preferencesSchema, "PUT", { locale: entryLocale })
         const url = new URL(location.href)
         url.searchParams.delete("entryLocale")
         history.replaceState(null, "", url)
@@ -210,11 +226,32 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return { user, profile: profile?.profile ?? null, preferences: { userId: user!.id, ...preferences }, draft: draft(savedDraft), ...page }
     },
     async signOut() {
-      const key = pendingKey()
-      const proof = csrf ?? (await bootstrap()).csrfToken
-      reset()
-      await request("v1/auth/logout", voidSchema, "POST", undefined, { "X-CSRF-Token": proof })
-      write(key, null)
+      if (!pendingLogout) {
+        let key = pendingKey()
+        try { key = guestStorage()?.getItem(LOGOUT_PENDING) ?? key } catch { /* Use the current owner. */ }
+        pendingLogout = { key, proof: csrf }
+        markLogout(key)
+        reset()
+      }
+      const attempt = pendingLogout
+      if (!attempt.proof) {
+        try {
+          attempt.proof = (await request("v1/auth/session", s.sessionSchema)).csrfToken
+        } catch (error) {
+          if (!(error instanceof BackendApiError && error.status === 401)) throw error
+          attempt.proof = (await bootstrap()).csrfToken
+        }
+      }
+      const logout = (proof: string) => request("v1/auth/logout", voidSchema, "POST", undefined, { "X-CSRF-Token": proof })
+      try { await logout(attempt.proof) }
+      catch (error) {
+        if (!(error instanceof BackendApiError && error.status === 403)) throw error
+        // The previous request may have ended the session and cleared the cookie.
+        await logout((await bootstrap()).csrfToken)
+      }
+      write(attempt.key, null)
+      pendingLogout = null
+      markLogout(null)
       demoReceipt(null)
       guestStorage()?.removeItem("fitcheck.guest-csrf")
       guestStorage()?.removeItem("fitcheck.claim-key")
@@ -254,6 +291,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   return {
     repository, api,
     startPortalSignIn,
+    logoutNeedsRetry,
     invalidateSession() { reset() },
     authConfig: () => client.request("v1/auth/config", {
       validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),

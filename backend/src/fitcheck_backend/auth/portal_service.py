@@ -2,16 +2,20 @@
 
 import base64
 import hashlib
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 
+from ..contracts.resources import Preferences
+from ..storage.preferences_repository import save_preferences
 from ..integrations.anytoolai.client import PortalExpired, PortalPort, PortalRevoked, PortalUnavailable
 from ..integrations.anytoolai.contracts import PortalScope
+from ..metrics.identity_proof import VisitorContext
 from ..metrics.lifecycle import append_domain_event, registration_key
 from ..storage.auth_repository import AuthRepository
 from ..storage.database import unit_of_work
@@ -36,6 +40,7 @@ class ConsumedAttempt:
     verifier: str = field(repr=False)
     return_path: str
     expires_at: datetime
+    visitor: VisitorContext | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -56,7 +61,7 @@ class PortalSessions:
         self.clock = clock
         self.metrics_environment = metrics_environment
 
-    def begin(self, browser: str, return_path: str) -> LoginAttempt:
+    def begin(self, browser: str, return_path: str, visitor: VisitorContext | None = None) -> LoginAttempt:
         target = urlsplit(return_path)
         if (
             not return_path.startswith("/") or return_path.startswith("//")
@@ -67,7 +72,16 @@ class PortalSessions:
         digest = self._digest(browser)
         state, verifier = self.crypto.new_token(), self.crypto.new_token()
         state_digest = self.crypto.digest(state)
-        sealed = self.cipher.seal(verifier, self._verifier_context(state_digest))
+        payload = verifier
+        if visitor is not None:
+            payload = json.dumps({
+                "verifier": verifier,
+                "visitor_id": str(visitor.visitor_id),
+                "cookie_issued_at": visitor.cookie_issued_at.isoformat(),
+                "received_at": visitor.received_at.isoformat(),
+                "request_id": str(visitor.request_id),
+            })
+        sealed = self.cipher.seal(payload, self._verifier_context(state_digest))
         now = self.clock()
         with unit_of_work(self.engine) as db:
             db.execute(insert(PortalBrowser).values(
@@ -107,8 +121,18 @@ class PortalSessions:
             sealed = base64.b64decode(encoded, altchars=b"-_", validate=True)
         except ValueError:
             raise AuthError("service_unavailable") from None
-        verifier = self.cipher.open(key_id, sealed, self._verifier_context(state_digest))
-        return ConsumedAttempt(browser_digest, attempt.generation, verifier, attempt.return_path, attempt.expires_at)
+        payload = self.cipher.open(key_id, sealed, self._verifier_context(state_digest))
+        visitor = None
+        if TOKEN_PATTERN.fullmatch(payload):
+            verifier = payload
+        else:
+            data = json.loads(payload)
+            verifier = data["verifier"]
+            visitor = VisitorContext(
+                UUID(data["visitor_id"]), datetime.fromisoformat(data["cookie_issued_at"]),
+                datetime.fromisoformat(data["received_at"]), UUID(data["request_id"]),
+            )
+        return ConsumedAttempt(browser_digest, attempt.generation, verifier, attempt.return_path, attempt.expires_at, visitor)
 
 
     def owner_for(self, scope: PortalScope, portal_user: UUID) -> LocalOwner:
@@ -161,6 +185,9 @@ class PortalSessions:
                 raise AuthError("portal_expired")
             key = _scope_key(scope, portal_user)
             owner, new_account = self._owner_for(db, key)
+            entry_locale = parse_qs(urlsplit(attempt.return_path).query).get("entryLocale")
+            if new_account and entry_locale in (["en"], ["ru"]):
+                save_preferences(db, owner.owner_id, Preferences(locale=entry_locale[0]))
             if revision is not None and db.get(PortalPolicyFloor, key).revision > revision:
                 raise AuthError("service_unavailable")
             self._retire_browser_session(db, binding.digest)

@@ -73,6 +73,7 @@ class JobTerminalProperties(JobProperties, TerminalProperties):
 CLIENT = {
     'page_viewed': PageProperties, 'session_started': EmptyProperties,
     'visible_activity': ActivityProperties,
+    'guest_started': LocaleProperties, 'registration_handoff': LocaleProperties,
     'local_registration_completed': LocaleProperties, 'local_login_completed': LocaleProperties,
     'profile_saved': LocaleProperties, 'vacancy_input_started': InputProperties,
     'extraction_requested': InputProperties, 'analysis_requested': InputProperties,

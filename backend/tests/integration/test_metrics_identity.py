@@ -366,3 +366,21 @@ def test_rearchiving_cannot_restore_concurrently_erased_visitor(identity_http,mo
         archive_sessions(s,[original.auth_session_id],a.clock())
     with unit_of_work(a.engine) as s:
         assert s.get(MetricVisitorBoundary,('test',visitor)) is None
+
+
+def test_handoff_binds_original_visitor_without_callback_cookie(identity_http):
+    a, c, runtime = identity_http
+    visitor = uuid4()
+    csrf = c.get('/v1/auth/csrf', headers={'Origin': WEB}).json()['csrfToken']
+    headers = {'Origin': WEB, 'X-CSRF-Token': csrf}
+    path = '/v1/auth/portal/start'
+    start = c.post(path, headers=headers | {'X-FitCheck-Visitor-Proof': assertion(a, visitor, path)},
+                   json={'returnPath': '/'})
+    assert start.is_success
+    state = parse_qs(urlsplit(start.json()['authorizeUrl']).query)['state'][0]
+    a.now[0] += timedelta(minutes=3)
+    response = c.post('/v1/auth/portal/exchange', headers=headers,
+                      json={'state': state, 'code': runtime.portal.stage('bound')})
+    assert response.is_success
+    [link] = links(a)
+    assert link.visitor_id == visitor

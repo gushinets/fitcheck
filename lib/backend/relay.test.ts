@@ -104,7 +104,7 @@ it('attests an existing visitor only on auth/claim routes and strips caller iden
     return new Headers((upstream.mock.calls.at(-1) as unknown as [string, RequestInit])[1].headers)
   }
   const cookie = `${VISITOR_COOKIE}=${visitor.cookieValue}`
-  for (const path of ['v1/auth/portal/exchange', 'v1/guest-claims']) {
+  for (const path of ['v1/auth/portal/start', 'v1/auth/portal/exchange', 'v1/guest-claims']) {
     const headers = await call(path, cookie)
     const proof = headers.get('x-fitcheck-visitor-proof')!
     expect(proof).toBeTruthy()

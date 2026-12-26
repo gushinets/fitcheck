@@ -1,5 +1,5 @@
 from datetime import datetime, UTC, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, func
@@ -259,3 +259,24 @@ def test_collector_only_monitoring_proves_committed_rows_and_replay(engine):
         assert 'fitcheck_metrics_journal_events{source="website_client",environment="test"} 1' in response.text
         assert 'fitcheck_metrics_journal_observed{source="website_client",environment="test"} 1' in response.text
         assert payload['subjectId'] not in response.text
+
+
+def test_first_entry_variant_survives_older_rows_without_a_variant(metrics, engine):
+    client, _, clock = metrics
+    subject = str(uuid4())
+    events = [
+        event(subjectId=subject, properties={'campaign': 'launch'}),
+        event(subjectId=subject, properties={'entryVariant': 'guest_first'}),
+        event(subjectId=subject, properties={'entryVariant': 'login_first'}),
+    ]
+    for item in events:
+        clock[0] += timedelta(seconds=1)
+        assert send(client, [item]).status_code == 200
+    with engine.connect() as connection:
+        recorded = {
+            event_id: properties
+            for event_id, properties in connection.execute(select(MetricJournal.event_id, MetricJournal.properties))
+        }
+    first, second, third = (recorded[UUID(item['eventId'])] for item in events)
+    assert first['campaign'] == second['campaign'] == third['campaign'] == 'launch'
+    assert second['entryVariant'] == third['entryVariant'] == 'guest_first'

@@ -259,6 +259,7 @@ it('guest demo reuses the existing metrics client and visitor session', async ()
     fireEvent.click(await screen.findByText('analyze'));
     await screen.findByText('result 82');
     expect(metrics.clients).toHaveLength(1);
+    expect(metrics.track).toHaveBeenCalledWith('guest_started', { locale: 'en' });
     expect(metrics.track).toHaveBeenCalledWith('analysis_requested', { flow: 'demo', locale: 'en', inputMode: 'text', requestId: operationId });
     expect(metrics.track).toHaveBeenCalledWith('analysis_result_viewed', expect.objectContaining({ flow: 'demo', resultId }), { operationId });
     expect(JSON.stringify(metrics.track.mock.calls)).not.toMatch(/private|secret|password|description/);

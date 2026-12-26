@@ -1,5 +1,6 @@
 """Payment Portal browser handoff and server-side code exchange."""
 
+from dataclasses import replace
 from math import ceil
 
 from fastapi import APIRouter, Depends, Request
@@ -47,7 +48,7 @@ def start(body: r.PortalStartRequest, request: Request):
     name = browser_cookie(runtime.settings)
     browser = request.cookies.get(name, "")
     fresh_browser = None if TOKEN_PATTERN.fullmatch(browser) else runtime.crypto.new_token()
-    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path)
+    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path, visitor_context(request))
     response = JSONResponse(r.PortalStartResource(
         authorizeUrl=runtime.portal.begin(attempt.state, attempt.challenge)
     ).model_dump())
@@ -62,6 +63,8 @@ def exchange(body: r.PortalExchangeRequest, request: Request):
     runtime = portal_runtime(request)
     runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
     attempt = runtime.portal_sessions.consume(request.cookies.get(browser_cookie(runtime.settings), ""), body.state)
+    visitor = (replace(attempt.visitor, received_at=runtime.clock())
+               if attempt.visitor is not None else visitor_context(request))
     try:
         delegated = runtime.portal.exchange(body.code, attempt.verifier)
         token = delegated.access_token.get_secret_value()
@@ -84,7 +87,7 @@ def exchange(body: r.PortalExchangeRequest, request: Request):
         attempt, verified.scope, verified.user_id, token,
         min(delegated.expires_at, verified.valid_until), revision,
     )
-    runtime.identity.auth(visitor_context(request), issued, "registered" if issued.new_account else "login")
+    runtime.identity.auth(visitor, issued, "registered" if issued.new_account else "login")
     response = JSONResponse(r.PortalExchangeResource(returnPath=attempt.return_path).model_dump())
     ttl = max(0, ceil((issued.expires_at - runtime.clock()).total_seconds()))
     response.set_cookie(cookie_name(runtime.settings), issued.token, max_age=ttl, **cookie_options(runtime.settings))
