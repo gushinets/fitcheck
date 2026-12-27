@@ -61,6 +61,11 @@ def authenticate(fixture,visitor,*,kind='register',email='one@example.com',proof
     return c.get('/v1/auth/session') if outcome.is_success else outcome
 
 
+def session_cookie_name(client):
+    name, = (name for name in client.cookies if name.startswith('__Host-fitcheck_session_'))
+    return name
+
+
 def links(a):
     with unit_of_work(a.engine) as s:return list(s.scalars(select(Link).order_by(Link.occurred_at)))
 
@@ -75,7 +80,7 @@ def test_registration_is_confirmed_once_without_rewriting_visitor(identity_http)
     assert response.status_code==200,response.text
     rows=links(a); assert len(rows)==1 and rows[0].kind=='registered'
     assert rows[0].visitor_id==visitor and rows[0].guest_owner_id is None
-    issued=r.portal_sessions.resolve(c.cookies.get('__Host-fitcheck_session'), r.portal)
+    issued=r.portal_sessions.resolve(c.cookies[session_cookie_name(c)], r.portal)
     from fitcheck_backend.metrics.identity_proof import VisitorContext
     context=VisitorContext(visitor,a.clock()-timedelta(minutes=1),a.clock(),uuid4())
     r.identity.auth(context,issued,'registered')
@@ -173,7 +178,7 @@ def test_visitor_erasure_and_late_auth_cannot_restore_link(identity_http):
     from fitcheck_backend.metrics.identity_proof import VisitorContext
     a,c,r=identity_http; visitor=uuid4()
     assert authenticate(identity_http,visitor).status_code==200
-    issued=r.portal_sessions.resolve(c.cookies.get('__Host-fitcheck_session'), r.portal)
+    issued=r.portal_sessions.resolve(c.cookies[session_cookie_name(c)], r.portal)
     context=VisitorContext(visitor,a.clock()-timedelta(minutes=1),a.clock(),uuid4())
     c.app.state.metrics_collector.delete_visitor(visitor)
     r.identity.auth(context,issued,'registered')
@@ -217,7 +222,7 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
     a,c,_=identity_http; visitor=uuid4()
     authenticate(identity_http,visitor)
     first=links(a)[0]
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     c.cookies.delete('__Host-fitcheck_portal_browser')
     authenticate(identity_http,visitor,email='two@example.com')
     second=links(a)[1]
@@ -229,7 +234,7 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
     with unit_of_work(a.engine) as s:
         result=account_at(identity_snapshot(s,'test',visitor,a.clock()),second.occurred_at)
         assert result.account_owner_id is None and result.reason=='ambiguous_sessions'
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     c.cookies.delete('__Host-fitcheck_portal_browser')
     authenticate(identity_http,visitor,email='three@example.com')
     third=links(a)[2]
@@ -242,7 +247,7 @@ def test_account_erasure_preserves_other_account_and_anonymous_floor(identity_ht
     from fitcheck_backend.storage.metric_identity import MetricVisitorBoundary
     a,c,_=identity_http; visitor=uuid4()
     authenticate(identity_http,visitor); first=links(a)[0]
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='two@example.com'); second=links(a)[1]
     a.now[0]+=timedelta(seconds=2); erased_at=a.clock()
     with unit_of_work(a.engine) as s:delete_owner(s,first.account_owner_id,now=erased_at)
@@ -252,7 +257,7 @@ def test_account_erasure_preserves_other_account_and_anonymous_floor(identity_ht
     with unit_of_work(a.engine) as s:
         assert s.get(MetricVisitorBoundary,('test',visitor)).anonymous_floor>=erased_at
     # A later registration cannot inherit the deleted account's browser history.
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='three@example.com')
     assert links(a)[-1].anonymous_from>=erased_at
 
@@ -310,7 +315,7 @@ def test_erasing_switch_target_cannot_reassign_its_history(identity_http,overlap
     from fitcheck_backend.metrics.identity_queries import identity_snapshot, account_at
     a,c,_=identity_http; visitor=uuid4()
     authenticate(identity_http,visitor); first=links(a)[0]
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='two@example.com'); second=links(a)[1]
     if overlap:
         with unit_of_work(a.engine) as s:
@@ -323,7 +328,7 @@ def test_erasing_switch_target_cannot_reassign_its_history(identity_http,overlap
         assert account_at(snapshot,second.occurred_at).account_owner_id is None
         assert account_at(snapshot,a.clock()).account_owner_id is None
         assert all(row.account_owner_id!=second.account_owner_id for row in snapshot.transitions)
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='three@example.com'); third=links(a)[-1]
     with unit_of_work(a.engine) as s:
         assert account_at(identity_snapshot(s,'test',visitor,a.clock()),third.occurred_at).account_owner_id==third.account_owner_id
