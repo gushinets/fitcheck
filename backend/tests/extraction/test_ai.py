@@ -194,8 +194,8 @@ def test_extra_nonpayment_fields_cannot_trigger_payment_only_fallback():
 
 @pytest.mark.parametrize("corrected", [True, False])
 def test_unparseable_number_uses_bounded_correction_and_unpaid_fallback(corrected):
-    source = "Build a production Python API. Budget: $1,234.567"
-    bad = proof_payment(source, "$1,234.567", ["1,234.567"])
+    source = "Build a production Python API. Budget: $1,23.567"
+    bad = proof_payment(source, "$1,23.567", ["1,23.567"])
     result, ledger, adapter = extract(
         [response(bad), response() if corrected else response(bad)], source
     )

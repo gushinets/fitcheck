@@ -519,3 +519,30 @@ def test_monetary_fraction_limit_preserves_supported_precision_and_grouping(lite
     from decimal import Decimal
     from fitcheck_backend.extraction.payment_amounts import normalized_number
     assert normalized_number(literal) == Decimal(expected)
+
+
+@pytest.mark.parametrize('case', [c for c in __import__('payment_final_cases').grouped_precision_cases() if c['width'] <= 3], ids=lambda c: c['id'])
+def test_grouped_decimals_follow_the_same_supported_precision(case):
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    for key, expected in case['expected'].items():
+        assert result.get(key) == expected
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', [c for c in __import__('payment_final_cases').grouped_precision_cases() if c['width'] == 4], ids=lambda c: c['id'])
+def test_grouped_decimals_cannot_exceed_the_three_digit_limit(case):
+    with pytest.raises(ValueError, match='at most 3 fractional digits'):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())

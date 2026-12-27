@@ -266,10 +266,10 @@ def test_currency_attached_to_scaled_independent_amount_cannot_be_borrowed(other
         check(source, proof_payment(source, "500", ["500"], currency_tokens=("USD",)))
 
 
-@pytest.mark.parametrize("raw", ["1,234.567", "1.234,567"])
+@pytest.mark.parametrize("raw", ["1,23.567", "1.23,567"])
 def test_unparseable_formal_number_raises_controlled_validation_error(raw):
     source = "Build an API. Budget: $" + raw
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Invalid monetary number format"):
         check(source, proof_payment(source, "$" + raw, [raw]))
 
 

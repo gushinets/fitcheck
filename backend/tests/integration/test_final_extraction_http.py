@@ -83,3 +83,9 @@ def test_leading_separator_regression(profile_http, monkeypatch, ai_extraction, 
 def test_decimal_boundary_regression(profile_http, monkeypatch, ai_extraction, mode, case):
     case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').grouped_precision_cases(), ids=lambda c: c['id'])
+def test_grouped_precision_regression(profile_http, monkeypatch, ai_extraction, mode, case):
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

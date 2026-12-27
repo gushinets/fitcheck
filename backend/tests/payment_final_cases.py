@@ -159,3 +159,28 @@ def decimal_boundary_cases():
             expected=expected, expected_attempts=1 if expected else 2,
             prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def grouped_precision_cases():
+    """The same three-digit policy for both established grouping conventions."""
+    rows = []
+    for name, prefix, unit in (
+        ('usd', '1,234.', '$'), ('eur', '1.234,', '€'),
+    ):
+        for width in (2, 3, 4):
+            lower, upper = '0' * (width - 1) + '5', '0' * (width - 1) + '8'
+            numbers = [prefix + lower, prefix + upper]
+            expression = unit + numbers[0] + 'k–' + unit + numbers[1] + 'k'
+            source = f'Fixed budget: {expression}.'
+            # Values are exact for the supported widths; no floating-point arithmetic.
+            minimum, maximum = ((1234050, 1234080) if width == 2 else
+                (1234005, 1234008) if width == 3 else (1234000.5, 1234000.8))
+            currency = 'USD' if name == 'usd' else 'EUR'
+            payment = proof_payment(source, expression, numbers, minimum=minimum,
+                maximum=maximum, currency=currency, currency_tokens=(unit, unit), scales=[0, 1])
+            expected = dict(fixedBudget=minimum, fixedBudgetMax=maximum,
+                budgetCurrency=currency) if width <= 3 else {}
+            rows.append(dict(id=f'review-grouped-precision-{name}-{width}', width=width,
+                source=source, expected=expected, expected_attempts=1 if expected else 2,
+                prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

@@ -78,9 +78,9 @@ def normalized_number(raw):
         # A leading-zero fraction is decimal, even when its three digits also
         # fit the grouping shape. Scales apply only after this normalization.
         compact = compact.replace(",", ".")
-    elif re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", compact):
+    elif re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", compact):
         compact = compact.replace(",", "")
-    elif re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", compact):
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", compact):
         compact = compact.replace(".", "").replace(",", ".")
     else:
         compact = compact.replace(",", ".")
