@@ -189,3 +189,28 @@ def test_logout_proof_is_local_during_portal_cooldown(website):
     }).status_code == 204
     assert portal.inspections == inspections
     assert client.get("/v1/me").status_code == 401
+
+
+def test_stale_logout_does_not_clear_newer_session_cookie(website):
+    from fitcheck_backend.api.portal_auth import browser_cookie
+
+    client, portal = website
+    assert exchange(client, start(client)).status_code == 200
+    first = client.get("/v1/auth/session").json()
+    binding = browser_cookie(client.app.state.settings)
+    old_cookies = "; ".join(
+        f"{name}={client.cookies.get(name)}"
+        for name in (binding, "__Host-fitcheck_session")
+    )
+
+    portal.user = uuid4()
+    assert exchange(client, start(client)).status_code == 200
+    second = client.get("/v1/auth/session").json()
+    assert second["user"]["id"] != first["user"]["id"]
+
+    response = client.post("/v1/auth/logout", headers=ORIGIN | {
+        "Cookie": old_cookies, "X-CSRF-Token": first["csrfToken"],
+    })
+    assert response.status_code == 204
+    assert "set-cookie" not in response.headers
+    assert client.get("/v1/auth/session").json() == second

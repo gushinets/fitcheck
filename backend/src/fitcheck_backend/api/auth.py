@@ -68,10 +68,10 @@ def logout(request: Request):
             raise AuthError('forbidden')
     else:
         validate_bootstrap(request)
-    if runtime.portal_sessions is not None:
-        runtime.portal_sessions.logout(browser, raw)
+    clear_cookie = runtime.portal_sessions is None or runtime.portal_sessions.logout(browser, raw)
     response = Response(status_code=204)
-    response.delete_cookie(cookie_name(settings), **cookie_options(settings))
+    if clear_cookie:
+        response.delete_cookie(cookie_name(settings), **cookie_options(settings))
     return response
 
 
@@ -82,7 +82,8 @@ def delete_me(body: r.PortalDeletionConfirmation, request: Request, principal=De
     validate_account_mutation(request, principal)
     runtime = required_runtime(request)
     runtime.deletion.delete_portal(principal)
-    runtime.portal_sessions.logout(request.cookies.get(browser_cookie(runtime.settings), ''))
+    clear_cookie = runtime.portal_sessions.logout(request.cookies.get(browser_cookie(runtime.settings), ''))
     response = Response(status_code=204)
-    response.delete_cookie(cookie_name(request.app.state.settings), **cookie_options(request.app.state.settings))
+    if clear_cookie:
+        response.delete_cookie(cookie_name(runtime.settings), **cookie_options(runtime.settings))
     return response

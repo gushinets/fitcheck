@@ -298,8 +298,9 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     },
     analyzeVacancy: async input => (await analyze(input)).analysis,
     analyzeVacancyWithContext: input => analyze(input),
-    async suggestSkills(input) {
+    async suggestSkills(input, onAccepted) {
       const admitted = await request("v1/skill-suggestion-jobs", s.admissionSchema, "POST", input, { "Idempotency-Key": crypto.randomUUID() })
+      try { onAccepted?.() } catch { /* Telemetry cannot prevent suggestions. */ }
       const job = await poll(admitted.jobId)
       if (job.type !== "skill_suggestions") throw new WebsiteServerError("invalid_response")
       return job.skills

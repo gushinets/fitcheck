@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from ..contracts.resources import Preferences
@@ -16,7 +16,7 @@ from ..storage.preferences_repository import save_preferences
 from ..integrations.anytoolai.client import PortalExpired, PortalPort, PortalRevoked, PortalUnavailable
 from ..integrations.anytoolai.contracts import PortalScope
 from ..metrics.identity_proof import VisitorContext
-from ..metrics.lifecycle import append_domain_event, registration_key
+from ..metrics.lifecycle import append_domain_event, registration_key, verification_key
 from ..storage.auth_repository import AuthRepository
 from ..storage.database import unit_of_work
 from ..storage.identity import AuthSession, Owner, User
@@ -141,21 +141,31 @@ class PortalSessions:
             return owner
 
     def _owner_for(self, db, key: dict) -> tuple[LocalOwner, bool]:
+        # Serialize first mapping creation independently of the policy floor.
+        # Existing account mutations lock User before acquiring that floor.
+        scope_lock = json.dumps([str(value) for value in key.values()])
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:scope, 0))"),
+                   {"scope": "portal-owner:" + scope_lock})
+        user = db.scalar(select(User).join(PortalUser, PortalUser.user_id == User.id).where(
+            *(getattr(PortalUser, field) == value for field, value in key.items())
+        ).with_for_update(read=True, key_share=True, of=User))
         db.execute(insert(PortalPolicyFloor).values(**key, revision=0).on_conflict_do_nothing())
         db.get(PortalPolicyFloor, key, with_for_update=True)
-        mapping = db.get(PortalUser, key)
-        if mapping is not None:
-            user = db.get(User, mapping.user_id)
+        if user is not None:
             return LocalOwner(user.id, user.owner_id), False
         owner = Owner(id=uuid4(), kind="user")
         db.add(owner)
         db.flush()
-        user = User(id=uuid4(), owner_id=owner.id)
+        user = User(id=uuid4(), owner_id=owner.id, created_at=owner.created_at, email_verified_at=owner.created_at)
         db.add(user)
         db.flush()
         db.add(PortalUser(**key, user_id=user.id))
         append_domain_event(db, name="account_registered", owner_id=owner.id,
                             domain_key=registration_key(owner.id), occurred_at=user.created_at,
+                            properties={}, environment=self.metrics_environment)
+        # Portal authorization accepts only an email-verified parent identity.
+        append_domain_event(db, name="email_verified", owner_id=owner.id,
+                            domain_key=verification_key(owner.id), occurred_at=user.email_verified_at,
                             properties={}, environment=self.metrics_environment)
         return LocalOwner(user.id, owner.id), True
 
@@ -255,22 +265,34 @@ class PortalSessions:
         principal = Principal(user.id, user.owner_id, session.id, "web", None, True, revision)
         return IssuedSession(principal, raw, self.crypto.session_csrf(raw), deadline)
 
-    def logout(self, browser: str, raw: str = "") -> None:
+    def logout(self, browser: str, raw: str = "") -> bool:
+        """End the submitted session and report whether its cookie can be cleared."""
         digest = self._digest(browser) if TOKEN_PATTERN.fullmatch(browser) else None
         with unit_of_work(self.engine) as db:
+            session_id = None
             if TOKEN_PATTERN.fullmatch(raw):
-                session_browser = db.scalar(select(PortalCredential.browser_digest).join(
-                    AuthSession, AuthSession.id == PortalCredential.session_id
-                ).where(AuthSession.token_digest == self.crypto.digest(raw)))
-                # A cookie with no live credential can still cancel an in-flight sign-in.
-                digest = session_browser or digest
+                session_id = db.scalar(select(AuthSession.id).where(
+                    AuthSession.token_digest == self.crypto.digest(raw)
+                ))
+                if session_id is not None:
+                    session_browser = db.scalar(select(PortalCredential.browser_digest).where(
+                        PortalCredential.session_id == session_id
+                    ))
+                    digest = session_browser or digest
             if digest is None:
-                return
+                return True
             binding = db.get(PortalBrowser, digest, with_for_update=True)
-            if binding is not None:
-                binding.generation = uuid4()
-                self._retire_browser_session(db, digest)
-                db.execute(delete(PortalAttempt).where(PortalAttempt.browser_digest == digest))
+            if binding is None:
+                return True
+            current = db.scalar(select(PortalCredential.session_id).where(
+                PortalCredential.browser_digest == digest
+            ))
+            if current is not None and current != session_id:
+                return False
+            binding.generation = uuid4()
+            self._retire_browser_session(db, digest)
+            db.execute(delete(PortalAttempt).where(PortalAttempt.browser_digest == digest))
+            return True
 
     def cleanup(self, limit: int = 100) -> None:
         with unit_of_work(self.engine) as db:

@@ -382,3 +382,21 @@ it("notifies other tabs when a protected request confirms revocation", async () 
   expect((await h.server().repository.loadSnapshot()).user).toBeNull()
   expect(localStorage.getItem("fitcheck.auth-change")).toBe(marker)
 })
+
+it("reports accepted skill suggestions before polling and ignores a rejected start", async () => {
+  const h = harness()
+  const server = h.server()
+  const accepted = vi.fn()
+  const input = { specialization: "Developer", locale: "en" as const }
+  await server.createGuest()
+  h.overrides.set("v1/skill-suggestion-jobs", () => error(429, "quota_exhausted"))
+  await expect(server.api.suggestSkills(input, accepted)).rejects.toMatchObject({ status: 429 })
+  expect(accepted).not.toHaveBeenCalled()
+
+  h.overrides.set("v1/skill-suggestion-jobs", () => Response.json({ jobId: "suggestions" }, { status: 202 }))
+  h.overrides.set("v1/jobs/suggestions", () => {
+    expect(accepted).toHaveBeenCalledOnce()
+    return Response.json({ jobId: "suggestions", type: "skill_suggestions", status: "succeeded", skills: ["TypeScript"] })
+  })
+  await expect(server.api.suggestSkills(input, accepted)).resolves.toEqual(["TypeScript"])
+})
