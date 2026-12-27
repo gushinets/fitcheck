@@ -115,7 +115,9 @@ def test_outage_preserves_session_and_local_logout_works(website):
     portal.failure = None
     assert client.get("/v1/me").status_code == 200
     portal.failure = PortalUnavailable
-    assert client.post("/v1/auth/logout", headers=ORIGIN | {"X-CSRF-Token": csrf}).status_code == 204
+    logout = client.post("/v1/auth/logout", headers=ORIGIN | {"X-CSRF-Token": csrf})
+    assert logout.status_code == 204
+    assert "set-cookie" not in logout.headers
     assert client.get("/v1/me").status_code == 401
 
 

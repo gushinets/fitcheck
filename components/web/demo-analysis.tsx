@@ -45,7 +45,14 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
     setError(""); setBusy(true)
     try {
       await server.createGuest(); setReady(true)
-      if (server.hasPendingAnalysis()) { const resumed = await server.resumeAnalysis(); if (resumed) { inputMode.current = resumed.entry.job.url ? "url" : "text"; setJobId(resumed.jobId); setResult(resumed.entry) } }
+      if (server.hasPendingAnalysis()) {
+        const resumed = await server.resumeAnalysis(() => track("guest_started", { locale }))
+        if (resumed) {
+          inputMode.current = resumed.entry.job.url ? "url" : "text"
+          setJobId(resumed.jobId)
+          setResult(resumed.entry)
+        }
+      }
     } catch (e) { setError(serverErrorMessage(e, locale)) } finally { setBusy(false) }
   }
   // A guest session is issued once on entry; the backend reuses an existing cookie.

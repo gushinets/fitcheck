@@ -71,3 +71,47 @@ test("failed logout hides private screens and can be retried", async ({ page }) 
   expect(protectedSessionReads).toBe(0)
   await expect.poll(async () => (await page.request.get("/api/backend/v1/auth/session")).status()).toBe(401)
 })
+
+
+test("a delayed logout response preserves a newer sign-in in another tab", async ({ page, context }) => {
+  await page.goto("/")
+  await portalSignIn(page, "delayed-logout-old-account")
+  const sessionUrl = "/api/backend/v1/auth/session"
+  const first = await page.request.get(sessionUrl)
+  expect(first.ok()).toBe(true)
+  const oldUser = (await first.json()).user.id
+
+  let reportCommit!: (status: number) => void
+  const committed = new Promise<number>(resolve => { reportCommit = resolve })
+  let releaseLogout!: () => void
+  const release = new Promise<void>(resolve => { releaseLogout = resolve })
+  await page.route("**/api/backend/v1/auth/logout", async route => {
+    const response = await route.fetch()
+    reportCommit(response.status())
+    await release
+    await route.fulfill({ response })
+  }, { times: 1 })
+
+  const received = page.waitForResponse(response => response.url().endsWith("/v1/auth/logout"))
+  const other = await context.newPage()
+  try {
+    await page.getByRole("button", { name: "Sign out", exact: true }).click()
+    expect(await committed).toBe(204)
+    expect((await other.request.get(sessionUrl)).status()).toBe(401)
+    await other.goto("/")
+    await portalSignIn(other, "delayed-logout-new-account")
+    const second = await other.request.get(sessionUrl)
+    expect(second.ok()).toBe(true)
+    const newUser = (await second.json()).user.id
+    expect(newUser).not.toBe(oldUser)
+
+    releaseLogout()
+    expect((await received).status()).toBe(204)
+    const retained = await other.request.get(sessionUrl)
+    expect(retained.ok()).toBe(true)
+    expect((await retained.json()).user.id).toBe(newUser)
+  } finally {
+    releaseLogout()
+    await other.close()
+  }
+})

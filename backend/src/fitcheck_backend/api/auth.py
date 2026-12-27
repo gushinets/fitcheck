@@ -68,11 +68,10 @@ def logout(request: Request):
             raise AuthError('forbidden')
     else:
         validate_bootstrap(request)
-    clear_cookie = runtime.portal_sessions is None or runtime.portal_sessions.logout(browser, raw)
-    response = Response(status_code=204)
-    if clear_cookie:
-        response.delete_cookie(cookie_name(settings), **cookie_options(settings))
-    return response
+    if runtime.portal_sessions is not None:
+        runtime.portal_sessions.logout(browser, raw)
+    # A delayed response must never delete a cookie installed by a newer login.
+    return Response(status_code=204)
 
 
 @router.delete('/v1/me', status_code=204, operation_id='deleteMe', openapi_extra=metadata('account', csrf=True, origin=True))
@@ -82,8 +81,5 @@ def delete_me(body: r.PortalDeletionConfirmation, request: Request, principal=De
     validate_account_mutation(request, principal)
     runtime = required_runtime(request)
     runtime.deletion.delete_portal(principal)
-    clear_cookie = runtime.portal_sessions.logout(request.cookies.get(browser_cookie(runtime.settings), ''))
-    response = Response(status_code=204)
-    if clear_cookie:
-        response.delete_cookie(cookie_name(runtime.settings), **cookie_options(runtime.settings))
-    return response
+    runtime.portal_sessions.logout(request.cookies.get(browser_cookie(runtime.settings), ''))
+    return Response(status_code=204)

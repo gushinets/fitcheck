@@ -34,6 +34,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   const client = createBackendClient({ baseUrl: "/api/backend", fetch: config.fetch })
   let csrf: string | null = null
   let user: LocalUser | null = null
+  let guestMode = false
   let revision: string | null = null
   let locale: Locale = "en"
   let generation = 0
@@ -48,8 +49,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return value
     } catch (error) {
       if (started !== generation) throw new WebsiteServerError("session_changed")
-      if (user && error instanceof BackendApiError && error.code === "portal_revoked") {
-        write(pendingKey(), null)
+      if (user && error instanceof BackendApiError && (error.code === "portal_revoked" || error.code === "portal_expired")) {
+        if (error.code === "portal_revoked") write(pendingKey(), null)
         write("fitcheck.auth-change", crypto.randomUUID())
       }
       if (user && error instanceof BackendApiError && (error.status === 401 || error.code === "session_changed")) {
@@ -78,7 +79,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
   }
   const pendingKey = () => `fitcheck.pending-analysis.${user?.id ?? "guest"}`
-  function reset() { generation++; csrf = null; user = null; revision = null }
+  function reset() { generation++; csrf = null; user = null; revision = null; guestMode = false }
+  const identityPath = (path: string) => guestMode ? `${path}?mode=guest` : path
   async function bootstrap() { return request("v1/auth/csrf", s.csrfSchema) }
   function setSession(session: z.infer<typeof s.sessionSchema>) {
     if (user && user.id !== session.user.id) {
@@ -87,6 +89,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       revision = null
     }
     csrf = session.csrfToken
+    guestMode = false
     user = { ...session.user, email: session.user.email ?? "", name: session.user.email?.split("@")[0] ?? "FitCheck", createdAt: "" }
     return user
   }
@@ -102,7 +105,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     const started = generation
     for (let i = 0; i < (config.maxPolls ?? 200); i++) {
       if (generation !== started) throw new WebsiteServerError("session_changed")
-      const job = await request(`v1/jobs/${encodeURIComponent(jobId)}`, s.jobStateSchema)
+      const job = await request(identityPath(`v1/jobs/${encodeURIComponent(jobId)}`), s.jobStateSchema)
       if (generation !== started) throw new WebsiteServerError("session_changed")
       if (job.status === "failed") throw new WebsiteServerError(job.error.code)
       if (job.status === "succeeded") return job
@@ -293,13 +296,13 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   }
   const api: WebsiteApi = {
     async extractVacancy(url) {
-      const resource = await request("v1/extractions", z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "url", url })
+      const resource = await request(identityPath("v1/extractions"), z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "url", url })
       return { ...resource.vacancy, sourceMode: "url", sourceUrl: url, updatedAt: new Date().toISOString() }
     },
     analyzeVacancy: async input => (await analyze(input)).analysis,
     analyzeVacancyWithContext: input => analyze(input),
     async suggestSkills(input, onAccepted) {
-      const admitted = await request("v1/skill-suggestion-jobs", s.admissionSchema, "POST", input, { "Idempotency-Key": crypto.randomUUID() })
+      const admitted = await request(identityPath("v1/skill-suggestion-jobs"), s.admissionSchema, "POST", input, { "Idempotency-Key": crypto.randomUUID() })
       try { onAccepted?.() } catch { /* Telemetry cannot prevent suggestions. */ }
       const job = await poll(admitted.jobId)
       if (job.type !== "skill_suggestions") throw new WebsiteServerError("invalid_response")
@@ -315,13 +318,17 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),
     }),
     hasPendingAnalysis: () => Boolean(read(pendingKey()) ?? (!user ? demoReceipt() : null)),
-    async resumeAnalysis() {
+    async resumeAnalysis(onAccepted?: () => void) {
       const key = pendingKey()
       const value = read(key) ?? (!user ? demoReceipt() : null)
       if (!value) return null
       const saved = JSON.parse(value)
+      const observeAccepted = () => { try { onAccepted?.() } catch { /* Best effort. */ } }
       const jobId = await replayAdmission(key, value, saved)
-      return completed(jobId, value)
+      if (!saved.jobId) observeAccepted()
+      const result = await completed(jobId, value)
+      if (saved.jobId) observeAccepted()
+      return result
     },
     forgetPendingAnalysis() { pendingGeneration++; write(pendingKey(), null); if (!user) demoReceipt(null) },
     loadHistory,
@@ -342,6 +349,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       const session = await request("v1/guest-sessions", s.csrfSchema, "POST")
       if (guestStorage()?.getItem("fitcheck.guest-csrf") !== session.csrfToken) demoReceipt(null)
       csrf = session.csrfToken
+      guestMode = true
       guestStorage()?.setItem("fitcheck.guest-csrf", csrf)
     },
     analyzeGuest: (input: AnalysisRequest, onRequest?: (requestId: string) => void, onAccepted?: () => void) => analyze(input, true, onRequest, onAccepted),

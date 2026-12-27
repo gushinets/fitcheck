@@ -13,11 +13,12 @@ const error = (status: number, code: string) => Response.json({ error: { code, m
 function harness() {
   let account = "a"
   let verified = true
-  const calls: { path: string; method: string; headers: Headers; body: unknown }[] = []
+  const calls: { path: string; guest: boolean; method: string; headers: Headers; body: unknown }[] = []
   const overrides = new Map<string, () => Response | Promise<Response>>()
   const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const path = String(url).replace("/api/backend/", "")
-    calls.push({ path, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    const guest = String(url).endsWith("?mode=guest")
+    const path = String(url).replace("/api/backend/", "").replace(/\?mode=guest$/, "")
+    calls.push({ path, guest, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined })
     if (overrides.has(path)) return overrides.get(path)!()
     if (path === "v1/auth/session") return Response.json({ user: { id: account, email: `${account}@example.com`, emailVerified: verified }, csrfToken: `csrf-${account}` })
     if (path === "v1/auth/portal/start") return Response.json({ authorizeUrl: "https://portal.example/en/backend/authorize" })
@@ -370,15 +371,18 @@ it("keeps logout retryable with the original session proof after a failed POST",
   expect(server.logoutNeedsRetry()).toBe(false)
 })
 
-it("notifies other tabs when a protected request confirms revocation", async () => {
+it.each(["portal_revoked", "portal_expired"])("notifies other tabs after %s", async code => {
   const h = harness()
   const server = h.server()
   await server.repository.loadSnapshot()
-  h.overrides.set("v1/profile", () => error(401, "portal_revoked"))
-  await expect(server.repository.saveProfile("a", defaultProfile)).rejects.toMatchObject({ code: "portal_revoked" })
+  const key = "fitcheck.pending-analysis.a"
+  localStorage.setItem(key, "pending")
+  h.overrides.set("v1/profile", () => error(401, code))
+  await expect(server.repository.saveProfile("a", defaultProfile)).rejects.toMatchObject({ code })
+  expect(localStorage.getItem(key)).toBe(code === "portal_expired" ? "pending" : null)
   const marker = localStorage.getItem("fitcheck.auth-change")
   expect(marker).toBeTruthy()
-  h.overrides.set("v1/auth/session", () => error(401, "portal_revoked"))
+  h.overrides.set("v1/auth/session", () => error(401, code))
   expect((await h.server().repository.loadSnapshot()).user).toBeNull()
   expect(localStorage.getItem("fitcheck.auth-change")).toBe(marker)
 })
@@ -399,4 +403,26 @@ it("reports accepted skill suggestions before polling and ignores a rejected sta
     return Response.json({ jobId: "suggestions", type: "skill_suggestions", status: "succeeded", skills: ["TypeScript"] })
   })
   await expect(server.api.suggestSkills(input, accepted)).resolves.toEqual(["TypeScript"])
+  expect(h.calls.filter(call => ["v1/skill-suggestion-jobs", "v1/jobs/suggestions"].includes(call.path)).every(call => call.guest)).toBe(true)
+})
+
+
+it("observes replayed guest admission before polling", async () => {
+  const h = harness()
+  const server = h.server()
+  const accepted = vi.fn()
+  await server.createGuest()
+  const receipt = JSON.stringify({ key: "original-admission", body: { mode: "guest" } })
+  localStorage.setItem("fitcheck.pending-analysis.guest", receipt)
+  h.overrides.set("v1/analysis-jobs", () => error(503, "service_unavailable"))
+  await expect(server.resumeAnalysis(accepted)).rejects.toMatchObject({ status: 503 })
+  expect(accepted).not.toHaveBeenCalled()
+
+  h.overrides.delete("v1/analysis-jobs")
+  h.overrides.set("v1/jobs/job-1", () => {
+    expect(accepted).toHaveBeenCalledOnce()
+    return error(503, "service_unavailable")
+  })
+  await expect(server.resumeAnalysis(accepted)).rejects.toMatchObject({ status: 503 })
+  expect(h.calls.filter(call => call.path === "v1/analysis-jobs").map(call => call.headers.get("idempotency-key"))).toEqual(["original-admission", "original-admission"])
 })

@@ -265,8 +265,8 @@ class PortalSessions:
         principal = Principal(user.id, user.owner_id, session.id, "web", None, True, revision)
         return IssuedSession(principal, raw, self.crypto.session_csrf(raw), deadline)
 
-    def logout(self, browser: str, raw: str = "") -> bool:
-        """End the submitted session and report whether its cookie can be cleared."""
+    def logout(self, browser: str, raw: str = "") -> None:
+        """End the submitted session without retiring a later sign-in."""
         digest = self._digest(browser) if TOKEN_PATTERN.fullmatch(browser) else None
         with unit_of_work(self.engine) as db:
             session_id = None
@@ -280,19 +280,18 @@ class PortalSessions:
                     ))
                     digest = session_browser or digest
             if digest is None:
-                return True
+                return
             binding = db.get(PortalBrowser, digest, with_for_update=True)
             if binding is None:
-                return True
+                return
             current = db.scalar(select(PortalCredential.session_id).where(
                 PortalCredential.browser_digest == digest
             ))
             if current is not None and current != session_id:
-                return False
+                return
             binding.generation = uuid4()
             self._retire_browser_session(db, digest)
             db.execute(delete(PortalAttempt).where(PortalAttempt.browser_digest == digest))
-            return True
 
     def cleanup(self, limit: int = 100) -> None:
         with unit_of_work(self.engine) as db:
