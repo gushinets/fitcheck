@@ -353,7 +353,7 @@ class SourceNumbers:
                     not (currency_prefixed or selected)
                     and (separator.text == "—" or canonical_word_range)
                     and b.start in independent_starts
-                    and self.attachment_ends[i - 1 : i + 1] == [a.end, b.end]
+                    and self.attachment_ends[i] == b.end
                 ):
                     continue
                 if not (currency_prefixed or selected or canonical_word_range):

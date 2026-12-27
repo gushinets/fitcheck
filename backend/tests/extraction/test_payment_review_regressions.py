@@ -257,3 +257,25 @@ def test_recipient_proof_publishes_budget_with_one_reply():
     assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
     assert len(adapter.calls)==1
     assert all(r['state']=='succeeded' for r in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').scaled_recipient_cases(), ids=lambda c:c['id'])
+def test_scaled_budget_retains_its_own_multiplier_before_an_independent_count(case):
+    check(case['source'],case['prepared']['payment'])
+    forged=json.loads(json.dumps(case['prepared']['payment']))
+    forged['minimum']=5
+    forged['proof']['numbers'][0]['multiplierIndex']=None
+    with pytest.raises(ValueError):
+        check(case['source'],forged)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').scaled_recipient_cases(), ids=lambda c:c['id'])
+def test_scaled_recipient_budget_publishes_with_one_reply(case):
+    policy=extraction_policy()
+    reply=ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    gateway,_,ledger,adapter=components([reply,reply],policy=policy)
+    result=asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    assert result.get('fixedBudget')==5000 and result.get('budgetCurrency')=='USD'
+    assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
+    assert len(adapter.calls)==1
+    assert all(r['state']=='succeeded' for r in ledger.rows.values())

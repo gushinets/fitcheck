@@ -61,3 +61,17 @@ def recipient_case():
     return dict(id='review-recipient-count', source=source,
         expected=dict(fixedBudget=500, budgetCurrency='USD'),
         prepared=dict(title='Joint audit', skills=[], payment=payment))
+
+
+def scaled_recipient_cases():
+    """Two literal scale spellings from the confirmed scaled-budget review."""
+    rows = []
+    for suffix in ('k', ' thousand'):
+        expression = '$5' + suffix
+        source = f'Fixed budget: {expression} to 2 reviewers for a joint audit.'
+        payment = proof_payment(source, expression, ['5'], minimum=5000, scales=[0])
+        payment['proof']['independentQuantities'] = [dict(text='2 reviewers', occurrence=0)]
+        rows.append(dict(id='review-scaled-recipient-'+suffix.strip(), source=source,
+            expected=dict(fixedBudget=5000, budgetCurrency='USD'),
+            prepared=dict(title='Joint audit', skills=[], payment=payment)))
+    return rows
