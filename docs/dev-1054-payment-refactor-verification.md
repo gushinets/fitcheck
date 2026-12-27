@@ -27,6 +27,12 @@ Production complexity increases by a bounded citation validator and an explicit 
 
 No new language formats will be searched for after this gate passes. No paid calls, new issues, Linear state changes, merge, force push, frontend/API/DB/URL/quota/gateway/dependency/CI changes are authorized by this stabilization.
 
+### Confirmed recipient-count regression after `f670b19`
+
+A subsequent posted review supplied `Fixed budget: $500 to 2 reviewers for a joint audit.` with exact `2 reviewers` independent evidence. The canonical-word default joined the count before consulting that evidence. The same validated declaration now has priority for an ambiguous canonical word relation as for an em dash; explicit currency, jointly selected money ranges, attached scales and en-dash safeguards still win. Without that declaration, `$500 to 800` remains mandatory. Prompt wording now describes both supported relation forms; no field, token dictionary or provider call is added.
+
+This is isolated from the frozen 70-check / 52-HTTP matrix: one standalone fixture, two new formal/supplied-reply checks and two HTTP checks. Before the fix: 2 failed / 31 passed in the review module. After: all 772 extraction tests pass, including the unchanged fixed matrix and its cropped-money controls. Full backend: 2863 passed / 2 platform-or-live skips; PostgreSQL: 715 passed / 3 skips, including the two new HTTP cases. Final matrix plus review checks: 103/103 after prompt wording alignment. Offline curated scoring 69/69, scoped Ruff, OpenAPI and diff checks pass. Both final-head CI triggers and Security are checked before completion. All earlier expected values, historical corpora, 15 stability cases and eight prior review cases remain unchanged. No paid calls, scope expansion, new task, Linear status change or merge.
+
 ## Stabilization boundary after `4940257`
 
 This section is the current verification contract; the chronological sections below retain their original results. Linear DEV-1054 and the existing PR diff were rechecked. This change touches only the internal payment lexer/linker, related tests and these documents. Public API/OpenAPI, database/migrations, auth, quotas/cost accounting, provider gateway, Fit Score, frontend, URL extraction, dependencies and CI configuration are unchanged.

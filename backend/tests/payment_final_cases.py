@@ -51,3 +51,13 @@ def final_cases():
         rows.append(dict(id=f'final-statistics-{i}', group='statistics', source=source, expected=expected,
             prepared=dict(title='Build dashboard', skills=['React'], payment=None)))
     return rows
+
+
+def recipient_case():
+    """Confirmed post-gate review input; does not extend the frozen matrix."""
+    source = 'Fixed budget: $500 to 2 reviewers for a joint audit.'
+    payment = proof_payment(source, '$500', ['500'])
+    payment['proof']['independentQuantities'] = [dict(text='2 reviewers', occurrence=0)]
+    return dict(id='review-recipient-count', source=source,
+        expected=dict(fixedBudget=500, budgetCurrency='USD'),
+        prepared=dict(title='Joint audit', skills=[], payment=payment))

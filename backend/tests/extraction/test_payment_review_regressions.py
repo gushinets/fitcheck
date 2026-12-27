@@ -238,3 +238,22 @@ def test_scalar_quantity_exception_preserves_currency_and_scale_bounds(endpoint)
     source = f"Fixed budget: $500—{endpoint} weeks to deliver the project."
     with pytest.raises(ValueError):
         check(source, proof_payment(source, "$500", ["500"]))
+
+
+def test_explicit_recipient_count_does_not_extend_a_canonical_money_range():
+    from payment_final_cases import recipient_case
+    case = recipient_case()
+    check(case['source'], case['prepared']['payment'])
+
+
+def test_recipient_proof_publishes_budget_with_one_reply():
+    from payment_final_cases import recipient_case
+    case = recipient_case()
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    gateway, _, ledger, adapter = components([reply,reply],policy=policy)
+    result = asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    assert result.get('fixedBudget')==500 and result.get('budgetCurrency')=='USD'
+    assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
+    assert len(adapter.calls)==1
+    assert all(r['state']=='succeeded' for r in ledger.rows.values())

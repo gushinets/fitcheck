@@ -33,3 +33,9 @@ def test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case):
     assert result['title']==case['prepared']['title'] and result['skills']==case['prepared']['skills']
     assert len(ai_extraction)==1
     assert not {'payment','proof','independentQuantities'} & result.keys()
+
+
+@pytest.mark.parametrize('mode',['account','guest'])
+def test_recipient_count_regression(profile_http, monkeypatch, ai_extraction, mode):
+    from payment_final_cases import recipient_case
+    test_final_draft(profile_http,monkeypatch,ai_extraction,mode,recipient_case())

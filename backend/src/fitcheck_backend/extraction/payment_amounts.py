@@ -347,15 +347,16 @@ class SourceNumbers:
                     and separator.kind == "word"
                     and CONNECTOR.fullmatch(separator.text)
                 )
+                # Literal nonpayment evidence resolves an ambiguous relation
+                # before its default range link. Explicit money still wins.
+                if (
+                    not (currency_prefixed or selected)
+                    and (separator.text == "—" or canonical_word_range)
+                    and b.start in independent_starts
+                    and self.attachment_ends[i - 1 : i + 1] == [a.end, b.end]
+                ):
+                    continue
                 if not (currency_prefixed or selected or canonical_word_range):
-                    # Only an ambiguous em dash may use an explicit semantic
-                    # separation. Strong money units and scaled operands win.
-                    if (
-                        separator.text == "—"
-                        and b.start in independent_starts
-                        and self.attachment_ends[i - 1 : i + 1] == [a.end, b.end]
-                    ):
-                        continue
                     quantity_size = self._uncited_quantity_size(
                         i, unit_tokens, require_compact_range=compact
                     )
