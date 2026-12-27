@@ -71,12 +71,12 @@ def renewed_browser_cookie(settings, attempt_state: str) -> str:
     return browser_cookie(settings) + '_' + AuthCrypto.digest(attempt_state)[:32]
 
 
-def renewed_browser_tokens(settings, cookies):
+def renewed_browser_cookies(settings, cookies):
     prefix = browser_cookie(settings) + '_'
-    return [
-        value for name, value in cookies.items()
+    return {
+        name: value for name, value in cookies.items()
         if name.startswith(prefix) and re.fullmatch(r'[0-9a-f]{32}', name[len(prefix):])
-    ]
+    }
 
 
 def scoped_session_cookies(settings, cookies):

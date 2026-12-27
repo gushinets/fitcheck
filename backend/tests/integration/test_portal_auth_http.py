@@ -98,9 +98,12 @@ def test_exchange_inspects_immediately_and_replay_stays_local(website):
 def test_definitive_failure_ends_session(website, failure, code):
     client, portal = website
     assert exchange(client, start(client)).status_code == 200
+    owner = client.get("/v1/auth/session").json()["user"]["id"]
     portal.failure = failure
-    response = client.get("/v1/me")
+    response = client.get("/v1/auth/session")
     assert response.status_code == 401 and response.json()["error"]["code"] == code
+    expected = [{"code": "revoked_account", "location": [owner]}] if code == "portal_revoked" else []
+    assert response.json()["error"]["details"] == expected
     portal.failure = None
     assert client.get("/v1/me").status_code == 401
 
@@ -160,31 +163,45 @@ def test_stale_session_proof_cannot_read_the_next_account(website):
     assert client.get("/v1/auth/session").json()["user"]["id"] != previous["user"]["id"]
 
 
-def test_reused_binding_renews_without_overwriting_fixed_cookie(website):
+def test_repeated_starts_replace_only_observed_renewal_slots(website):
     client, _ = website
-    csrf = client.get("/v1/auth/csrf", headers=ORIGIN).json()["csrfToken"]
-    headers = ORIGIN | {"X-CSRF-Token": csrf}
-    body = {"returnPath": "/"}
-    first = client.post("/v1/auth/portal/start", headers=headers, json=body)
-    assert first.status_code == 200
-    assert "__Host-fitcheck_portal_browser=" in first.headers["set-cookie"]
-    second = client.post("/v1/auth/portal/start", headers=headers, json=body)
-    assert second.status_code == 200
-    assert "__Host-fitcheck_portal_browser=" not in second.headers["set-cookie"]
-    assert "__Host-fitcheck_portal_browser_" in second.headers["set-cookie"]
-    # Model the original binding reaching expiry before the Portal redirect.
-    client.cookies.delete("__Host-fitcheck_portal_browser")
-    state = parse_qs(urlsplit(second.json()["authorizeUrl"]).query)["state"][0]
+    prefix = "__Host-fitcheck_portal_browser_"
+    for _ in range(5):
+        state = start(client)
+        assert len([name for name in client.cookies if name.startswith(prefix)]) == 1
+        assert "__Host-fitcheck_portal_browser" not in client.cookies
     assert exchange(client, state).status_code == 200
     assert client.get("/v1/auth/session").status_code == 200
+
+
+def test_late_first_start_does_not_invalidate_newer_exchange(website):
+    older, _ = website
+    with TestClient(older.app, base_url=WEB) as newer:
+        start(older)
+        state = start(newer)
+        assert exchange(newer, state).is_success
+        session = newer.get("/v1/auth/session").json()
+        for name in older.cookies:
+            if name.startswith("__Host-fitcheck_portal_browser"):
+                newer.cookies.set(name, older.cookies[name], domain="fitcheck.example", path="/")
+        assert newer.get("/v1/auth/session").json() == session
+        logout = newer.post("/v1/auth/logout", headers=ORIGIN | {"X-CSRF-Token": session["csrfToken"]})
+        assert logout.status_code == 204
+        assert newer.get("/v1/auth/session").status_code == 401
 
 
 def test_logout_proof_is_local_during_portal_cooldown(website):
     client, portal = website
     assert exchange(client, start(client)).status_code == 200
     portal.failure = lambda: PortalUnavailable(retry_after=12)
+    from hashlib import sha256
+
+    csrf = client.get("/v1/auth/csrf?logout=true", headers=ORIGIN).json()["csrfToken"]
     protected = client.get("/v1/auth/session")
     assert protected.status_code == 503
+    assert protected.json()["error"]["details"] == [{
+        "code": "logout_session_digest", "location": [sha256(csrf.encode()).hexdigest()],
+    }]
     assert protected.headers["retry-after"] == "12"
     inspections = portal.inspections
     assert client.get("/v1/auth/csrf?logout=true", headers={"Origin": "https://other.invalid"}).status_code == 403
@@ -207,7 +224,7 @@ def test_stale_logout_does_not_clear_newer_session_cookie(website):
     old_cookies = "; ".join(
         f"{name}={client.cookies.get(name)}"
         for name in client.cookies.keys()
-        if name == binding or name.startswith("__Host-fitcheck_session_")
+        if name.startswith(binding) or name.startswith("__Host-fitcheck_session_")
     )
 
     portal.user = uuid4()

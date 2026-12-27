@@ -1,7 +1,7 @@
 import hmac
 from fastapi import Request
 from ..auth.errors import AuthError
-from ..auth.crypto import browser_cookie, cookie_name, renewed_browser_tokens, scoped_session_cookies, TOKEN_PATTERN
+from ..auth.crypto import browser_cookie, cookie_name, renewed_browser_cookies, scoped_session_cookies, TOKEN_PATTERN
 from ..auth.access import require_verified
 
 
@@ -31,9 +31,10 @@ def validate_web_origin(request: Request) -> None:
 def request_browser(request: Request, runtime) -> str:
     settings = runtime.settings
     raw = request.cookies.get(browser_cookie(settings), "")
-    if runtime.portal_sessions is None or TOKEN_PATTERN.fullmatch(raw):
+    if runtime.portal_sessions is None:
         return raw
-    return runtime.portal_sessions.current_browser(raw, renewed_browser_tokens(settings, request.cookies))
+    renewed = renewed_browser_cookies(settings, request.cookies)
+    return runtime.portal_sessions.current_browser(raw, list(renewed.values()))
 
 
 def account_session(request: Request):
@@ -52,7 +53,12 @@ def account_session(request: Request):
         cookie = runtime.portal_sessions.select_cookie(binding, scoped) if scoped else legacy
         if cookie is None:
             raise AuthError("unauthenticated")
-        issued = runtime.portal_sessions.resolve(cookie, runtime.portal)
+        try:
+            issued = runtime.portal_sessions.resolve(cookie, runtime.portal)
+        except AuthError as error:
+            if error.code == "service_unavailable" and request.url.path == "/v1/auth/session":
+                error.logout_digest = runtime.crypto.digest(runtime.crypto.session_csrf(cookie))
+            raise
         request.state.portal_session = issued
         request.state.owner_ref = runtime.crypto.subject_digest("log-owner", str(issued.principal.owner_id))[:24]
     proofs = request.headers.getlist("x-csrf-token")

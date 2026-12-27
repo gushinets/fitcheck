@@ -1,6 +1,5 @@
 "use client"
 
-import { BackendApiError } from "@/lib/backend/client"
 import { analysisReadyProfileSchema } from "@/lib/analysis/schema"
 
 import { LoadingState } from "./loading-state"
@@ -173,7 +172,7 @@ export function WebsiteApp({
       })
       .catch(error => {
         if (!active) return
-        setInitialSessionUnavailable(error instanceof BackendApiError && error.status === 503)
+        setInitialSessionUnavailable(server?.hasOutageLogoutTarget?.() ?? false)
         setGlobalError(serverErrorMessage(error, initialLocale()))
       })
       .finally(() => active && setInitialized(true))

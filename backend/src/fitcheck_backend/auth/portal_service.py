@@ -222,8 +222,6 @@ class PortalSessions:
         return b64(self.cipher.seal(value, b"portal-browser-renewal"))
 
     def current_browser(self, raw: str, renewed: list[str]) -> str:
-        if TOKEN_PATTERN.fullmatch(raw):
-            return raw
         now = self.clock().timestamp()
         current = (now, "")
         for value in renewed:
@@ -238,7 +236,7 @@ class PortalSessions:
                     current = (expiry, token)
             except (AuthError, ValueError):
                 continue
-        return current[1]
+        return current[1] or (raw if TOKEN_PATTERN.fullmatch(raw) else "")
 
     def select_cookie(self, browser: str, cookies: dict[UUID, str]) -> str | None:
         if not TOKEN_PATTERN.fullmatch(browser):
@@ -268,7 +266,7 @@ class PortalSessions:
             raise AuthError("unauthenticated")
         session, credential, mapping, user = row
         if session.revoked_at is not None:
-            raise AuthError("portal_revoked")
+            raise AuthError("portal_revoked", revoked_account_id=user.id)
         if session.expires_at <= self.clock():
             raise AuthError("portal_expired")
         if credential is None:
@@ -282,7 +280,7 @@ class PortalSessions:
             raise AuthError("portal_expired") from None
         except PortalRevoked:
             self._end(session.id, revoked=True)
-            raise AuthError("portal_revoked") from None
+            raise AuthError("portal_revoked", revoked_account_id=user.id) from None
         except PortalUnavailable as error:
             raise AuthError("service_unavailable", retry_after=error.retry_after) from None
         if verified.scope != scope or verified.user_id != mapping.portal_user_id:
@@ -296,7 +294,7 @@ class PortalSessions:
             if floor.revision > revision:
                 raise AuthError("service_unavailable")
             if current is None or current.revoked_at is not None:
-                raise AuthError("portal_revoked")
+                raise AuthError("portal_revoked", revoked_account_id=user.id)
             deadline = min(current.expires_at, verified.valid_until, credential.hard_deadline)
             current.expires_at = deadline
         if deadline <= self.clock():

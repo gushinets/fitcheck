@@ -40,6 +40,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   let locale: Locale = "en"
   let generation = 0
   let pendingGeneration = 0
+  let outageLogoutDigest: string | undefined
   let pendingLogout: { key: string; proof: string | null; digest?: string } | null = null
   const delay = config.delay ?? (() => new Promise<void>(resolve => setTimeout(resolve, 1500)))
   async function request<T>(path: string, schema: z.ZodType<T>, method = "GET", body?: unknown, extra?: Record<string, string>) {
@@ -77,16 +78,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
   }
   const pendingKey = () => `${PENDING_ANALYSIS}${user?.id ?? "guest"}`
-  function discardRevokedPending() {
-    // At startup a revoked response has no trusted account identifier.
-    try {
-      const local = storage()
-      if (!local) return
-      for (let index = local.length - 1; index >= 0; index--) {
-        const key = local.key(index)
-        if (key?.startsWith(PENDING_ANALYSIS) && key !== `${PENDING_ANALYSIS}guest`) local.removeItem(key)
-      }
-    } catch { /* Local storage may be unavailable. */ }
+  function sessionDetail(error: BackendApiError, code: string) {
+    return error.details.find(detail => detail.code === code)?.location[0]
   }
   function reset() { generation++; csrf = null; user = null; revision = null; guestMode = false }
   const identityPath = (path: string) => guestMode ? `${path}?mode=guest` : path
@@ -196,7 +189,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return await completed(admitted.jobId, receipt)
     } catch (error) {
       // Transport failures/timeouts retain admission proof for an explicit retry.
-      if (read(key) === receipt && (error instanceof BackendApiError && error.status < 500 && error.code !== "portal_expired" || error instanceof WebsiteServerError && error.code !== "poll_timeout" && error.code !== "session_changed")) write(key, null)
+      if (read(key) === receipt && (error instanceof BackendApiError && error.status < 500 && error.code !== "portal_expired" && error.code !== "unauthenticated" || error instanceof WebsiteServerError && error.code !== "poll_timeout" && error.code !== "session_changed")) write(key, null)
       throw error
     }
   }
@@ -219,12 +212,21 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       const hadUser = user !== null
       try { session = await request("v1/auth/session", s.sessionSchema) } catch (error) {
         if (error instanceof BackendApiError && error.status === 401) {
-          if (error.code === "portal_revoked" && !hadUser) discardRevokedPending()
+          if (error.code === "portal_revoked" && !hadUser) {
+            const owner = z.uuid().safeParse(sessionDetail(error, "revoked_account"))
+            if (owner.success) write(`${PENDING_ANALYSIS}${owner.data}`, null)
+          }
+          outageLogoutDigest = undefined
           reset()
           return empty()
         }
+        if (error instanceof BackendApiError && error.status === 503) {
+          const digest = z.string().regex(/^[0-9a-f]{64}$/).safeParse(sessionDetail(error, "logout_session_digest"))
+          outageLogoutDigest = digest.success ? digest.data : undefined
+        }
         throw error
       }
+      outageLogoutDigest = undefined
       if (started !== generation) throw new WebsiteServerError("session_changed")
       setSession(session)
       started = generation
@@ -254,7 +256,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
         try {
           marker = logoutMarker.parse(JSON.parse(guestStorage()?.getItem(LOGOUT_PENDING) ?? "null"))
         } catch { /* No recoverable marker from this tab. */ }
-        pendingLogout = { key: marker?.key ?? pendingKey(), proof: csrf, digest: marker?.digest }
+        pendingLogout = { key: marker?.key ?? pendingKey(), proof: csrf, digest: marker ? marker.digest : outageLogoutDigest }
         const attempt = pendingLogout
         reset()
         if (!marker && attempt.proof) attempt.digest = await logoutDigest(attempt.proof)
@@ -269,16 +271,11 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
           // Bootstrap authorization only works after the account cookie is gone.
           await logout((await bootstrap()).csrfToken)
         }
-      } else {
+      } else if (attempt.digest) {
         const { csrfToken } = await localLogoutProof()
-        if (!attempt.digest || await logoutDigest(csrfToken) === attempt.digest) {
-          await logout(csrfToken)
-        } else {
-          // A different cookie must never be logged out on behalf of the old session.
-          try { await logout((await bootstrap()).csrfToken) }
-          catch (error) { if (!(error instanceof BackendApiError && error.status === 403)) throw error }
-        }
+        if (await logoutDigest(csrfToken) === attempt.digest) await logout(csrfToken)
       }
+      outageLogoutDigest = undefined
       write(attempt.key, null)
       pendingLogout = null
       markLogout(null)
@@ -323,6 +320,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     repository, api,
     startPortalSignIn,
     logoutNeedsRetry,
+    hasOutageLogoutTarget: () => Boolean(outageLogoutDigest),
     invalidateSession() { reset() },
     authConfig: () => client.request("v1/auth/config", {
       validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),

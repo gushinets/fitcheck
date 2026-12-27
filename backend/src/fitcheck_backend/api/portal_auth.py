@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..auth.crypto import TOKEN_PATTERN, browser_cookie, cookie_name, cookie_options, renewed_browser_cookie, scoped_session_cookies
+from ..auth.crypto import browser_cookie, cookie_name, cookie_options, renewed_browser_cookie, renewed_browser_cookies, scoped_session_cookies
 from ..auth.errors import AuthError
 from ..contracts import resources as r
 from ..contracts.openapi import ERRORS
@@ -43,23 +43,23 @@ def start(body: r.PortalStartRequest, request: Request):
     runtime = portal_runtime(request)
     runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
     runtime.portal_sessions.cleanup()
-    name = browser_cookie(runtime.settings)
-    browser = request_browser(request, runtime)
-    fresh_browser = None if TOKEN_PATTERN.fullmatch(browser) else runtime.crypto.new_token()
+    binding = request_browser(request, runtime) or runtime.crypto.new_token()
     visitor = visitor_context(request)
-    binding = fresh_browser or browser
     attempt = runtime.portal_sessions.begin(binding, body.return_path, visitor)
     response = JSONResponse(r.PortalStartResource(
         authorizeUrl=runtime.portal.begin(attempt.state, attempt.challenge)
     ).model_dump())
-    if fresh_browser is not None:
-        response.set_cookie(name, fresh_browser, max_age=86400, **cookie_options(runtime.settings))
-    # Renew in a binding-specific slot. Delayed responses cannot rewrite a
-    # different browser's fixed binding or extend the renewal beyond this start.
-    response.set_cookie(renewed_browser_cookie(runtime.settings, attempt.state),
-                        runtime.portal_sessions.renew_browser(binding, attempt.binding_deadline),
+    name = renewed_browser_cookie(runtime.settings, attempt.state)
+    response.set_cookie(name, runtime.portal_sessions.renew_browser(binding, attempt.binding_deadline),
                         expires=datetime.fromtimestamp(ceil(attempt.binding_deadline.timestamp()), UTC),
                         **cookie_options(runtime.settings))
+    # A delayed response may only clear slots present when its request arrived.
+    for older in renewed_browser_cookies(runtime.settings, request.cookies):
+        if older != name:
+            response.delete_cookie(older, **cookie_options(runtime.settings))
+    legacy = browser_cookie(runtime.settings)
+    if legacy in request.cookies:
+        response.delete_cookie(legacy, **cookie_options(runtime.settings))
     locale = "ru" if parse_qs(urlsplit(body.return_path).query).get("entryLocale") == ["ru"] else "en"
     record_visitor_milestone(request, visitor, "registration_handoff", locale)
     return response

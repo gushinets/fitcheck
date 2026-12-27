@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { expect, test } from "@playwright/test"
 import { portalSignIn } from "./portal"
 
@@ -164,8 +165,11 @@ test("a delayed successful exchange preserves the newer account", async ({ page,
 test("initial Portal outage still allows local sign-out", async ({ page }) => {
   await page.goto("/")
   await portalSignIn(page, "initial-outage-logout")
+  const session = await page.request.get("/api/backend/v1/auth/session")
+  const { csrfToken } = await session.json()
+  const digest = createHash("sha256").update(csrfToken).digest("hex")
   await page.route("**/api/backend/v1/auth/session", route => route.fulfill({
-    status: 503, json: { error: { code: "service_unavailable", message: "Unavailable", details: [] } },
+    status: 503, json: { error: { code: "service_unavailable", message: "Unavailable", details: [{ code: "logout_session_digest", location: [digest] }] } },
   }))
   await page.reload()
   const signOut = page.getByRole("button", { name: "Sign out", exact: true })
@@ -173,4 +177,53 @@ test("initial Portal outage still allows local sign-out", async ({ page }) => {
   await signOut.click()
   await expect.poll(async () => (await page.request.get("/api/backend/v1/auth/session")).status()).toBe(401)
   await expect(signOut).toHaveCount(0)
+})
+
+
+test("a delayed first start leaves the newer callback authenticated", async ({ page, context, playwright }) => {
+  const other = await context.newPage()
+  const transport = await playwright.request.newContext()
+  let releaseStart!: () => void
+  const startDelay = new Promise<void>(resolve => { releaseStart = resolve })
+  let signalStart!: (status: number) => void
+  const startCommitted = new Promise<number>(resolve => { signalStart = resolve })
+  let releaseExchange!: () => void
+  const exchangeDelay = new Promise<void>(resolve => { releaseExchange = resolve })
+  let signalExchange!: (status: number) => void
+  const exchangeCommitted = new Promise<number>(resolve => { signalExchange = resolve })
+
+  await page.route("**/api/backend/v1/auth/portal/start", async route => {
+    // The isolated request must leave the shared browser cookie jar untouched.
+    const response = await transport.fetch(route.request())
+    signalStart(response.status())
+    await startDelay
+    await route.fulfill({ response })
+  })
+  await page.route("**/en/backend/authorize?**", route => route.abort())
+  await other.route("**/api/backend/v1/auth/portal/exchange", async route => {
+    const response = await route.fetch()
+    signalExchange(response.status())
+    await exchangeDelay
+    await route.fulfill({ response })
+  })
+  try {
+    await page.goto("/")
+    await page.getByRole("button", { name: "Continue with Payment Portal" }).click()
+    expect(await startCommitted).toBe(200)
+    await other.goto("/")
+    const signIn = portalSignIn(other, "newer-first-start")
+    const exchanged = await Promise.race([exchangeCommitted, signIn.then(() => 0)])
+    expect(exchanged).toBe(200)
+    const delayed = page.waitForResponse(response => response.url().endsWith("/v1/auth/portal/start"))
+    releaseStart()
+    expect(await (await delayed).finished()).toBeNull()
+    releaseExchange()
+    await signIn
+    expect((await other.request.get("/api/backend/v1/auth/session")).status()).toBe(200)
+  } finally {
+    releaseStart()
+    releaseExchange()
+    await transport.dispose()
+    await other.close()
+  }
 })

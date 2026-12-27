@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
 import { BackendApiError } from "@/lib/backend/client"
@@ -8,7 +9,7 @@ const resource = {
   snapshot: { profileRevision: "2", profile: defaultProfile, vacancy: detectedJob }, applicationStatus: "not_applied",
 }
 const input = { profile: defaultProfile, job: detectedJob, locale: "en" as const, memory: [] }
-const error = (status: number, code: string) => Response.json({ error: { code, message: code, details: [] } }, { status })
+const error = (status: number, code: string, details: BackendApiError["details"] = []) => Response.json({ error: { code, message: code, details } }, { status })
 
 function harness() {
   let account = "a"
@@ -428,13 +429,44 @@ it("observes replayed guest admission before polling", async () => {
 })
 
 
-it.each(["portal_revoked", "portal_expired"])("handles pending account work after startup %s", async code => {
+it.each(["portal_revoked", "portal_expired"])("scopes pending account cleanup after startup %s", async code => {
   const h = harness()
-  const key = "fitcheck.pending-analysis.a"
+  const owner = "e1546255-0c15-4605-a004-dd23c1a8cd08"
+  const key = `fitcheck.pending-analysis.${owner}`
   localStorage.setItem(key, "pending")
+  localStorage.setItem("fitcheck.pending-analysis.other-account", "other")
   localStorage.setItem("fitcheck.pending-analysis.guest", "demo")
-  h.overrides.set("v1/auth/session", () => error(401, code))
+  h.overrides.set("v1/auth/session", () => error(401, code, [{ code: "revoked_account", location: [owner] }]))
   expect((await h.server().repository.loadSnapshot()).user).toBeNull()
   expect(localStorage.getItem(key)).toBe(code === "portal_revoked" ? null : "pending")
+  expect(localStorage.getItem("fitcheck.pending-analysis.other-account")).toBe("other")
   expect(localStorage.getItem("fitcheck.pending-analysis.guest")).toBe("demo")
+})
+
+it("keeps an admitted job receipt when the browser drops the session cookie", async () => {
+  const h = harness()
+  const server = h.server()
+  await server.repository.loadSnapshot()
+  h.overrides.set("v1/jobs/job-1", () => error(401, "unauthenticated"))
+  await expect(server.api.analyzeVacancy(input)).rejects.toMatchObject({ code: "unauthenticated" })
+  expect(JSON.parse(localStorage.getItem("fitcheck.pending-analysis.a")!)).toMatchObject({ jobId: "job-1" })
+  h.overrides.delete("v1/jobs/job-1")
+  await server.repository.loadSnapshot()
+  expect((await server.resumeAnalysis())?.jobId).toBe("job-1")
+  expect(h.calls.filter(call => call.path === "v1/analysis-jobs")).toHaveLength(1)
+})
+
+it.each([false, true])("outage logout retry checks the original session (replacement=%s)", async replacement => {
+  const h = harness()
+  const server = h.server()
+  const digest = createHash("sha256").update("csrf-a").digest("hex")
+  h.overrides.set("v1/auth/session", () => error(503, "service_unavailable", [{ code: "logout_session_digest", location: [digest] }]))
+  await expect(server.repository.loadSnapshot()).rejects.toMatchObject({ status: 503 })
+  h.overrides.set("v1/auth/csrf?logout=true", () => error(503, "service_unavailable"))
+  await expect(server.repository.signOut()).rejects.toMatchObject({ status: 503 })
+  expect(server.logoutNeedsRetry()).toBe(true)
+  h.overrides.set("v1/auth/csrf?logout=true", () => Response.json({ csrfToken: replacement ? "csrf-b" : "csrf-a" }))
+  await h.server().repository.signOut()
+  expect(h.calls.filter(call => call.path === "v1/auth/logout").map(call => call.headers.get("x-csrf-token")))
+    .toEqual(replacement ? [] : ["csrf-a"])
 })
