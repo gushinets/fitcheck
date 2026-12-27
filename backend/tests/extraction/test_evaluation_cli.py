@@ -177,10 +177,11 @@ def test_corpus_and_response_files_use_utf8_with_a_legacy_locale(
     assert row["id"] == case["id"] and row["passed"] is True
 
 
+@pytest.mark.parametrize('failure_code', ['timeout', 'budget_exceeded', 'rate_limit'])
 @pytest.mark.parametrize('failed_index', [0, 1])
 @pytest.mark.parametrize('to_file', [True, False])
 def test_live_failure_preserves_completed_cases_and_a_failure_row(
-    cli, monkeypatch, tmp_path, capsys, failed_index, to_file,
+    cli, monkeypatch, tmp_path, capsys, failed_index, to_file, failure_code,
 ):
     from types import SimpleNamespace
     from pydantic import SecretStr
@@ -206,7 +207,7 @@ def test_live_failure_preserves_completed_cases_and_a_failure_row(
         calls.append(source)
         assert actual_settings is settings and actual_engine is engine
         if source == references[failed_index]['source']:
-            raise LlmError('timeout')
+            raise LlmError(failure_code)
         return next(case['expected'] for case in references if case['source'] == source)
 
     monkeypatch.setattr(ai, 'extract_with_provider', supplied_extract)
@@ -220,7 +221,7 @@ def test_live_failure_preserves_completed_cases_and_a_failure_row(
     rows = report['results']
     assert len(rows) == 2
     assert [row['id'] for row in rows] == [case['id'] for case in references]
-    assert rows[failed_index] == dict(id=references[failed_index]['id'], passed=False, error='timeout')
+    assert rows[failed_index] == dict(id=references[failed_index]['id'], passed=False, error=failure_code)
     assert rows[1 - failed_index]['passed'] is True
     assert calls == [case['source'] for case in references]
     assert disposed == [True]
