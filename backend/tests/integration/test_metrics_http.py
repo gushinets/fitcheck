@@ -303,3 +303,18 @@ def test_registration_handoff_counts_once_per_visitor_across_requests(metrics, e
     assert send(client, [retry, other]).json() == {"accepted": 1, "duplicates": 1}
     with engine.connect() as connection:
         assert set(connection.scalars(select(MetricJournal.event_id))) == {UUID(first["eventId"]), UUID(other["eventId"])}
+
+
+@pytest.mark.parametrize("delay", [timedelta(seconds=10), timedelta(minutes=6)])
+def test_first_entry_variant_follows_event_time_when_delivery_is_reversed(metrics, engine, delay):
+    client, _, clock = metrics
+    visitor = str(uuid4())
+    original = event(subjectId=visitor, properties={'entryVariant': 'guest_first'})
+    clock[0] += delay
+    later = event(subjectId=visitor, occurredAt=clock[0].isoformat(), properties={'entryVariant': 'login_first'})
+    assert send(client, [later]).json() == {'accepted': 1, 'duplicates': 0}
+    assert send(client, [original]).json() == {'accepted': 1, 'duplicates': 0}
+    assert send(client, [later]).json() == {'accepted': 0, 'duplicates': 1}
+    with engine.connect() as connection:
+        recorded = list(connection.scalars(select(MetricJournal.properties['entryVariant'].as_string())))
+    assert recorded == ['guest_first', 'guest_first']
