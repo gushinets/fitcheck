@@ -5,15 +5,15 @@ from payment_proofs import proof_payment
 
 def final_cases():
     rows = []
-    for i, (amount, quantity, separator) in enumerate([
-        (500, '100 words', '—'), (500, '500 words', '—'),
-        (500, '1000 words', '—'), (500, '1000 words', ' — '),
-        (500, '2 weeks', '—'), (500, '2–3 weeks', '—'),
-        (500, '50%', ' — '), (20, '24 hours', '—'),
-        (20, '24 hours', ' — '),
-        (500, '1000 widgets', '—'), (500, '1000 сущностей', '—'),
+    for i, (amount, quantity, separator, suffix) in enumerate([
+        (500, '100 words', '—', 'required'), (500, '500 words', '—', 'required'),
+        (500, '1000 words', '—', 'required'), (500, '1000 words', ' — ', 'required'),
+        (500, '2 weeks', '—', 'to deliver'), (500, '2–3 weeks', '—', 'to deliver'),
+        (500, '50%', ' — ', 'upfront'), (20, '24 hours', '—', 'to deliver'),
+        (20, '24 hours', ' — ', 'to deliver'),
+        (500, '1000 widgets', '—', 'required'), (500, '1000 сущностей', '—', 'required'),
     ]):
-        source = f'Write an article. Fixed budget: ${amount}{separator}{quantity} required.'
+        source = f'Write an article. Fixed budget: ${amount}{separator}{quantity} {suffix}.'
         payment = proof_payment(source, f'${amount}', [str(amount)], minimum=amount)
         payment['proof']['independentQuantities'] = [dict(text=quantity, occurrence=0)]
         rows.append(dict(id=f'final-quantity-{i}', group='quantity', source=source,
