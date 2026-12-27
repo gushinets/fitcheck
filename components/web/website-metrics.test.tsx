@@ -250,11 +250,12 @@ it('guest demo reuses the existing metrics client and visitor session', async ()
     const resultId = '22222222-2222-4222-8222-222222222222';
     const entry = { ...createHistoryEntry({ userId: 'guest', profile: defaultProfile, job: { id: 'job', title: 'private task', description: 'private description', skills: [] }, analysis: goAnalysis }), id: resultId };
     const server = { repository, api, authConfig: async () => ({ guestEnabled: true }), createGuest: vi.fn(async () => {}), hasPendingAnalysis: () => false,
-        analyzeGuest: vi.fn(async (_input, onRequest) => { onRequest(operationId); return { analysis: goAnalysis, entry, jobId: operationId } }),
+        analyzeGuest: vi.fn(async (_input, onRequest, onAccepted) => { onRequest(operationId); onAccepted(); return { analysis: goAnalysis, entry, jobId: operationId } }),
     } as unknown as import('@/lib/web/server').ServerWebsite;
     render(<WebsiteApp server={server} metricsEnabled />);
     fireEvent.click(await screen.findByRole('button', { name: 'Try without an account' }));
     fireEvent.click(await screen.findByText('save'));
+    expect(metrics.track).not.toHaveBeenCalledWith('guest_started', expect.anything());
     fireEvent.click(await screen.findByText('review'));
     fireEvent.click(await screen.findByText('analyze'));
     await screen.findByText('result 82');

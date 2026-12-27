@@ -234,8 +234,8 @@ class PortalSessions:
         except PortalRevoked:
             self._end(session.id, revoked=True)
             raise AuthError("portal_revoked") from None
-        except PortalUnavailable:
-            raise AuthError("service_unavailable") from None
+        except PortalUnavailable as error:
+            raise AuthError("service_unavailable", retry_after=error.retry_after) from None
         if verified.scope != scope or verified.user_id != mapping.portal_user_id:
             raise AuthError("service_unavailable")
         revision = verified.consumer_policy_revision

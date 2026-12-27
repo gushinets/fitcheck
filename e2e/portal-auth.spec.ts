@@ -59,9 +59,15 @@ test("failed logout hides private screens and can be retried", async ({ page }) 
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible()
   await expect(page.getByRole("button", { name: "Continue with Payment Portal" })).toHaveCount(0)
   expect((await page.request.get("/api/backend/v1/auth/session")).ok()).toBe(true)
+  let protectedSessionReads = 0
+  await page.route("**/api/backend/v1/auth/session", route => {
+    protectedSessionReads++
+    return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "Unavailable", details: [] } } })
+  })
   await page.reload()
   await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Continue with Payment Portal" })).toHaveCount(0)
   await page.getByRole("button", { name: "Sign out", exact: true }).click()
+  expect(protectedSessionReads).toBe(0)
   await expect.poll(async () => (await page.request.get("/api/backend/v1/auth/session")).status()).toBe(401)
 })

@@ -1,5 +1,10 @@
 """Server-side Payment Portal transport for delegated sign-in."""
 
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from math import ceil
+from threading import Lock
+from time import monotonic
 from typing import Protocol
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
@@ -12,6 +17,24 @@ from .contracts import PortalExchange, PortalIdentity, PortalIntrospection, Port
 
 class PortalUnavailable(Exception):
     """The provider did not return verifiable authority."""
+
+    def __init__(self, message="Payment Portal unavailable", *, retry_after: int | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+def _retry_after(value: str | None) -> int | None:
+    if not value:
+        return None
+    if value.isascii() and value.isdecimal() and len(value) <= 10:
+        return int(value)
+    try:
+        retry_at = parsedate_to_datetime(value)
+        if retry_at.tzinfo is None:
+            return None
+        return max(0, ceil((retry_at - datetime.now(UTC)).total_seconds()))
+    except (ValueError, TypeError, OverflowError):
+        return None
 
 
 class PortalCodeInvalid(Exception):
@@ -73,6 +96,8 @@ class PortalClient:
         self._service_key = service_key
         self._scope = scope
         self._transport = transport
+        self._retry_until = 0.0
+        self._retry_lock = Lock()
 
     def begin(self, state: str, challenge: str) -> str:
         query = urlencode({
@@ -97,6 +122,10 @@ class PortalClient:
     def _request[Identity: PortalIdentity](
         self, action: str, payload: dict[str, str], model: type[Identity]
     ) -> Identity:
+        with self._retry_lock:
+            remaining = ceil(self._retry_until - monotonic())
+        if remaining > 0:
+            raise PortalUnavailable(retry_after=remaining)
         try:
             with httpx.Client(
                 transport=self._transport,
@@ -109,9 +138,22 @@ class PortalClient:
                     headers={"Authorization": f"Bearer {self._service_key}"},
                     json=payload,
                 )
-            body = response.json(object_pairs_hook=_unique_json_object)
-        except (httpx.HTTPError, ValueError):
+        except httpx.HTTPError:
             raise PortalUnavailable("Payment Portal request failed") from None
+
+        if response.status_code != 200:
+            retry_after = _retry_after(response.headers.get("Retry-After"))
+            if retry_after is not None:
+                with self._retry_lock:
+                    self._retry_until = max(self._retry_until, monotonic() + retry_after)
+            if response.status_code != 401:
+                raise PortalUnavailable("Payment Portal request failed", retry_after=retry_after)
+        else:
+            retry_after = None
+        try:
+            body = response.json(object_pairs_hook=_unique_json_object)
+        except ValueError:
+            raise PortalUnavailable("Payment Portal request failed", retry_after=retry_after) from None
 
         if response.status_code == 401:
             if action == "exchange" and body == {"detail": {"code": "backend_session_code_invalid"}}:
@@ -123,7 +165,7 @@ class PortalClient:
                     raise PortalRevoked("Payment Portal parent authority ended")
 
         if response.status_code != 200:
-            raise PortalUnavailable("Payment Portal request failed")
+            raise PortalUnavailable("Payment Portal request failed", retry_after=retry_after)
         try:
             result = model.model_validate(body)
         except ValidationError:

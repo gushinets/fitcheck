@@ -27,10 +27,15 @@ def user_resource(principal):
 
 
 @router.get('/v1/auth/csrf', response_model=r.CsrfResource, operation_id='getAuthCsrf', openapi_extra=metadata('public', origin=True))
-def bootstrap(request: Request):
+def bootstrap(request: Request, logout: bool = False):
     validate_web_origin(request)
     runtime = required_runtime(request)
     runtime.limiter.enforce('bootstrap', {'ip': client_ip(request)})
+    if logout:
+        raw = request.cookies.get(cookie_name(runtime.settings), '')
+        if TOKEN_PATTERN.fullmatch(raw):
+            return r.CsrfResource(csrfToken=runtime.crypto.session_csrf(raw))
+
     cookie, csrf = runtime.crypto.issue_bootstrap()
     response = JSONResponse(r.CsrfResource(csrfToken=csrf).model_dump(by_alias=True))
     response.set_cookie(cookie_name(runtime.settings, bootstrap=True), cookie, max_age=900, **cookie_options(runtime.settings))

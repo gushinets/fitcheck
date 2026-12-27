@@ -38,7 +38,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   let locale: Locale = "en"
   let generation = 0
   let pendingGeneration = 0
-  let pendingLogout: { key: string; proof: string | null } | null = null
+  let pendingLogout: { key: string; proof: string | null; digest?: string } | null = null
   const delay = config.delay ?? (() => new Promise<void>(resolve => setTimeout(resolve, 1500)))
   async function request<T>(path: string, schema: z.ZodType<T>, method = "GET", body?: unknown, extra?: Record<string, string>) {
     const started = generation
@@ -64,11 +64,18 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     try { return Boolean(pendingLogout || guestStorage()?.getItem(LOGOUT_PENDING)) }
     catch { return Boolean(pendingLogout) }
   }
-  function markLogout(key: string | null) {
+  function markLogout(attempt: { key: string; digest?: string } | null) {
     try {
-      if (key === null) guestStorage()?.removeItem(LOGOUT_PENDING)
-      else guestStorage()?.setItem(LOGOUT_PENDING, key)
+      if (attempt === null) guestStorage()?.removeItem(LOGOUT_PENDING)
+      else guestStorage()?.setItem(LOGOUT_PENDING, JSON.stringify({ key: attempt.key, digest: attempt.digest }))
     } catch { /* The in-memory retry remains active. */ }
+  }
+  const logoutMarker = z.object({ key: z.string(), digest: z.string().optional() })
+  const localLogoutProof = () => request("v1/auth/csrf?logout=true", s.csrfSchema)
+  async function logoutDigest(proof: string) {
+    if (!crypto.subtle) return undefined
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof))
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
   }
   const pendingKey = () => `fitcheck.pending-analysis.${user?.id ?? "guest"}`
   function reset() { generation++; csrf = null; user = null; revision = null }
@@ -142,7 +149,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       throw error
     }
   }
-  async function analyze(input: AnalysisRequest, guest = false, onRequest?: (requestId: string) => void) {
+  async function analyze(input: AnalysisRequest, guest = false, onRequest?: (requestId: string) => void, onAccepted?: () => void) {
+    const observeAccepted = () => { try { onAccepted?.() } catch { /* Best effort. */ } }
     const observeRequest = (id: string) => { try { onRequest?.(id) } catch { /* Telemetry cannot prevent admission. */ } }
     const started = generation
     // Persist the admission key before sending: a lost response retries the same job.
@@ -153,6 +161,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       if (saved.success) {
         observeRequest(saved.data.key)
         const jobId = await replayAdmission(key, existing, saved.data)
+        observeAccepted()
         return completed(jobId, existing)
       }
     }
@@ -165,6 +174,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     try {
       const admitted = await request("v1/analysis-jobs", s.admissionSchema, "POST", body, { "Idempotency-Key": pending.key })
       if (generation !== started) throw new WebsiteServerError("session_changed")
+      observeAccepted()
       // A user may have started another task while admission was in flight.
       // The old request owns only its receipt, never the newer recovery record.
       if (read(key) === receipt) {
@@ -227,27 +237,34 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     },
     async signOut() {
       if (!pendingLogout) {
-        let key = pendingKey()
-        try { key = guestStorage()?.getItem(LOGOUT_PENDING) ?? key } catch { /* Use the current owner. */ }
-        pendingLogout = { key, proof: csrf }
-        markLogout(key)
+        let marker: z.infer<typeof logoutMarker> | undefined
+        try {
+          marker = logoutMarker.parse(JSON.parse(guestStorage()?.getItem(LOGOUT_PENDING) ?? "null"))
+        } catch { /* No recoverable marker from this tab. */ }
+        pendingLogout = { key: marker?.key ?? pendingKey(), proof: csrf, digest: marker?.digest }
+        const attempt = pendingLogout
         reset()
+        if (!marker && attempt.proof) attempt.digest = await logoutDigest(attempt.proof)
+        markLogout(attempt)
       }
       const attempt = pendingLogout
-      if (!attempt.proof) {
-        try {
-          attempt.proof = (await request("v1/auth/session", s.sessionSchema)).csrfToken
-        } catch (error) {
-          if (!(error instanceof BackendApiError && error.status === 401)) throw error
-          attempt.proof = (await bootstrap()).csrfToken
-        }
-      }
       const logout = (proof: string) => request("v1/auth/logout", voidSchema, "POST", undefined, { "X-CSRF-Token": proof })
-      try { await logout(attempt.proof) }
-      catch (error) {
-        if (!(error instanceof BackendApiError && error.status === 403)) throw error
-        // The previous request may have ended the session and cleared the cookie.
-        await logout((await bootstrap()).csrfToken)
+      if (attempt.proof) {
+        try { await logout(attempt.proof) }
+        catch (error) {
+          if (!(error instanceof BackendApiError && error.status === 403)) throw error
+          // Bootstrap authorization only works after the account cookie is gone.
+          await logout((await bootstrap()).csrfToken)
+        }
+      } else {
+        const { csrfToken } = await localLogoutProof()
+        if (!attempt.digest || await logoutDigest(csrfToken) === attempt.digest) {
+          await logout(csrfToken)
+        } else {
+          // A different cookie must never be logged out on behalf of the old session.
+          try { await logout((await bootstrap()).csrfToken) }
+          catch (error) { if (!(error instanceof BackendApiError && error.status === 403)) throw error }
+        }
       }
       write(attempt.key, null)
       pendingLogout = null
@@ -326,7 +343,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       csrf = session.csrfToken
       guestStorage()?.setItem("fitcheck.guest-csrf", csrf)
     },
-    analyzeGuest: (input: AnalysisRequest, onRequest?: (requestId: string) => void) => analyze(input, true, onRequest),
+    analyzeGuest: (input: AnalysisRequest, onRequest?: (requestId: string) => void, onAccepted?: () => void) => analyze(input, true, onRequest, onAccepted),
     hasGuestClaim: () => Boolean(guestStorage()?.getItem("fitcheck.guest-csrf")),
     async claimGuest() {
       const guestCsrf = guestStorage()?.getItem("fitcheck.guest-csrf")

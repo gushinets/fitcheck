@@ -613,7 +613,6 @@ export function WebsiteApp({
             }).finally(() => setBusy(false))
           }}>{locale === "ru" ? "Войти через Payment Portal" : "Continue with Payment Portal"}</Button>
           {guestEnabled && !globalError ? <Button onClick={() => {
-            observe("guest_started", { locale })
             setDemo(true)
           }}>{copy.tryDemo}</Button> : null}
           <LanguageSwitch locale={locale} label={copy.language} onChange={changeLocale} />

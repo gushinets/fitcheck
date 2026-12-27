@@ -5097,6 +5097,16 @@
         "operationId": "getAuthCsrf",
         "parameters": [
           {
+            "in": "query",
+            "name": "logout",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Logout",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "Origin",
             "required": true,

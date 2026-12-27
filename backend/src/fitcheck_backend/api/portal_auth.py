@@ -75,8 +75,8 @@ def exchange(body: r.PortalExchangeRequest, request: Request):
         raise AuthError("portal_expired") from None
     except PortalRevoked:
         raise AuthError("portal_revoked") from None
-    except PortalUnavailable:
-        raise AuthError("service_unavailable") from None
+    except PortalUnavailable as error:
+        raise AuthError("service_unavailable", retry_after=error.retry_after) from None
     if verified.scope != delegated.scope or verified.user_id != delegated.user_id:
         raise AuthError("service_unavailable")
     revision = verified.consumer_policy_revision

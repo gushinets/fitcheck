@@ -280,3 +280,13 @@ def test_first_entry_variant_survives_older_rows_without_a_variant(metrics, engi
     first, second, third = (recorded[UUID(item['eventId'])] for item in events)
     assert first['campaign'] == second['campaign'] == third['campaign'] == 'launch'
     assert second['entryVariant'] == third['entryVariant'] == 'guest_first'
+
+
+def test_guest_start_counts_once_per_visitor(metrics, engine):
+    client, _, _ = metrics
+    visitor = str(uuid4())
+    items = [event(name="guest_started", subjectId=visitor, properties={"locale": "en"}) for _ in range(2)]
+    result = send(client, items)
+    assert result.status_code == 200
+    assert result.json() == {"accepted": 1, "duplicates": 1}
+    assert count(engine) == 1

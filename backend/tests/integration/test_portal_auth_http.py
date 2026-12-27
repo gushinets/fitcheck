@@ -171,3 +171,21 @@ def test_start_only_sets_a_fresh_browser_cookie(website):
     assert "set-cookie" not in second.headers
     state = parse_qs(urlsplit(second.json()["authorizeUrl"]).query)["state"][0]
     assert exchange(client, state).status_code == 200
+
+
+def test_logout_proof_is_local_during_portal_cooldown(website):
+    client, portal = website
+    assert exchange(client, start(client)).status_code == 200
+    portal.failure = lambda: PortalUnavailable(retry_after=12)
+    protected = client.get("/v1/auth/session")
+    assert protected.status_code == 503
+    assert protected.headers["retry-after"] == "12"
+    inspections = portal.inspections
+    assert client.get("/v1/auth/csrf?logout=true", headers={"Origin": "https://other.invalid"}).status_code == 403
+    proof = client.get("/v1/auth/csrf?logout=true", headers=ORIGIN)
+    assert proof.status_code == 200
+    assert client.post("/v1/auth/logout", headers=ORIGIN | {
+        "X-CSRF-Token": proof.json()["csrfToken"],
+    }).status_code == 204
+    assert portal.inspections == inspections
+    assert client.get("/v1/me").status_code == 401

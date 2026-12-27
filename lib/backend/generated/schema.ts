@@ -3032,7 +3032,9 @@ export interface operations {
     };
     getAuthCsrf: {
         parameters: {
-            query?: never;
+            query?: {
+                logout?: boolean;
+            };
             header: {
                 Origin: string;
             };

@@ -133,3 +133,30 @@ def test_duplicate_identity_fields_do_not_authorize():
     portal = client(lambda _: httpx.Response(200, content=ambiguous))
     with pytest.raises(PortalUnavailable):
         portal.introspect(TOKEN, USER_ID)
+
+
+def test_retry_after_prevents_further_calls_until_the_window_ends(monkeypatch):
+    from fitcheck_backend.integrations.anytoolai import client as portal_module
+
+    now = [100.0]
+    monkeypatch.setattr(portal_module, "monotonic", lambda: now[0])
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"Retry-After": "12"}, text="rate limited")
+        return httpx.Response(200, json=IDENTITY)
+
+    portal = client(respond)
+    with pytest.raises(PortalUnavailable) as first:
+        portal.introspect(TOKEN, USER_ID)
+    assert first.value.retry_after == 12
+    now[0] += 5
+    with pytest.raises(PortalUnavailable) as limited:
+        portal.exchange("C" * 43, "V" * 43)
+    assert limited.value.retry_after == 7
+    assert len(requests) == 1
+    now[0] += 7
+    assert portal.introspect(TOKEN, USER_ID).user_id == USER_ID
+    assert len(requests) == 2
