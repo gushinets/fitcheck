@@ -5,8 +5,8 @@ from fastapi.responses import JSONResponse, Response
 from ..contracts import resources as r
 from ..contracts.openapi import ERRORS, SECURITY
 from .errors import ErrorEnvelope
-from .dependencies import required_runtime, account_principal, account_session, web_principal, client_ip, validate_web_origin, validate_bootstrap, validate_account_mutation
-from ..auth.crypto import TOKEN_PATTERN, browser_cookie, cookie_name, cookie_options, scoped_session_cookies
+from .dependencies import required_runtime, account_principal, account_session, web_principal, client_ip, validate_web_origin, validate_bootstrap, validate_account_mutation, request_browser
+from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options, scoped_session_cookies
 from ..auth.errors import AuthError
 
 router = APIRouter(dependencies=[Depends(required_runtime)], responses={status: {'model': ErrorEnvelope, 'description': code} for status, code in ERRORS.items()})
@@ -33,7 +33,7 @@ def bootstrap(request: Request, logout: bool = False):
     runtime.limiter.enforce('bootstrap', {'ip': client_ip(request)})
     if logout:
         scoped = scoped_session_cookies(runtime.settings, request.cookies)
-        binding = request.cookies.get(browser_cookie(runtime.settings), "")
+        binding = request_browser(request, runtime)
         current = runtime.portal_sessions.select_cookie(binding, scoped) if scoped and runtime.portal_sessions else None
         raw = current or next(iter(scoped.values()), request.cookies.get(cookie_name(runtime.settings), ''))
         if TOKEN_PATTERN.fullmatch(raw):
@@ -61,7 +61,7 @@ def logout(request: Request):
     validate_web_origin(request)
     runtime = required_runtime(request)
     settings = runtime.settings
-    browser = request.cookies.get(browser_cookie(settings), '')
+    browser = request_browser(request, runtime)
     scoped = scoped_session_cookies(settings, request.cookies)
     legacy = request.cookies.get(cookie_name(settings), '')
     candidates = [raw for raw in (*scoped.values(), legacy) if TOKEN_PATTERN.fullmatch(raw)]
@@ -86,5 +86,5 @@ def delete_me(body: r.PortalDeletionConfirmation, request: Request, principal=De
     validate_account_mutation(request, principal)
     runtime = required_runtime(request)
     runtime.deletion.delete_portal(principal)
-    runtime.portal_sessions.logout(request.cookies.get(browser_cookie(runtime.settings), ''))
+    runtime.portal_sessions.logout(request_browser(request, runtime))
     return Response(status_code=204)

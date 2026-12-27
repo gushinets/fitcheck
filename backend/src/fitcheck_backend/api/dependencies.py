@@ -1,7 +1,7 @@
 import hmac
 from fastapi import Request
 from ..auth.errors import AuthError
-from ..auth.crypto import browser_cookie, cookie_name, scoped_session_cookies, TOKEN_PATTERN
+from ..auth.crypto import browser_cookie, cookie_name, renewed_browser_tokens, scoped_session_cookies, TOKEN_PATTERN
 from ..auth.access import require_verified
 
 
@@ -28,6 +28,14 @@ def validate_web_origin(request: Request) -> None:
         raise AuthError('forbidden')
 
 
+def request_browser(request: Request, runtime) -> str:
+    settings = runtime.settings
+    raw = request.cookies.get(browser_cookie(settings), "")
+    if runtime.portal_sessions is None or TOKEN_PATTERN.fullmatch(raw):
+        return raw
+    return runtime.portal_sessions.current_browser(raw, renewed_browser_tokens(settings, request.cookies))
+
+
 def account_session(request: Request):
     runtime = required_runtime(request)
     legacy = request.cookies.get(cookie_name(runtime.settings))
@@ -40,7 +48,7 @@ def account_session(request: Request):
     if issued is None:
         if runtime.portal is None or runtime.portal_sessions is None:
             raise AuthError("service_unavailable")
-        binding = request.cookies.get(browser_cookie(runtime.settings), "")
+        binding = request_browser(request, runtime) if scoped else ""
         cookie = runtime.portal_sessions.select_cookie(binding, scoped) if scoped else legacy
         if cookie is None:
             raise AuthError("unauthenticated")

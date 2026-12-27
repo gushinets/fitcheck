@@ -426,3 +426,15 @@ it("observes replayed guest admission before polling", async () => {
   await expect(server.resumeAnalysis(accepted)).rejects.toMatchObject({ status: 503 })
   expect(h.calls.filter(call => call.path === "v1/analysis-jobs").map(call => call.headers.get("idempotency-key"))).toEqual(["original-admission", "original-admission"])
 })
+
+
+it.each(["portal_revoked", "portal_expired"])("handles pending account work after startup %s", async code => {
+  const h = harness()
+  const key = "fitcheck.pending-analysis.a"
+  localStorage.setItem(key, "pending")
+  localStorage.setItem("fitcheck.pending-analysis.guest", "demo")
+  h.overrides.set("v1/auth/session", () => error(401, code))
+  expect((await h.server().repository.loadSnapshot()).user).toBeNull()
+  expect(localStorage.getItem(key)).toBe(code === "portal_revoked" ? null : "pending")
+  expect(localStorage.getItem("fitcheck.pending-analysis.guest")).toBe("demo")
+})

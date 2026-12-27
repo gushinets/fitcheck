@@ -1,5 +1,6 @@
 "use client"
 
+import { BackendApiError } from "@/lib/backend/client"
 import { analysisReadyProfileSchema } from "@/lib/analysis/schema"
 
 import { LoadingState } from "./loading-state"
@@ -105,6 +106,7 @@ export function WebsiteApp({
   const [snapshot, setSnapshot] = useState<WebsiteSnapshot>(emptySnapshot)
   const [initialized, setInitialized] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [initialSessionUnavailable, setInitialSessionUnavailable] = useState(false)
   const [logoutPending, setLogoutPending] = useState(() => server?.logoutNeedsRetry?.() ?? false)
   const [authError, setAuthError] = useState<string | null>(null)
   const [view, setView] = useState<WebView>("analyze")
@@ -169,7 +171,11 @@ export function WebsiteApp({
         } : {}) })
         if (!loaded.profile) setView("profile")
       })
-      .catch(error => active && setGlobalError(serverErrorMessage(error, initialLocale())))
+      .catch(error => {
+        if (!active) return
+        setInitialSessionUnavailable(error instanceof BackendApiError && error.status === 503)
+        setGlobalError(serverErrorMessage(error, initialLocale()))
+      })
       .finally(() => active && setInitialized(true))
     return () => {
       active = false
@@ -251,6 +257,7 @@ export function WebsiteApp({
     try {
       await logout
       setLogoutPending(false)
+      setInitialSessionUnavailable(false)
     } finally { setBusy(false) }
   }
 
@@ -611,6 +618,7 @@ export function WebsiteApp({
               window.location.assign(target)
             }).finally(() => setBusy(false))
           }}>{locale === "ru" ? "Войти через Payment Portal" : "Continue with Payment Portal"}</Button>
+          {initialSessionUnavailable ? <Button variant="outline" disabled={busy} onClick={() => void guarded(signOut)}>{copy.signOut}</Button> : null}
           {guestEnabled && !globalError ? <Button onClick={() => {
             setDemo(true)
           }}>{copy.tryDemo}</Button> : null}

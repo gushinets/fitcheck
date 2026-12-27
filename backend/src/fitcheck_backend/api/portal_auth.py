@@ -1,13 +1,14 @@
 """Payment Portal browser handoff and server-side code exchange."""
 
 from dataclasses import replace
+from datetime import datetime, UTC
 from math import ceil
 from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..auth.crypto import TOKEN_PATTERN, browser_cookie, cookie_name, cookie_options, scoped_session_cookies
+from ..auth.crypto import TOKEN_PATTERN, browser_cookie, cookie_name, cookie_options, renewed_browser_cookie, scoped_session_cookies
 from ..auth.errors import AuthError
 from ..contracts import resources as r
 from ..contracts.openapi import ERRORS
@@ -15,7 +16,7 @@ from .errors import ErrorEnvelope
 from ..integrations.anytoolai.client import PortalCodeInvalid, PortalExpired, PortalRevoked, PortalUnavailable
 from ..metrics.identity import record_visitor_milestone, visitor_context
 from .auth import metadata
-from .dependencies import client_ip, required_runtime, validate_bootstrap
+from .dependencies import client_ip, required_runtime, request_browser, validate_bootstrap
 
 
 router = APIRouter(
@@ -43,15 +44,22 @@ def start(body: r.PortalStartRequest, request: Request):
     runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
     runtime.portal_sessions.cleanup()
     name = browser_cookie(runtime.settings)
-    browser = request.cookies.get(name, "")
+    browser = request_browser(request, runtime)
     fresh_browser = None if TOKEN_PATTERN.fullmatch(browser) else runtime.crypto.new_token()
     visitor = visitor_context(request)
-    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path, visitor)
+    binding = fresh_browser or browser
+    attempt = runtime.portal_sessions.begin(binding, body.return_path, visitor)
     response = JSONResponse(r.PortalStartResource(
         authorizeUrl=runtime.portal.begin(attempt.state, attempt.challenge)
     ).model_dump())
     if fresh_browser is not None:
         response.set_cookie(name, fresh_browser, max_age=86400, **cookie_options(runtime.settings))
+    # Renew in a binding-specific slot. Delayed responses cannot rewrite a
+    # different browser's fixed binding or extend the renewal beyond this start.
+    response.set_cookie(renewed_browser_cookie(runtime.settings, attempt.state),
+                        runtime.portal_sessions.renew_browser(binding, attempt.binding_deadline),
+                        expires=datetime.fromtimestamp(ceil(attempt.binding_deadline.timestamp()), UTC),
+                        **cookie_options(runtime.settings))
     locale = "ru" if parse_qs(urlsplit(body.return_path).query).get("entryLocale") == ["ru"] else "en"
     record_visitor_milestone(request, visitor, "registration_handoff", locale)
     return response
@@ -62,7 +70,7 @@ def exchange(body: r.PortalExchangeRequest, request: Request):
     validate_bootstrap(request)
     runtime = portal_runtime(request)
     runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
-    attempt = runtime.portal_sessions.consume(request.cookies.get(browser_cookie(runtime.settings), ""), body.state)
+    attempt = runtime.portal_sessions.consume(request_browser(request, runtime), body.state)
     visitor = (replace(attempt.visitor, received_at=runtime.clock())
                if attempt.visitor is not None else visitor_context(request))
     try:

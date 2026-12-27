@@ -15,6 +15,7 @@ export class WebsiteServerError extends Error {
 }
 const storage = () => typeof window === "undefined" ? undefined : window.localStorage
 const guestStorage = () => typeof window === "undefined" ? undefined : window.sessionStorage
+const PENDING_ANALYSIS = "fitcheck.pending-analysis."
 const LOGOUT_PENDING = "fitcheck.logout-pending"
 const DEMO_RESULT = "fitcheck.demo-result"
 function demoReceipt(value?: string | null): string | null {
@@ -75,7 +76,18 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof))
     return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
   }
-  const pendingKey = () => `fitcheck.pending-analysis.${user?.id ?? "guest"}`
+  const pendingKey = () => `${PENDING_ANALYSIS}${user?.id ?? "guest"}`
+  function discardRevokedPending() {
+    // At startup a revoked response has no trusted account identifier.
+    try {
+      const local = storage()
+      if (!local) return
+      for (let index = local.length - 1; index >= 0; index--) {
+        const key = local.key(index)
+        if (key?.startsWith(PENDING_ANALYSIS) && key !== `${PENDING_ANALYSIS}guest`) local.removeItem(key)
+      }
+    } catch { /* Local storage may be unavailable. */ }
+  }
   function reset() { generation++; csrf = null; user = null; revision = null; guestMode = false }
   const identityPath = (path: string) => guestMode ? `${path}?mode=guest` : path
   async function bootstrap() { return request("v1/auth/csrf", s.csrfSchema) }
@@ -204,9 +216,10 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       if (logoutNeedsRetry()) return empty()
       let started = generation
       let session
+      const hadUser = user !== null
       try { session = await request("v1/auth/session", s.sessionSchema) } catch (error) {
         if (error instanceof BackendApiError && error.status === 401) {
-          if (error.code === "portal_revoked" && user) write(pendingKey(), null)
+          if (error.code === "portal_revoked" && !hadUser) discardRevokedPending()
           reset()
           return empty()
         }

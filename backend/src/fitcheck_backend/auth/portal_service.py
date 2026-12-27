@@ -31,6 +31,7 @@ from .types import Clock, IssuedSession, Principal
 class LoginAttempt:
     state: str = field(repr=False)
     challenge: str
+    binding_deadline: datetime
 
 
 @dataclass(frozen=True)
@@ -98,7 +99,7 @@ class PortalSessions:
                 return_path=return_path,
                 expires_at=now + timedelta(minutes=10),
             ))
-        return LoginAttempt(state, b64(hashlib.sha256(verifier.encode("ascii")).digest()))
+        return LoginAttempt(state, b64(hashlib.sha256(verifier.encode("ascii")).digest()), now + timedelta(days=1))
 
     def consume(self, browser: str, state: str) -> ConsumedAttempt:
         browser_digest, state_digest = self._digest(browser), self._digest(state)
@@ -191,6 +192,7 @@ class PortalSessions:
             now = self.clock()
             if binding is None or binding.generation != attempt.generation or now >= attempt.expires_at:
                 raise AuthError("invalid_token")
+            deadline = min(deadline, binding.retain_until)
             if now >= deadline:
                 raise AuthError("portal_expired")
             key = _scope_key(scope, portal_user)
@@ -202,7 +204,6 @@ class PortalSessions:
                 raise AuthError("service_unavailable")
             self._retire_browser_session(db, binding.digest)
             binding.generation = uuid4()
-            binding.retain_until = max(binding.retain_until, deadline)
             db.add(AuthSession(
                 id=session_id, user_id=owner.user_id, kind="web", token_digest=self.crypto.digest(raw),
                 csrf_digest=self.crypto.digest(csrf), expires_at=deadline,
@@ -215,6 +216,29 @@ class PortalSessions:
             ))
         principal = Principal(owner.user_id, owner.owner_id, session_id, "web", None, True, revision)
         return IssuedSession(principal, raw, csrf, deadline, new_account=new_account)
+
+    def renew_browser(self, raw: str, deadline: datetime) -> str:
+        value = f"{deadline.timestamp():.6f}.{raw}"
+        return b64(self.cipher.seal(value, b"portal-browser-renewal"))
+
+    def current_browser(self, raw: str, renewed: list[str]) -> str:
+        if TOKEN_PATTERN.fullmatch(raw):
+            return raw
+        now = self.clock().timestamp()
+        current = (now, "")
+        for value in renewed:
+            if not 100 <= len(value) <= 144:
+                continue
+            try:
+                sealed = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+                payload = self.cipher.open(self.cipher.key_id, sealed, b"portal-browser-renewal")
+                deadline, token = payload.rsplit(".", 1)
+                expiry = float(deadline)
+                if expiry > current[0] and TOKEN_PATTERN.fullmatch(token):
+                    current = (expiry, token)
+            except (AuthError, ValueError):
+                continue
+        return current[1]
 
     def select_cookie(self, browser: str, cookies: dict[UUID, str]) -> str | None:
         if not TOKEN_PATTERN.fullmatch(browser):

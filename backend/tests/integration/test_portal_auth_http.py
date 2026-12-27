@@ -160,7 +160,7 @@ def test_stale_session_proof_cannot_read_the_next_account(website):
     assert client.get("/v1/auth/session").json()["user"]["id"] != previous["user"]["id"]
 
 
-def test_start_only_sets_a_fresh_browser_cookie(website):
+def test_reused_binding_renews_without_overwriting_fixed_cookie(website):
     client, _ = website
     csrf = client.get("/v1/auth/csrf", headers=ORIGIN).json()["csrfToken"]
     headers = ORIGIN | {"X-CSRF-Token": csrf}
@@ -170,9 +170,13 @@ def test_start_only_sets_a_fresh_browser_cookie(website):
     assert "__Host-fitcheck_portal_browser=" in first.headers["set-cookie"]
     second = client.post("/v1/auth/portal/start", headers=headers, json=body)
     assert second.status_code == 200
-    assert "set-cookie" not in second.headers
+    assert "__Host-fitcheck_portal_browser=" not in second.headers["set-cookie"]
+    assert "__Host-fitcheck_portal_browser_" in second.headers["set-cookie"]
+    # Model the original binding reaching expiry before the Portal redirect.
+    client.cookies.delete("__Host-fitcheck_portal_browser")
     state = parse_qs(urlsplit(second.json()["authorizeUrl"]).query)["state"][0]
     assert exchange(client, state).status_code == 200
+    assert client.get("/v1/auth/session").status_code == 200
 
 
 def test_logout_proof_is_local_during_portal_cooldown(website):

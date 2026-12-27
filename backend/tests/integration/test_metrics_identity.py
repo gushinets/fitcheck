@@ -224,7 +224,9 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
     authenticate(identity_http,visitor)
     first=links(a)[0]
     c.cookies.delete(session_cookie_name(c))
-    c.cookies.delete('__Host-fitcheck_portal_browser')
+    for name in list(c.cookies):
+        if name.startswith('__Host-fitcheck_portal_browser'):
+            c.cookies.delete(name)
     authenticate(identity_http,visitor,email='two@example.com')
     second=links(a)[1]
     with unit_of_work(a.engine) as s:
@@ -236,7 +238,9 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
         result=account_at(identity_snapshot(s,'test',visitor,a.clock()),second.occurred_at)
         assert result.account_owner_id is None and result.reason=='ambiguous_sessions'
     c.cookies.delete(session_cookie_name(c))
-    c.cookies.delete('__Host-fitcheck_portal_browser')
+    for name in list(c.cookies):
+        if name.startswith('__Host-fitcheck_portal_browser'):
+            c.cookies.delete(name)
     authenticate(identity_http,visitor,email='three@example.com')
     third=links(a)[2]
     with unit_of_work(a.engine) as s:
@@ -430,3 +434,33 @@ def test_portal_start_records_handoff_without_client_telemetry(identity_http):
     with unit_of_work(a.engine) as db:
         fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'registration_handoff')).one()
         assert (fact.subject_id, fact.properties, fact.source) == (visitor, {'locale': 'ru'}, 'website_server')
+
+
+@pytest.mark.parametrize('path', ['/v1/analysis-jobs', '/v1/extractions'])
+def test_guest_analysis_and_extraction_record_admission_without_browser_delivery(identity_http, monkeypatch, path):
+    from test_profile_http import DATA
+    from test_guest_sessions_http import guest
+    from fitcheck_backend.contracts.resources import ExtractionResponse
+
+    a, client, runtime = identity_http
+    runtime.settings.jobs_enabled = True
+    visitor = uuid4()
+    value, _ = guest(client)
+    headers = {
+        'Origin': WEB, 'X-CSRF-Token': value['csrfToken'], 'Idempotency-Key': 'first',
+        'X-FitCheck-Visitor-Proof': assertion(a, visitor, path),
+    }
+    if path == '/v1/analysis-jobs':
+        body = {'mode': 'guest', 'profile': DATA['profile'], 'vacancy': DATA['vacancy'], 'locale': 'ru'}
+        properties = {'locale': 'ru'}
+    else:
+        body = {'type': 'url', 'url': 'https://example.com/vacancy'}
+        monkeypatch.setattr(runtime.extraction, 'extract', lambda *_: ExtractionResponse(vacancy=DATA['vacancy']))
+        properties = {}
+    assert client.post(path + '?mode=guest', json=body, headers=headers | {'X-CSRF-Token': 'x' * 43}).status_code == 403
+    with unit_of_work(a.engine) as db:
+        assert db.scalar(select(MetricJournal).where(MetricJournal.name == 'guest_started')) is None
+    assert client.post(path + '?mode=guest', json=body, headers=headers).is_success
+    with unit_of_work(a.engine) as db:
+        fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'guest_started')).one()
+        assert (fact.subject_id, fact.properties, fact.source) == (visitor, properties, 'website_server')
