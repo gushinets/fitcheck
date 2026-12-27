@@ -79,7 +79,10 @@ test("a delayed logout response preserves a newer sign-in in another tab", async
   const sessionUrl = "/api/backend/v1/auth/session"
   const first = await page.request.get(sessionUrl)
   expect(first.ok()).toBe(true)
-  const oldUser = (await first.json()).user.id
+  const { user: { id: oldUser }, csrfToken } = await first.json()
+  // Keep the initiating tab on a same-origin document without the app's
+  // cross-tab reload, so Chromium receives the delayed HTTP response.
+  await page.goto("/api/backend/v1/auth/config")
 
   let reportCommit!: (status: number) => void
   const committed = new Promise<number>(resolve => { reportCommit = resolve })
@@ -89,13 +92,14 @@ test("a delayed logout response preserves a newer sign-in in another tab", async
     const response = await route.fetch()
     reportCommit(response.status())
     await release
-    await route.fulfill({ response })
-  }, { times: 1 })
-
-  const received = page.waitForResponse(response => response.url().endsWith("/v1/auth/logout"))
+    const cookie = response.headers()["set-cookie"]
+    await route.fulfill({ status: response.status(), headers: cookie ? { "set-cookie": cookie } : {} })
+  })
   const other = await context.newPage()
+  const logoutResponse = page.evaluate(async proof => (await fetch("/api/backend/v1/auth/logout", {
+    method: "POST", headers: { "X-CSRF-Token": proof },
+  })).status, csrfToken)
   try {
-    await page.getByRole("button", { name: "Sign out", exact: true }).click()
     expect(await committed).toBe(204)
     expect((await other.request.get(sessionUrl)).status()).toBe(401)
     await other.goto("/")
@@ -106,7 +110,7 @@ test("a delayed logout response preserves a newer sign-in in another tab", async
     expect(newUser).not.toBe(oldUser)
 
     releaseLogout()
-    expect((await received).status()).toBe(204)
+    expect(await logoutResponse).toBe(204)
     const retained = await other.request.get(sessionUrl)
     expect(retained.ok()).toBe(true)
     expect((await retained.json()).user.id).toBe(newUser)
