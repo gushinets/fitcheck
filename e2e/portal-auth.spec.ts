@@ -227,3 +227,17 @@ test("a delayed first start leaves the newer callback authenticated", async ({ p
     await other.close()
   }
 })
+
+
+test("startup data outage still allows local sign-out", async ({ page }) => {
+  await page.goto("/")
+  await portalSignIn(page, "initial-data-outage-logout")
+  await page.route("**/api/backend/v1/profile", route => route.fulfill({
+    status: 503, json: { error: { code: "service_unavailable", message: "Unavailable", details: [] } },
+  }))
+  await page.reload()
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true })
+  await expect(signOut).toBeVisible()
+  await signOut.click()
+  await expect.poll(async () => (await page.request.get("/api/backend/v1/auth/session")).status()).toBe(401)
+})

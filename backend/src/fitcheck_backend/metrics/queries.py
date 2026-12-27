@@ -12,6 +12,7 @@ from ..storage.accounting import ProviderCall
 from ..storage.work import Job, AnalysisAnnotation
 from ..storage.models import User
 from .report_types import Event, Attempt, Operation, Snapshot
+from .registry import VISITOR_MILESTONES
 
 MAX_ROWS = 100_000
 PROPERTY_KEYS = ('campaign', 'resultId', 'predictedScore', 'correctedScore', 'activeMs',
@@ -54,6 +55,7 @@ def load_snapshot(conn, options, backend_database_environment=None):
                'subject_id', 'session_id', 'operation_id', 'domain_key')]
     columns += [MetricJournal.properties[key].label(key) for key in PROPERTY_KEYS]
     statement = select(*columns).where(MetricJournal.environment == options.environment,
+        or_(MetricJournal.source == 'website_server', MetricJournal.name.not_in(VISITOR_MILESTONES)),
         or_((MetricJournal.occurred_at >= floor) & (MetricJournal.occurred_at < options.end),
             (MetricJournal.source == 'website_client') &
             MetricJournal.name.in_(['analysis_result_viewed', 'feedback_saved']) &

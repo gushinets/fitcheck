@@ -388,44 +388,20 @@ it.each(["portal_revoked", "portal_expired", "unauthenticated"])("notifies other
   expect(localStorage.getItem("fitcheck.auth-change")).toBe(marker)
 })
 
-it("reports accepted skill suggestions before polling and ignores a rejected start", async () => {
+it("polls only when guest skill suggestions were admitted", async () => {
   const h = harness()
   const server = h.server()
-  const accepted = vi.fn()
   const input = { specialization: "Developer", locale: "en" as const }
   await server.createGuest()
   h.overrides.set("v1/skill-suggestion-jobs", () => error(429, "quota_exhausted"))
-  await expect(server.api.suggestSkills(input, accepted)).rejects.toMatchObject({ status: 429 })
-  expect(accepted).not.toHaveBeenCalled()
+  await expect(server.api.suggestSkills(input)).rejects.toMatchObject({ status: 429 })
+  expect(h.calls.some(call => call.path.startsWith("v1/jobs/"))).toBe(false)
 
   h.overrides.set("v1/skill-suggestion-jobs", () => Response.json({ jobId: "suggestions" }, { status: 202 }))
-  h.overrides.set("v1/jobs/suggestions", () => {
-    expect(accepted).toHaveBeenCalledOnce()
-    return Response.json({ jobId: "suggestions", type: "skill_suggestions", status: "succeeded", skills: ["TypeScript"] })
-  })
-  await expect(server.api.suggestSkills(input, accepted)).resolves.toEqual(["TypeScript"])
+  h.overrides.set("v1/jobs/suggestions", () =>
+    Response.json({ jobId: "suggestions", type: "skill_suggestions", status: "succeeded", skills: ["TypeScript"] }))
+  await expect(server.api.suggestSkills(input)).resolves.toEqual(["TypeScript"])
   expect(h.calls.filter(call => ["v1/skill-suggestion-jobs", "v1/jobs/suggestions"].includes(call.path)).every(call => call.guest)).toBe(true)
-})
-
-
-it("observes replayed guest admission before polling", async () => {
-  const h = harness()
-  const server = h.server()
-  const accepted = vi.fn()
-  await server.createGuest()
-  const receipt = JSON.stringify({ key: "original-admission", body: { mode: "guest" } })
-  localStorage.setItem("fitcheck.pending-analysis.guest", receipt)
-  h.overrides.set("v1/analysis-jobs", () => error(503, "service_unavailable"))
-  await expect(server.resumeAnalysis(accepted)).rejects.toMatchObject({ status: 503 })
-  expect(accepted).not.toHaveBeenCalled()
-
-  h.overrides.delete("v1/analysis-jobs")
-  h.overrides.set("v1/jobs/job-1", () => {
-    expect(accepted).toHaveBeenCalledOnce()
-    return error(503, "service_unavailable")
-  })
-  await expect(server.resumeAnalysis(accepted)).rejects.toMatchObject({ status: 503 })
-  expect(h.calls.filter(call => call.path === "v1/analysis-jobs").map(call => call.headers.get("idempotency-key"))).toEqual(["original-admission", "original-admission"])
 })
 
 

@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Path
 from ..metrics.contracts import WebsiteBatch, AttemptBatch, IngestResult, DeleteResult
 from ..contracts.openapi import ERRORS
+from ..metrics.registry import VISITOR_MILESTONES
 from .errors import ApiError, ErrorEnvelope
 
 
@@ -27,6 +28,8 @@ metadata = {'x-fitcheck-owner-task':'fitcheck-metrics', 'x-fitcheck-implementati
 
 @router.post('/internal/metrics/events', response_model=IngestResult, operation_id='ingestWebsiteMetrics', openapi_extra=metadata)
 def events(body: WebsiteBatch, request: Request, value=Depends(collector)):
+    if any(event.name in VISITOR_MILESTONES for event in body.events):
+        raise ApiError(400, 'invalid_request', 'Visitor milestones require an accepted operation')
     value.limiter.enforce(subjects={event.subject_id for event in body.events})
     from ..auth.errors import AuthError
     from ..guests.sessions import guest_cookie_name

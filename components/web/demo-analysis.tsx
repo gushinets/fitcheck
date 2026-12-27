@@ -46,7 +46,7 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
     try {
       await server.createGuest(); setReady(true)
       if (server.hasPendingAnalysis()) {
-        const resumed = await server.resumeAnalysis(() => track("guest_started", { locale }))
+        const resumed = await server.resumeAnalysis()
         if (resumed) {
           inputMode.current = resumed.entry.job.url ? "url" : "text"
           setJobId(resumed.jobId)
@@ -66,8 +66,7 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
     inputMode.current = value.sourceMode
     try {
       const completed = await server.analyzeGuest(createAnalysisRequest({ profile, draft: value, locale, history: [] }),
-        requestId => track("analysis_requested", { flow: "demo", locale, inputMode: value.sourceMode, requestId }),
-        () => track("guest_started", { locale }))
+        requestId => track("analysis_requested", { flow: "demo", locale, inputMode: value.sourceMode, requestId }))
       setJobId(completed.jobId); setResult(completed.entry)
     }
     catch (e) { setError(serverErrorMessage(e, locale)) } finally { setBusy(false) }
@@ -79,6 +78,6 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
     {busy ? <LoadingState label={copy.analyzingVacancy} /> : result ? <AnalysisResult entry={result} copy={copy} onBack={onAccount} onAnalyzeAnother={onAccount} onSaveFeedback={async () => { setError(ru ? "Сохраните демо в аккаунт, чтобы оставить исправление." : "Save the demo to an account to add feedback.") }} />
       : !ready ? null : !profile ? <ProfileEditor profile={null} locale={locale} copy={copy} onSave={async value => { setProfile(value) }} onSuggestSkills={async input => { try { return await server.api.suggestSkills(input) } catch (error) { throw new Error(serverErrorMessage(error, locale)) } }} />
       : draft ? <VacancyReview draft={draft} copy={copy} onBack={async () => setDraft(null)} onAnalyze={analyze} />
-      : <VacancySource copy={copy} onInputStarted={inputMode => track("vacancy_input_started", { flow: "demo", locale, inputMode })} onLoadUrl={async url => { track("extraction_requested", { flow: "demo", locale, inputMode: "url" }); const vacancy = await server.api.extractVacancy(url); track("guest_started", { locale }); return vacancy }} onReview={setDraft} />}
+      : <VacancySource copy={copy} onInputStarted={inputMode => track("vacancy_input_started", { flow: "demo", locale, inputMode })} onLoadUrl={async url => { track("extraction_requested", { flow: "demo", locale, inputMode: "url" }); return server.api.extractVacancy(url) }} onReview={setDraft} />}
   </main>
 }

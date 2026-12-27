@@ -189,12 +189,18 @@ class PortalSessions:
         session_id = uuid4()
         with unit_of_work(self.engine) as db:
             binding = db.get(PortalBrowser, attempt.browser_digest, with_for_update=True)
-            now = self.clock()
-            if binding is None or binding.generation != attempt.generation or now >= attempt.expires_at:
+            if binding is None or binding.generation != attempt.generation:
                 raise AuthError("invalid_token")
             deadline = min(deadline, binding.retain_until)
-            if now >= deadline:
-                raise AuthError("portal_expired")
+
+            def require_live_deadlines():
+                now = self.clock()
+                if now >= attempt.expires_at:
+                    raise AuthError("invalid_token")
+                if now >= deadline:
+                    raise AuthError("portal_expired")
+
+            require_live_deadlines()
             key = _scope_key(scope, portal_user)
             owner, new_account = self._owner_for(db, key)
             entry_locale = parse_qs(urlsplit(attempt.return_path).query).get("entryLocale")
@@ -202,6 +208,8 @@ class PortalSessions:
                 save_preferences(db, owner.owner_id, Preferences(locale=entry_locale[0]))
             if revision is not None and db.get(PortalPolicyFloor, key).revision > revision:
                 raise AuthError("service_unavailable")
+            # Owner and policy locks can outlast either authorization deadline.
+            require_live_deadlines()
             self._retire_browser_session(db, binding.digest)
             binding.generation = uuid4()
             db.add(AuthSession(
@@ -214,6 +222,8 @@ class PortalSessions:
                 key_id=self.cipher.key_id, ciphertext=self.cipher.seal(token, session_id.bytes),
                 hard_deadline=deadline,
             ))
+            # If retirement itself waited on another transaction, roll it back on expiry.
+            require_live_deadlines()
         principal = Principal(owner.user_id, owner.owner_id, session_id, "web", None, True, revision)
         return IssuedSession(principal, raw, csrf, deadline, new_account=new_account)
 

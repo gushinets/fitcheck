@@ -17,6 +17,6 @@ Before enabling production traffic, test exchange, introspection, revocation, an
 
 The entry cohort follows the earliest submitted page view carrying a variant. Report windows still use the clock-adjusted event time. A delayed earlier observation corrects the visitor’s existing cohort without changing event IDs or campaign attribution.
 
-The API records Portal handoff after a successful authorization start and guest start after accepting a skill-suggestion or analysis job or completing a vacancy extraction. Both observations use the signed website visitor proof, independent of browser telemetry delivery, and count once per visitor per environment.
+The API records Portal handoff after a successful authorization start and guest start after accepting a skill-suggestion or analysis job or completing a vacancy extraction. Both observations require an accepted server operation and signed website visitor proof. Browser telemetry cannot submit these milestones. Each counts once per visitor per environment.
 
-The entry screen offers local sign-out when the initial Portal check is unavailable. A failed logout retry uses the original session fingerprint. A definitive revocation on reload discards analysis intents for the revoked account only. Expiry preserves them for reauthentication.
+The entry screen offers local sign-out when the initial Portal check or startup account data is unavailable. A failed logout retry uses the original session fingerprint. A definitive revocation on reload discards analysis intents for the revoked account only. Expiry preserves them for reauthentication.

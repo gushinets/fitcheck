@@ -164,9 +164,10 @@ export function WebsiteApp({
         setLocale(loadedLocale)
         const rawCampaign = new URLSearchParams(window.location.search).get("utm_campaign")
         const campaign = rawCampaign === null ? "direct" : campaignCodes.current.includes(rawCampaign) && /^[a-z][a-z0-9_]{0,79}$/.test(rawCampaign) ? rawCampaign : "other"
-        setGuestEnabled(config?.guestEnabled ?? false)
-        observe("page_viewed", { locale: loadedLocale, campaign, ...(config ? {
-          entryVariant: config.guestEnabled ? "guest_first" : "login_first",
+        const offersDemo = config?.guestEnabled ?? false
+        setGuestEnabled(offersDemo)
+        observe("page_viewed", { locale: loadedLocale, campaign, ...(server && !loaded.user && !server.logoutNeedsRetry?.() ? {
+          entryVariant: offersDemo ? "guest_first" : "login_first",
         } : {}) })
         if (!loaded.profile) setView("profile")
       })

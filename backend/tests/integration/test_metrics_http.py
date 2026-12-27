@@ -282,27 +282,39 @@ def test_first_entry_variant_survives_older_rows_without_a_variant(metrics, engi
     assert second['entryVariant'] == third['entryVariant'] == 'guest_first'
 
 
-def test_guest_start_counts_once_per_visitor(metrics, engine):
-    client, _, _ = metrics
+@pytest.mark.parametrize("name", ["guest_started", "registration_handoff"])
+def test_accepted_milestones_require_the_backend_operation_path(metrics, engine, name):
+    from sqlalchemy import update
+    from fitcheck_backend.metrics.contracts import WebsiteBatch
+    from fitcheck_backend.metrics.queries import load_snapshot
+    from fitcheck_backend.metrics.report_types import ReportOptions
+
+    client, collector, _ = metrics
     visitor = str(uuid4())
-    items = [event(name="guest_started", subjectId=visitor, properties={"locale": "en"}) for _ in range(2)]
-    result = send(client, items)
-    assert result.status_code == 200
-    assert result.json() == {"accepted": 1, "duplicates": 1}
-    assert count(engine) == 1
+    first = event(name=name, subjectId=visitor, properties={"locale": "en"})
+    retry = event(name=name, subjectId=visitor, properties={"locale": "ru"})
+    other = event(name=name, properties={"locale": "en"})
+    for source in ("website_client", "website_server"):
+        assert send(client, [first], source).status_code == 400
+    assert count(engine) == 0
 
+    def record(*items):
+        return collector.ingest(WebsiteBatch(source="website_server", events=list(items)))
 
-def test_registration_handoff_counts_once_per_visitor_across_requests(metrics, engine):
-    client, _, _ = metrics
-    visitor = str(uuid4())
-    first = event(name="registration_handoff", subjectId=visitor, properties={"locale": "en"})
-    retry = event(name="registration_handoff", subjectId=visitor, properties={"locale": "ru"})
-    other = event(name="registration_handoff", properties={"locale": "en"})
+    historical = event(name=name, subjectId=visitor, properties={"locale": "ru"})
+    assert record(historical).accepted == 1
+    with engine.begin() as connection:
+        connection.execute(update(MetricJournal).where(MetricJournal.event_id == UUID(historical["eventId"]))
+                           .values(source="website_client"))
 
-    assert send(client, [first]).json() == {"accepted": 1, "duplicates": 0}
-    assert send(client, [retry, other]).json() == {"accepted": 1, "duplicates": 1}
+    assert record(first).accepted == 1
+    result = record(retry, other)
+    assert (result.accepted, result.duplicates) == (1, 1)
+    options = ReportOptions(start=NOW - timedelta(hours=1), end=NOW + timedelta(hours=1),
+                            environment="test", population="visitor")
     with engine.connect() as connection:
-        assert set(connection.scalars(select(MetricJournal.event_id))) == {UUID(first["eventId"]), UUID(other["eventId"])}
+        report = load_snapshot(connection, options)
+        assert {item.event_id for item in report.events} == {UUID(first["eventId"]), UUID(other["eventId"])}
 
 
 @pytest.mark.parametrize("delay", [timedelta(seconds=10), timedelta(minutes=6)])

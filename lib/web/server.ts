@@ -154,8 +154,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       throw error
     }
   }
-  async function analyze(input: AnalysisRequest, guest = false, onRequest?: (requestId: string) => void, onAccepted?: () => void) {
-    const observeAccepted = () => { try { onAccepted?.() } catch { /* Best effort. */ } }
+  async function analyze(input: AnalysisRequest, guest = false, onRequest?: (requestId: string) => void) {
     const observeRequest = (id: string) => { try { onRequest?.(id) } catch { /* Telemetry cannot prevent admission. */ } }
     const started = generation
     // Persist the admission key before sending: a lost response retries the same job.
@@ -166,7 +165,6 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       if (saved.success) {
         observeRequest(saved.data.key)
         const jobId = await replayAdmission(key, existing, saved.data)
-        observeAccepted()
         return completed(jobId, existing)
       }
     }
@@ -179,7 +177,6 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     try {
       const admitted = await request("v1/analysis-jobs", s.admissionSchema, "POST", body, { "Idempotency-Key": pending.key })
       if (generation !== started) throw new WebsiteServerError("session_changed")
-      observeAccepted()
       // A user may have started another task while admission was in flight.
       // The old request owns only its receipt, never the newer recovery record.
       if (read(key) === receipt) {
@@ -308,9 +305,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     },
     analyzeVacancy: async input => (await analyze(input)).analysis,
     analyzeVacancyWithContext: input => analyze(input),
-    async suggestSkills(input, onAccepted) {
+    async suggestSkills(input) {
       const admitted = await request(identityPath("v1/skill-suggestion-jobs"), s.admissionSchema, "POST", input, { "Idempotency-Key": crypto.randomUUID() })
-      try { onAccepted?.() } catch { /* Telemetry cannot prevent suggestions. */ }
       const job = await poll(admitted.jobId)
       if (job.type !== "skill_suggestions") throw new WebsiteServerError("invalid_response")
       return job.skills
@@ -320,23 +316,19 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     repository, api,
     startPortalSignIn,
     logoutNeedsRetry,
-    hasOutageLogoutTarget: () => Boolean(outageLogoutDigest),
+    hasOutageLogoutTarget: () => Boolean(outageLogoutDigest || user && csrf),
     invalidateSession() { reset() },
     authConfig: () => client.request("v1/auth/config", {
       validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),
     }),
     hasPendingAnalysis: () => Boolean(read(pendingKey()) ?? (!user ? demoReceipt() : null)),
-    async resumeAnalysis(onAccepted?: () => void) {
+    async resumeAnalysis() {
       const key = pendingKey()
       const value = read(key) ?? (!user ? demoReceipt() : null)
       if (!value) return null
       const saved = JSON.parse(value)
-      const observeAccepted = () => { try { onAccepted?.() } catch { /* Best effort. */ } }
       const jobId = await replayAdmission(key, value, saved)
-      if (!saved.jobId) observeAccepted()
-      const result = await completed(jobId, value)
-      if (saved.jobId) observeAccepted()
-      return result
+      return completed(jobId, value)
     },
     forgetPendingAnalysis() { pendingGeneration++; write(pendingKey(), null); if (!user) demoReceipt(null) },
     loadHistory,
@@ -360,7 +352,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       guestMode = true
       guestStorage()?.setItem("fitcheck.guest-csrf", csrf)
     },
-    analyzeGuest: (input: AnalysisRequest, onRequest?: (requestId: string) => void, onAccepted?: () => void) => analyze(input, true, onRequest, onAccepted),
+    analyzeGuest: (input: AnalysisRequest, onRequest?: (requestId: string) => void) => analyze(input, true, onRequest),
     hasGuestClaim: () => Boolean(guestStorage()?.getItem("fitcheck.guest-csrf")),
     async claimGuest() {
       const guestCsrf = guestStorage()?.getItem("fitcheck.guest-csrf")

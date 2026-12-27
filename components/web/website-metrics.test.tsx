@@ -250,7 +250,7 @@ it('guest demo reuses the existing metrics client and visitor session', async ()
     const resultId = '22222222-2222-4222-8222-222222222222';
     const entry = { ...createHistoryEntry({ userId: 'guest', profile: defaultProfile, job: { id: 'job', title: 'private task', description: 'private description', skills: [] }, analysis: goAnalysis }), id: resultId };
     const server = { repository, api, authConfig: async () => ({ guestEnabled: true }), createGuest: vi.fn(async () => {}), hasPendingAnalysis: () => false,
-        analyzeGuest: vi.fn(async (_input, onRequest, onAccepted) => { onRequest(operationId); onAccepted(); return { analysis: goAnalysis, entry, jobId: operationId } }),
+        analyzeGuest: vi.fn(async (_input, onRequest) => { onRequest(operationId); return { analysis: goAnalysis, entry, jobId: operationId } }),
     } as unknown as import('@/lib/web/server').ServerWebsite;
     render(<WebsiteApp server={server} metricsEnabled />);
     fireEvent.click(await screen.findByRole('button', { name: 'Try without an account' }));
@@ -260,7 +260,7 @@ it('guest demo reuses the existing metrics client and visitor session', async ()
     fireEvent.click(await screen.findByText('analyze'));
     await screen.findByText('result 82');
     expect(metrics.clients).toHaveLength(1);
-    expect(metrics.track).toHaveBeenCalledWith('guest_started', { locale: 'en' });
+    expect(metrics.track).not.toHaveBeenCalledWith('guest_started', expect.anything());
     expect(metrics.track).toHaveBeenCalledWith('analysis_requested', { flow: 'demo', locale: 'en', inputMode: 'text', requestId: operationId });
     expect(metrics.track).toHaveBeenCalledWith('analysis_result_viewed', expect.objectContaining({ flow: 'demo', resultId }), { operationId });
     expect(JSON.stringify(metrics.track.mock.calls)).not.toMatch(/private|secret|password|description/);
@@ -287,4 +287,16 @@ it.each(['stay', 'navigate', 'unmount'] as const)('defers a background account r
   if (action === 'unmount') view.unmount()
   visibility('visible'); visibility('hidden'); visibility('visible')
   expect(names().filter(n => n === 'analysis_result_viewed')).toHaveLength(action === 'stay' ? 1 : 0)
+})
+
+
+it('attributes fallback entry to login-first when guest configuration is unavailable', async () => {
+    const repository = createMemoryWebsiteRepository()
+    const server = { repository, api, authConfig: async () => { throw new Error('offline') } } as unknown as import('@/lib/web/server').ServerWebsite
+    render(<WebsiteApp server={server} metricsEnabled />)
+    await screen.findByRole('button', { name: 'Continue with Payment Portal' })
+    expect(screen.queryByRole('button', { name: 'Try without an account' })).toBeNull()
+    expect(metrics.track).toHaveBeenCalledWith('page_viewed', {
+        locale: 'en', campaign: 'direct', entryVariant: 'login_first',
+    })
 })

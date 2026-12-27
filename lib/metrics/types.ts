@@ -7,8 +7,6 @@ export interface ClientProperties {
   page_viewed: OptionalProperties<Contract['PageProperties']>
   session_started: Contract['EmptyProperties']
   visible_activity: Contract['ActivityProperties']
-  guest_started: OptionalProperties<Contract['LocaleProperties']>
-  registration_handoff: OptionalProperties<Contract['LocaleProperties']>
   local_registration_completed: OptionalProperties<Contract['LocaleProperties']>
   local_login_completed: OptionalProperties<Contract['LocaleProperties']>
   profile_saved: OptionalProperties<Contract['LocaleProperties']>
@@ -47,7 +45,6 @@ const result = input.extend({ resultId: uuidSchema, predictedScore: score.nullab
 export const clientPropertySchemas = {
   page_viewed: z.strictObject({ locale, entryVariant: z.enum(["guest_first", "login_first"]).nullable().optional(), campaign: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/).nullable().optional() }),
   session_started: empty,
-  guest_started: localized, registration_handoff: localized,
   visible_activity: z.strictObject({ activeMs: z.number().int().min(0).max(30000) }),
   local_registration_completed: localized, local_login_completed: localized, profile_saved: localized,
   vacancy_input_started: input, extraction_requested: input, analysis_requested: input,

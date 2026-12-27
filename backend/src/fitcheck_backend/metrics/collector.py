@@ -44,6 +44,7 @@ class MetricsCollector:
                         MetricJournal.subject_kind == 'visitor',
                         MetricJournal.subject_id == event.subject_id,
                         MetricJournal.name == event.name,
+                        MetricJournal.source == 'website_server',
                     ).limit(1)) is not None:
                         continue
                     revise_variant = False

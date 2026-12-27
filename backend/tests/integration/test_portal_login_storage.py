@@ -155,3 +155,30 @@ def test_new_portal_account_records_one_verified_email_fact(sessions):
         assert {event.name: event.occurred_at for event in events} == {
             "account_registered": verified, "email_verified": verified,
         }
+
+
+@pytest.mark.parametrize("expired", ["attempt", "delegation"])
+def test_install_keeps_current_session_when_deadline_passes_under_lock(sessions, monkeypatch, expired):
+    from datetime import timedelta
+
+    now = [utcnow()]
+    monkeypatch.setattr(sessions, "clock", lambda: now[0])
+    browser, portal_user = AuthCrypto.new_token(), uuid4()
+    first = sessions.consume(browser, sessions.begin(browser, "/").state)
+    current = sessions.install(first, SCOPE, portal_user, "T" * 43, now[0] + timedelta(hours=1))
+    second = sessions.consume(browser, sessions.begin(browser, "/").state)
+    deadline = now[0] + timedelta(seconds=1)
+    if expired == "attempt":
+        second = replace(second, expires_at=deadline)
+        deadline = now[0] + timedelta(minutes=5)
+    owner_for = sessions._owner_for
+
+    def advance_clock(db, key):
+        owner = owner_for(db, key)
+        now[0] += timedelta(seconds=2)
+        return owner
+
+    monkeypatch.setattr(sessions, "_owner_for", advance_clock)
+    with pytest.raises(AuthError, match="invalid_token" if expired == "attempt" else "portal_expired"):
+        sessions.install(second, SCOPE, portal_user, "U" * 43, deadline)
+    assert sessions.select_cookie(browser, {current.principal.session_id: current.token}) == current.token

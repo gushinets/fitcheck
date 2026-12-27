@@ -72,7 +72,6 @@ class JobTerminalProperties(JobProperties, TerminalProperties):
 
 VISITOR_MILESTONES = {'guest_started': LocaleProperties, 'registration_handoff': LocaleProperties}
 CLIENT = {
-    **VISITOR_MILESTONES,
     'page_viewed': PageProperties, 'session_started': EmptyProperties,
     'visible_activity': ActivityProperties,
     'local_registration_completed': LocaleProperties, 'local_login_completed': LocaleProperties,
@@ -92,7 +91,7 @@ BACKEND = {
     'job_execution_recovered': JobProperties, 'job_finished': JobTerminalProperties,
     'account_deleted': EmptyProperties,
 }
-REGISTRY = CLIENT | WEBSITE_SERVER | BACKEND
+REGISTRY = CLIENT | WEBSITE_SERVER | VISITOR_MILESTONES | BACKEND
 
 
 def validate_event(event, *, source: str) -> None:
