@@ -546,3 +546,45 @@ def test_grouped_decimals_cannot_exceed_the_three_digit_limit(case):
     assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
     assert len(adapter.calls) == 2
     assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').dollar_suffix_currency_cases(), ids=lambda c: c['id'])
+def test_terminal_dollar_currency_code_cannot_be_omitted_from_evidence(case):
+    with pytest.raises(ValueError):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+def test_incorrect_usd_suffix_proof_can_be_corrected_to_no_payment():
+    from payment_final_cases import dollar_suffix_currency_cases
+    case = dollar_suffix_currency_cases()[0]
+    corrected = {**case['prepared'], 'payment': None}
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (
+        case['prepared'], corrected)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('source', [
+    'Fixed budget: $500–800 USD.',
+    'Fixed budget: $500–800\nCAD support is required.',
+    'Fixed budget: $500–800\nPHP',
+    'Build a $500–800 PHP integration for the sales team.',
+    'CAD\nFixed budget: $500–800',
+])
+def test_suffix_check_preserves_supported_and_unowned_currency_controls(source):
+    payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+    if source.endswith('USD.'):
+        payment['proof']['currencies'].append(dict(text='USD', occurrence=0))
+    check(source, payment)

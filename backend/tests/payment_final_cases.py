@@ -184,3 +184,15 @@ def grouped_precision_cases():
                 source=source, expected=expected, expected_attempts=1 if expected else 2,
                 prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def dollar_suffix_currency_cases():
+    """The confirmed trailing denomination and its terminal-period spelling."""
+    rows = []
+    for suffix in ('CAD', 'CAD.'):
+        source = 'Fixed budget: $500–800 ' + suffix
+        payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+        rows.append(dict(id='review-dollar-suffix-' + suffix, source=source,
+            expected={}, expected_attempts=2,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows
