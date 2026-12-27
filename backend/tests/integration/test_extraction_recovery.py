@@ -82,3 +82,77 @@ def test_recovery_skips_owner_locked_by_a_live_finisher(engine, storage_factory)
             assert recovery.get(ProviderCall, call).state == 'started'
     with unit_of_work(engine) as recovery:
         assert recover_extractions(recovery, now=now) == 1
+
+
+@pytest.mark.parametrize('background_entrypoint', ['recovery', 'cleanup'])
+def test_recovery_and_admission_across_days_do_not_deadlock(
+    engine, storage_factory, monkeypatch, background_entrypoint
+):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime
+    from threading import Event
+    from sqlalchemy import text
+    from fitcheck_backend.storage.budget_repository import BudgetRepository
+
+    owners = sorted(setup(engine, storage_factory)[0] for _ in range(3))
+    today_owner, old_owner, admission_owner = owners
+    now = datetime(2026, 4, 2, 12, tzinfo=UTC)
+    yesterday = now - timedelta(days=1)
+    make = lambda owner: replace(attempt(owner, None), operation='extraction.text')
+    today_call = ProviderLedger(engine, clock=lambda: now).start(make(today_owner), bounds=BOUNDS)
+    old_ledger = ProviderLedger(engine, clock=lambda: yesterday)
+    old_call = old_ledger.start(make(old_owner), bounds=BOUNDS)
+    admission_old_call = old_ledger.start(make(admission_owner), bounds=BOUNDS)
+    stale_ids = (today_call, old_call, admission_old_call)
+    with unit_of_work(engine) as session:
+        for identifier in stale_ids:
+            session.get(ProviderCall, identifier).created_at = (
+                now if identifier == today_call else yesterday) - timedelta(minutes=3)
+        before = {w.id: (w.scope, w.window_start, w.calls, w.exposure_tokens, w.exposure_usd)
+                  for w in session.scalars(select(BudgetWindow))}
+
+    today_settled, yesterday_settled = Event(), Event()
+    original_settle = BudgetRepository.settle
+
+    def synchronized_settle(repository, identifier, **kwargs):
+        # Execute the real settlement; synchronize only the legal interleaving
+        # between background batch recovery and admission's owner recovery.
+        result = original_settle(repository, identifier, **kwargs)
+        if identifier == today_call:
+            today_settled.set()
+            assert yesterday_settled.wait(5), 'Admission never reached its old call'
+        elif identifier == admission_old_call:
+            yesterday_settled.set()
+            assert today_settled.wait(5), 'Background recovery never reached today'
+        return result
+
+    monkeypatch.setattr(BudgetRepository, 'settle', synchronized_settle)
+
+    def background():
+        if background_entrypoint == 'cleanup':
+            return cleanup(engine, now=now, execute=True, limit=2)['abandoned_extractions']
+        with unit_of_work(engine) as session:
+            session.execute(text("SET LOCAL lock_timeout='5s'"))
+            return recover_extractions(session, now=now, limit=2)
+
+    ledger = ProviderLedger(engine, clock=lambda: now)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        maintenance = pool.submit(background)
+        admission = pool.submit(ledger.start, make(admission_owner), bounds=BOUNDS)
+        assert maintenance.result(timeout=15) == 2
+        new_call = admission.result(timeout=15)
+
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    with unit_of_work(engine) as session:
+        for identifier in stale_ids:
+            row = session.get(ProviderCall, identifier)
+            assert (row.state, row.error_code, row.cost_basis) == ('unknown', 'process_lost', 'unknown')
+            reservations = session.scalars(select(CallReservation).where(
+                CallReservation.provider_call_id == identifier)).all()
+            assert len(reservations) == 3 and all(r.status == 'unknown' for r in reservations)
+        assert session.get(ProviderCall, new_call).state == 'started'
+        for identifier, (scope, start, calls, tokens, usd) in before.items():
+            window = session.get(BudgetWindow, identifier)
+            extra = int(scope == 'deployment' and start == today)
+            assert (window.calls, window.exposure_tokens, window.exposure_usd) == (
+                calls + extra, tokens + extra * 200, usd + extra * Decimal('0.001'))

@@ -79,10 +79,14 @@ class BudgetRepository:
         self.s.flush();return row.id
 
     def settle(self,call_id,*,reply,outcome,now):
-        # Caller locks owner/job first, then these windows, then provider row.
+        # Caller locks owner/job first. Unknown outcomes never refund exposure,
+        # so they need only reservation locks, not shared budget-window locks.
+        # Known settlements retain the same window order as admission.
         rows=self.s.scalars(select(CallReservation).where(CallReservation.provider_call_id==call_id)).all()
         ids=[r.window_id for r in rows]
-        windows={w.id:w for w in self.s.scalars(select(BudgetWindow).where(BudgetWindow.id.in_(ids)).order_by(BudgetWindow.scope,BudgetWindow.scope_key,BudgetWindow.window_start).with_for_update().execution_options(populate_existing=True))}
+        windows={}
+        if outcome!='unknown':
+            windows={w.id:w for w in self.s.scalars(select(BudgetWindow).where(BudgetWindow.id.in_(ids)).order_by(BudgetWindow.scope,BudgetWindow.scope_key,BudgetWindow.window_start).with_for_update().execution_options(populate_existing=True))}
         rows=self.s.scalars(select(CallReservation).where(CallReservation.provider_call_id==call_id).with_for_update().execution_options(populate_existing=True)).all()
         for row in rows:
             if row.status!='reserved':continue
