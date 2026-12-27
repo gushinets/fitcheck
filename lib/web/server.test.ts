@@ -371,7 +371,7 @@ it("keeps logout retryable with the original session proof after a failed POST",
   expect(server.logoutNeedsRetry()).toBe(false)
 })
 
-it.each(["portal_revoked", "portal_expired"])("notifies other tabs after %s", async code => {
+it.each(["portal_revoked", "portal_expired", "unauthenticated"])("notifies other tabs after %s", async code => {
   const h = harness()
   const server = h.server()
   await server.repository.loadSnapshot()
@@ -379,7 +379,7 @@ it.each(["portal_revoked", "portal_expired"])("notifies other tabs after %s", as
   localStorage.setItem(key, "pending")
   h.overrides.set("v1/profile", () => error(401, code))
   await expect(server.repository.saveProfile("a", defaultProfile)).rejects.toMatchObject({ code })
-  expect(localStorage.getItem(key)).toBe(code === "portal_expired" ? "pending" : null)
+  expect(localStorage.getItem(key)).toBe(code === "portal_revoked" ? null : "pending")
   const marker = localStorage.getItem("fitcheck.auth-change")
   expect(marker).toBeTruthy()
   h.overrides.set("v1/auth/session", () => error(401, code))
