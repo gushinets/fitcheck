@@ -69,3 +69,10 @@ def test_decimal_and_scale_owner_regression(profile_http,monkeypatch,ai_extracti
     if len(case['source'])<30:
         case={**case,'source':'Implement the project. '+case['source']}
     test_final_draft(profile_http,monkeypatch,ai_extraction,mode,case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').leading_separator_cases(), ids=lambda c: c['id'])
+def test_leading_separator_regression(profile_http, monkeypatch, ai_extraction, mode, case):
+    case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

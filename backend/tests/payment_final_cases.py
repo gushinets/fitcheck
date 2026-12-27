@@ -129,3 +129,15 @@ def decimal_and_scale_owner_cases():
             expected=dict(fixedBudget=5000,budgetCurrency='USD'),
             prepared=dict(title='Implement project',skills=[],payment=payment)))
     return rows
+
+
+def leading_separator_cases():
+    """The two confirmed three-digit fractions without a leading zero."""
+    rows = []
+    for literal in ('.005', ',005'):
+        source = f'Fixed budget: ${literal}m.'
+        payment = proof_payment(source, f'${literal}m', [literal], minimum=5000, scales=[0])
+        rows.append(dict(id='review-leading-separator-' + literal, source=source,
+            expected=dict(fixedBudget=5000, budgetCurrency='USD'),
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

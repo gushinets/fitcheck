@@ -8,7 +8,7 @@ import unicodedata
 
 from .currency_codes import ISO_CURRENCY_CODES
 
-NUMBER = r"(?:\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?|[.,]\d{1,2})"
+NUMBER = r"(?:\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?|[.,]\d{1,3})"
 WORD_HYPHENS = "-\u2010\u2011"
 WORD = rf"[^\W\d_]+(?:[{re.escape(WORD_HYPHENS)}][^\W\d_]+)*\.?"
 TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>{WORD})|(?P<symbol>\S)")

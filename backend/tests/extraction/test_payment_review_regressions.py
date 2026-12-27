@@ -400,3 +400,44 @@ def test_foreign_suffix_cannot_be_borrowed_as_a_prefix(previous):
     with pytest.raises(ValueError):
         check(source,proof_payment(source,'k.\n500 USD',['500'],minimum=500000,
             scales=[0],currency_tokens=('USD',)))
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').leading_separator_cases(), ids=lambda c: c['id'])
+def test_leading_separator_fraction_preserves_complete_evidence(case):
+    check(case['source'], case['prepared']['payment'])
+    forged = json.loads(json.dumps(case['prepared']['payment']))
+    forged['minimum'] = 5000000
+    with pytest.raises(ValueError):
+        check(case['source'], forged)
+    for fragment, value in ((case['prepared']['payment']['proof']['numbers'][0]['token'][:3], 0), ('5', 5000000)):
+        cropped = json.loads(json.dumps(case['prepared']['payment']))
+        cropped['proof']['numbers'][0]['token'] = fragment
+        cropped['minimum'] = value
+        with pytest.raises(ValueError):
+            check(case['source'], cropped)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').leading_separator_cases(), ids=lambda c: c['id'])
+def test_leading_separator_fraction_publishes_with_one_reply(case):
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result.get('fixedBudget') == 5000 and result.get('budgetCurrency') == 'USD'
+    assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').leading_separator_cases(), ids=lambda c: c['id'])
+def test_inflated_leading_separator_amount_requires_correction(case):
+    correct = case['prepared']
+    forged = json.loads(json.dumps(correct))
+    forged['payment']['minimum'] = 5000000
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (forged, correct)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result.get('fixedBudget') == 5000 and result.get('budgetCurrency') == 'USD'
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
