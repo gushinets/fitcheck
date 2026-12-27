@@ -175,4 +175,24 @@ def review_regression_cases():
             ),
         )
     )
+    for case_id, source, expression, numbers, maximum in [
+        (
+            "review-canonical-word-range",
+            "Fixed budget: $500 to 800 for a complete redesign.",
+            "$500 to 800", ["500", "800"], 800,
+        ),
+        (
+            "review-single-budget-unspaced-scalar",
+            "Fixed budget: $500—2 weeks to deliver the project.",
+            "$500", ["500"], None,
+        ),
+    ]:
+        cases.append(dict(
+            id=case_id, source=source,
+            expected=dict(fixedBudget=500, budgetCurrency="USD",
+                          **({} if maximum is None else dict(fixedBudgetMax=maximum))),
+            prepared=dict(title="Build API", skills=["Python"], payment=proof_payment(
+                source, expression, numbers, maximum=maximum,
+            )),
+        ))
     return cases

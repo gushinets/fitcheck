@@ -340,11 +340,20 @@ class SourceNumbers:
                 )
                 # Across an otherwise ambiguous separator, association stays
                 # with the supplied proof. Newlines do not change unit identity.
-                if not (currency_prefixed or selected):
+                canonical_word_range = (
+                    not complete_left
+                    and separator.kind == "word"
+                    and CONNECTOR.fullmatch(separator.text)
+                )
+                if not (currency_prefixed or selected or canonical_word_range):
                     quantity_size = self._uncited_quantity_size(
                         i, unit_tokens, require_compact_range=compact
                     )
-                    if quantity_size and (not compact or quantity_size == 2):
+                    if quantity_size and (
+                        not compact
+                        or quantity_size == 2
+                        or self._descending_unscaled_pair(i)
+                    ):
                         continue
                 self.groups[i] = self.groups[i - 1]
                 # Parentheses may group positive endpoints around a binary
@@ -370,6 +379,17 @@ class SourceNumbers:
                 enclosures.pop()
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
+
+    def _descending_unscaled_pair(self, index):
+        # Only plain literals have model-independent ordering here. A scale's
+        # scope must stay with the proof; do not infer it from adjacent prose.
+        a, b = self.numbers[index - 1 : index + 1]
+        if self.attachment_ends[index - 1 : index + 1] != [a.end, b.end]:
+            return False
+        try:
+            return normalized_number(a.text) > normalized_number(b.text)
+        except ValueError:
+            return False  # An unnormalizable literal cannot prove ordering.
 
     def _compact_connector(self, token):
         return (

@@ -196,3 +196,45 @@ def test_cropped_compact_budget_is_corrected_before_publication():
     assert result.get("budgetCurrency") == "USD"
     assert len(adapter.calls) == 2
     assert sorted(row["state"] for row in ledger.rows.values()) == ["failed", "succeeded"]
+
+
+def test_canonical_word_range_cannot_be_cropped_before_prose():
+    source = "Fixed budget: $500 to 800 for a complete redesign."
+    check(source, proof_payment(source, "$500 to 800", ["500", "800"], maximum=800))
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+def test_unspaced_scalar_quantity_does_not_extend_a_single_budget():
+    source = "Fixed budget: $500—2 weeks to deliver the project."
+    check(source, proof_payment(source, "$500", ["500"]))
+
+
+def test_cropped_word_range_is_corrected_before_publication():
+    source = "Fixed budget: $500 to 800 for a complete redesign."
+    payments = [
+        proof_payment(source, "$500", ["500"]),
+        proof_payment(source, "$500 to 800", ["500", "800"], maximum=800),
+    ]
+    replies = [
+        ProviderReply(
+            json.dumps(dict(title="Build API", skills=["Python"], payment=payment)),
+            100, 40, None, None,
+        )
+        for payment in payments
+    ]
+    policy = extraction_policy()
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), source))
+    assert result.get("fixedBudget") == 500
+    assert result.get("fixedBudgetMax") == 800
+    assert result.get("budgetCurrency") == "USD"
+    assert len(adapter.calls) == 2
+    assert sorted(row["state"] for row in ledger.rows.values()) == ["failed", "succeeded"]
+
+
+@pytest.mark.parametrize("endpoint", ["$2", "2k"])
+def test_scalar_quantity_exception_preserves_currency_and_scale_bounds(endpoint):
+    source = f"Fixed budget: $500—{endpoint} weeks to deliver the project."
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
