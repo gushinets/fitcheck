@@ -105,3 +105,27 @@ def mixed_multiplier_case():
     return dict(id='review-mixed-multiplier-ownership',source=source,
         expected=dict(fixedBudget=10000,fixedBudgetMax=50000,budgetCurrency='USD'),
         prepared=dict(title='Implement project',skills=[],payment=payment))
+
+
+def decimal_and_scale_owner_cases():
+    """Finite cases for the two confirmed numeric/attachment findings."""
+    rows=[]
+    for literal in ('0.005','0,005'):
+        source=f'Fixed budget: ${literal}m.'
+        payment=proof_payment(source,f'${literal}m',[literal],minimum=5000,scales=[0])
+        rows.append(dict(id='review-zero-fraction-'+literal,group='zero-fraction',source=source,
+            expected=dict(fixedBudget=5000,budgetCurrency='USD'),
+            prepared=dict(title='Implement project',skills=[],payment=payment)))
+    for name,newline in (('lf','\n'),('crlf','\r\n'),('cr','\r')):
+        source=f'Audience: 10k.{newline}500 USD fixed budget for a complete redesign.'
+        payment=proof_payment(source,'500 USD',['500'],minimum=500,currency_tokens=('USD',))
+        rows.append(dict(id='review-foreign-scale-'+name,group='foreign-scale',source=source,
+            expected=dict(fixedBudget=500,budgetCurrency='USD'),
+            prepared=dict(title='Complete redesign',skills=[],payment=payment)))
+        expression=f'$5{newline}k'
+        source='Implement the project. Fixed budget: '+expression
+        payment=proof_payment(source,expression,['5'],minimum=5000,scales=[0])
+        rows.append(dict(id='review-wrapped-scale-'+name,group='wrapped-scale',source=source,
+            expected=dict(fixedBudget=5000,budgetCurrency='USD'),
+            prepared=dict(title='Implement project',skills=[],payment=payment)))
+    return rows

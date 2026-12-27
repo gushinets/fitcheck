@@ -71,7 +71,11 @@ def normalized_number(raw):
     if not re.fullmatch(NUMBER, raw):
         raise ValueError("Cite a complete formal number token")
     compact = raw.translate(str.maketrans("", "", " \u00a0\u202f\u2009"))
-    if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", compact):
+    if compact[:2] in ("0.", "0,") and compact[2:].isdigit():
+        # A leading-zero fraction is decimal, even when its three digits also
+        # fit the grouping shape. Scales apply only after this normalization.
+        compact = compact.replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d{1,2})?", compact):
         compact = compact.replace(",", "")
     elif re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d{1,2})?", compact):
         compact = compact.replace(".", "").replace(",", ".")
@@ -622,6 +626,14 @@ class SourceNumbers:
                 token.end,
                 same_line=currency_unit and not inside,
             )
+            if multiplier:
+                owner = bisect_right(self.number_ends, token.start) - 1
+                if owner >= 0 and self.attachment_ends[owner] == token.end:
+                    if inside and owner not in selected:
+                        raise ValueError("A multiplier belongs to its preceding numeric literal")
+                    # A suffix already owned by a preceding literal cannot
+                    # become the next number's prefix across whitespace.
+                    attached = {owner}
             adjacent = bool(attached.intersection(selected))
             # A currency unit outside the expression may instead denominate
             # the other adjacent amount. The model selects that association.

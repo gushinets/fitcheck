@@ -355,3 +355,48 @@ def test_swapped_multipliers_require_correction_before_publication():
     assert result.get('budgetCurrency')=='USD'
     assert len(adapter.calls)==2
     assert sorted(r['state'] for r in ledger.rows.values())==['failed','succeeded']
+
+
+@pytest.mark.parametrize('case',__import__('payment_final_cases').decimal_and_scale_owner_cases(),ids=lambda c:c['id'])
+def test_zero_fraction_and_owned_scale_formal_evidence(case):
+    check(case['source'],case['prepared']['payment'])
+    if case['group']=='zero-fraction':
+        forged=json.loads(json.dumps(case['prepared']['payment']))
+        forged['minimum']=5000000
+        with pytest.raises(ValueError):
+            check(case['source'],forged)
+
+
+@pytest.mark.parametrize('case',__import__('payment_final_cases').decimal_and_scale_owner_cases(),ids=lambda c:c['id'])
+def test_zero_fraction_and_owned_scale_publish_with_one_reply(case):
+    policy=extraction_policy()
+    reply=ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    gateway,_,ledger,adapter=components([reply,reply],policy=policy)
+    result=asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    for key,value in case['expected'].items():
+        assert result.get(key)==value
+    assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
+    assert len(adapter.calls)==1
+    assert all(r['state']=='succeeded' for r in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case',[c for c in __import__('payment_final_cases').decimal_and_scale_owner_cases() if c['group']=='zero-fraction'],ids=lambda c:c['id'])
+def test_inflated_leading_zero_amount_is_corrected_before_publication(case):
+    correct=case['prepared']
+    forged=json.loads(json.dumps(correct))
+    forged['payment']['minimum']=5000000
+    policy=extraction_policy()
+    replies=[ProviderReply(json.dumps(value),100,40,None,None) for value in (forged,correct)]
+    gateway,_,ledger,adapter=components(replies,policy=policy)
+    result=asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    assert result.get('fixedBudget')==5000 and result.get('budgetCurrency')=='USD'
+    assert len(adapter.calls)==2
+    assert sorted(r['state'] for r in ledger.rows.values())==['failed','succeeded']
+
+
+@pytest.mark.parametrize('previous',['10k','10 k'])
+def test_foreign_suffix_cannot_be_borrowed_as_a_prefix(previous):
+    source=f'Audience: {previous}.\n500 USD fixed budget for a complete redesign.'
+    with pytest.raises(ValueError):
+        check(source,proof_payment(source,'k.\n500 USD',['500'],minimum=500000,
+            scales=[0],currency_tokens=('USD',)))
