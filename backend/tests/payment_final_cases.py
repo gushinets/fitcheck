@@ -196,3 +196,18 @@ def dollar_suffix_currency_cases():
             expected={}, expected_attempts=2,
             prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def unscaled_fraction_cases():
+    """The same 0.003 amount in each supported currency; no implicit scale."""
+    rows = []
+    for currency in ('USD', 'EUR', 'RUB'):
+        for literal in ('0.003', '0,003'):
+            expression = literal + ' ' + currency
+            source = 'Build the payments dashboard. Fixed budget: ' + expression + '.'
+            payment = proof_payment(source, expression, [literal], minimum=0.003,
+                currency=currency, currency_tokens=(currency,))
+            rows.append(dict(id=f'unscaled-fraction-{currency}-{literal}', source=source,
+                expected=dict(fixedBudget=0.003, budgetCurrency=currency),
+                prepared=dict(title='Fractional task', skills=['Python'], payment=payment)))
+    return rows

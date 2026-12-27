@@ -388,3 +388,37 @@ describe("draft completion after navigation", () => {
     }
   })
 })
+
+
+describe("fractional payment preservation", () => {
+  it.each(["USD", "EUR", "RUB"] as const)("keeps 0.003 %s through review, analysis, history and display", async currency => {
+    const user = userEvent.setup()
+    const repository = createMemoryWebsiteRepository()
+    const account = await repository.createUser({
+      name: "Nikita", email: "me@example.com", password: "password-123",
+    })
+    await repository.saveProfile(account.id, defaultProfile)
+    const source = `Build the payments dashboard. Fixed budget: 0.003 ${currency}.`
+    const analyzeVacancy = vi.fn(async () => goAnalysis)
+    render(<WebsiteApp repository={repository} api={{
+      ...api, analyzeVacancy,
+      extractVacancyText: async text => ({
+        ...await textDraft(text), fixedBudget: 0.003, budgetCurrency: currency,
+      }),
+    }} />)
+    await user.click(await screen.findByRole("button", { name: "Paste text" }))
+    await user.type(screen.getByLabelText("Task description"), source)
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    expect(await screen.findByLabelText("Fixed budget")).toHaveValue(0.003)
+    expect((await repository.loadSnapshot()).draft?.fixedBudget).toBe(0.003)
+    await user.click(screen.getByRole("button", { name: "Analyze task" }))
+    expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
+    expect(screen.getByText(`0.003 ${currency}`)).toBeVisible()
+    expect(analyzeVacancy).toHaveBeenCalledWith(expect.objectContaining({
+      job: expect.objectContaining({ fixedBudget: 0.003, budgetCurrency: currency }),
+    }))
+    const history = (await repository.loadSnapshot()).history
+    expect(history[0].job.fixedBudget).toBe(0.003)
+    expect(history[0].job.budgetCurrency).toBe(currency)
+  })
+})

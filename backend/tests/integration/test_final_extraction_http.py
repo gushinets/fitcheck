@@ -96,3 +96,18 @@ def test_grouped_precision_regression(profile_http, monkeypatch, ai_extraction, 
 def test_dollar_suffix_currency_regression(profile_http, monkeypatch, ai_extraction, mode, case):
     case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').unscaled_fraction_cases(), ids=lambda c: c['id'])
+def test_unscaled_fraction_regression(profile_http, monkeypatch, ai_extraction, mode, case):
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+    if mode == 'account':
+        _, client, _, _, headers = profile_http
+        vacancy = dict(id='fractional-task', title=case['prepared']['title'],
+            description=case['source'], skills=case['prepared']['skills'], **case['expected'])
+        response = client.put('/v1/draft', headers=headers, json={'vacancy': vacancy, 'locale': 'en'})
+        assert response.status_code == 200, response.text
+        restored = client.get('/v1/draft').json()['vacancy']
+        assert restored['fixedBudget'] == 0.003
+        assert restored['budgetCurrency'] == case['expected']['budgetCurrency']

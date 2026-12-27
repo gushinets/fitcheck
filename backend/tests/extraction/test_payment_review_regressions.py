@@ -588,3 +588,33 @@ def test_suffix_check_preserves_supported_and_unowned_currency_controls(source):
     if source.endswith('USD.'):
         payment['proof']['currencies'].append(dict(text='USD', occurrence=0))
     check(source, payment)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').unscaled_fraction_cases(), ids=lambda c: c['id'])
+def test_currency_alone_never_scales_or_rounds_a_fraction(case):
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result.get('fixedBudget') == 0.003
+    assert result.get('budgetCurrency') == case['expected']['budgetCurrency']
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').unscaled_fraction_cases(), ids=lambda c: c['id'])
+def test_invented_thousandfold_scale_is_corrected_before_publication(case):
+    correct = case['prepared']
+    forged = json.loads(json.dumps(correct))
+    forged['payment']['minimum'] = 3
+    with pytest.raises(ValueError):
+        check(case['source'], forged['payment'])
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (forged, correct)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result.get('fixedBudget') == 0.003
+    assert result.get('budgetCurrency') == case['expected']['budgetCurrency']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
