@@ -25,7 +25,7 @@ def security_schemes():
         'metricsBridge': {'type':'apiKey','in':'header','name':'X-FitCheck-Metrics-Key',
                           'description':'Server-only website bridge; website visitor telemetry only. No account or product access.'},
         'webSession': {'type':'apiKey','in':'cookie','name':'__Host-fitcheck_session',
-                       'description':'Secure HttpOnly SameSite=Lax Path=/, no Domain; separate dev HTTP cookie. Cookie mutations require verified Origin and CSRF.'},
+                       'description':'Portal exchanges issue __Host-fitcheck_session_<session UUID in hex>. The fixed cookie name remains supported for existing sessions. Secure HttpOnly SameSite=Lax Path=/, no Domain. Dev HTTP omits __Host-. Cookie mutations require verified Origin and CSRF.'},
         'guestSession': {'type':'apiKey','in':'cookie','name':'__Host-fitcheck_guest',
                          'description':'Opaque Secure HttpOnly SameSite=Lax Path=/ cookie, no Domain; absolute 24-hour lifetime, separate dev HTTP cookie. Identity mutations require trusted Origin and the selected session CSRF.'},
     }

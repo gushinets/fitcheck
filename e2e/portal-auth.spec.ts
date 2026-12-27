@@ -7,7 +7,7 @@ test("clears the callback fragment and establishes an opaque local session", asy
   const session = await page.request.get("/api/backend/v1/auth/session")
   expect(session.ok()).toBe(true)
   expect(Object.keys(await session.json()).sort()).toEqual(["csrfToken", "user"])
-  const cookie = (await page.context().cookies()).find(item => item.name === "fitcheck_session")
+  const cookie = (await page.context().cookies()).find(item => /^fitcheck_session_[0-9a-f]{32}$/.test(item.name))
   expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" })
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(cookie!.value)
   await page.getByRole("button", { name: "Sign out", exact: true }).click()
@@ -116,6 +116,46 @@ test("a delayed logout response preserves a newer sign-in in another tab", async
     expect((await retained.json()).user.id).toBe(newUser)
   } finally {
     releaseLogout()
+    await other.close()
+  }
+})
+
+
+test("a delayed successful exchange preserves the newer account", async ({ page, context }) => {
+  await page.goto("/")
+  let reportCommit!: (status: number) => void
+  const committed = new Promise<number>(resolve => { reportCommit = resolve })
+  let releaseExchange!: () => void
+  const release = new Promise<void>(resolve => { releaseExchange = resolve })
+  await page.route("**/api/backend/v1/auth/portal/exchange", async route => {
+    const response = await route.fetch()
+    reportCommit(response.status())
+    await release
+    await route.fulfill({ response })
+  })
+
+  const first = portalSignIn(page, "delayed-exchange-old-account")
+  const other = await context.newPage()
+  const sessionUrl = "/api/backend/v1/auth/session"
+  try {
+    expect(await committed).toBe(200)
+    // Keep this tab on the entry page even if route.fetch shared the old cookie.
+    await other.route("**/api/backend/v1/auth/session", route => route.fulfill({
+      status: 401, json: { error: { code: "unauthenticated", message: "Sign in", details: [] } },
+    }), { times: 1 })
+    await other.goto("/")
+    await portalSignIn(other, "delayed-exchange-new-account")
+    const second = await other.request.get(sessionUrl)
+    expect(second.ok()).toBe(true)
+    const current = (await second.json()).user.id
+    releaseExchange()
+    await first
+    const retained = await other.request.get(sessionUrl)
+    expect(retained.ok()).toBe(true)
+    expect((await retained.json()).user.id).toBe(current)
+  } finally {
+    releaseExchange()
+    await first.catch(() => {})
     await other.close()
   }
 })

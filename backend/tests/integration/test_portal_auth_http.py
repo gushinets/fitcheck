@@ -86,7 +86,7 @@ def test_exchange_inspects_immediately_and_replay_stays_local(website):
     assert (portal.exchanges, portal.inspections) == (1, 1)
     assert TOKEN not in response.text and TOKEN not in str(response.headers)
     cookie = response.headers["set-cookie"]
-    assert "__Host-fitcheck_session=" in cookie and "HttpOnly" in cookie and "Secure" in cookie
+    assert "__Host-fitcheck_session_" in cookie and "HttpOnly" in cookie and "Secure" in cookie
     assert client.get("/v1/auth/session").json()["user"]["email"] is None
     assert portal.inspections == 2
     assert exchange(client, state).status_code == 400
@@ -202,7 +202,8 @@ def test_stale_logout_does_not_clear_newer_session_cookie(website):
     binding = browser_cookie(client.app.state.settings)
     old_cookies = "; ".join(
         f"{name}={client.cookies.get(name)}"
-        for name in (binding, "__Host-fitcheck_session")
+        for name in client.cookies.keys()
+        if name == binding or name.startswith("__Host-fitcheck_session_")
     )
 
     portal.user = uuid4()
@@ -216,3 +217,19 @@ def test_stale_logout_does_not_clear_newer_session_cookie(website):
     assert response.status_code == 204
     assert "set-cookie" not in response.headers
     assert client.get("/v1/auth/session").json() == second
+
+
+def test_late_exchange_cookies_cannot_replace_newer_session(website):
+    from http.cookies import SimpleCookie
+
+    client, portal = website
+    first = exchange(client, start(client))
+    assert first.status_code == 200
+    older = SimpleCookie(first.headers.get_list("set-cookie")[0])
+    portal.user = uuid4()
+    second = exchange(client, start(client))
+    assert second.status_code == 200
+    current = client.get("/v1/auth/session").json()
+    for name, cookie in older.items():
+        client.cookies.set(name, cookie.value, domain="fitcheck.example", path="/")
+    assert client.get("/v1/auth/session").json() == current

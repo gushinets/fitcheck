@@ -6,7 +6,7 @@ from ..contracts import resources as r
 from ..contracts.openapi import ERRORS, SECURITY
 from .errors import ErrorEnvelope
 from .dependencies import required_runtime, account_principal, account_session, web_principal, client_ip, validate_web_origin, validate_bootstrap, validate_account_mutation
-from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options
+from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options, scoped_session_cookies
 from ..auth.errors import AuthError
 
 router = APIRouter(dependencies=[Depends(required_runtime)], responses={status: {'model': ErrorEnvelope, 'description': code} for status, code in ERRORS.items()})
@@ -32,7 +32,9 @@ def bootstrap(request: Request, logout: bool = False):
     runtime = required_runtime(request)
     runtime.limiter.enforce('bootstrap', {'ip': client_ip(request)})
     if logout:
-        raw = request.cookies.get(cookie_name(runtime.settings), '')
+        scoped = scoped_session_cookies(runtime.settings, request.cookies)
+        current = runtime.portal_sessions.select_cookie(scoped) if scoped and runtime.portal_sessions else None
+        raw = current or next(iter(scoped.values()), request.cookies.get(cookie_name(runtime.settings), ''))
         if TOKEN_PATTERN.fullmatch(raw):
             return r.CsrfResource(csrfToken=runtime.crypto.session_csrf(raw))
 
@@ -61,10 +63,16 @@ def logout(request: Request):
     runtime = required_runtime(request)
     settings = runtime.settings
     browser = request.cookies.get(browser_cookie(settings), '')
-    raw = request.cookies.get(cookie_name(settings), '')
-    if TOKEN_PATTERN.fullmatch(raw):
+    scoped = scoped_session_cookies(settings, request.cookies)
+    legacy = request.cookies.get(cookie_name(settings), '')
+    candidates = [raw for raw in (*scoped.values(), legacy) if TOKEN_PATTERN.fullmatch(raw)]
+    raw = ''
+    if candidates:
         tokens = request.headers.getlist('x-csrf-token')
-        if len(tokens) != 1 or not TOKEN_PATTERN.fullmatch(tokens[0]) or not hmac.compare_digest(runtime.crypto.session_csrf(raw), tokens[0]):
+        if len(tokens) == 1 and TOKEN_PATTERN.fullmatch(tokens[0]):
+            raw = next((value for value in candidates
+                        if hmac.compare_digest(runtime.crypto.session_csrf(value), tokens[0])), '')
+        if not raw:
             raise AuthError('forbidden')
     else:
         validate_bootstrap(request)

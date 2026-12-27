@@ -1,7 +1,7 @@
 import hmac
 from fastapi import Request
 from ..auth.errors import AuthError
-from ..auth.crypto import cookie_name, TOKEN_PATTERN
+from ..auth.crypto import cookie_name, scoped_session_cookies, TOKEN_PATTERN
 from ..auth.access import require_verified
 
 
@@ -30,15 +30,19 @@ def validate_web_origin(request: Request) -> None:
 
 def account_session(request: Request):
     runtime = required_runtime(request)
-    cookie = request.cookies.get(cookie_name(runtime.settings))
+    legacy = request.cookies.get(cookie_name(runtime.settings))
+    scoped = scoped_session_cookies(runtime.settings, request.cookies)
     if request.headers.getlist("authorization"):
-        raise AuthError("forbidden" if cookie is not None else "unauthenticated")
-    if cookie is None:
+        raise AuthError("forbidden" if scoped or legacy is not None else "unauthenticated")
+    if not scoped and legacy is None:
         raise AuthError("unauthenticated")
     issued = getattr(request.state, "portal_session", None)
     if issued is None:
         if runtime.portal is None or runtime.portal_sessions is None:
             raise AuthError("service_unavailable")
+        cookie = runtime.portal_sessions.select_cookie(scoped) if scoped else legacy
+        if cookie is None:
+            raise AuthError("unauthenticated")
         issued = runtime.portal_sessions.resolve(cookie, runtime.portal)
         request.state.portal_session = issued
         request.state.owner_ref = runtime.crypto.subject_digest("log-owner", str(issued.principal.owner_id))[:24]
@@ -99,7 +103,8 @@ def resolve_identity(request: Request, mode: Literal['account','guest'] | None =
     runtime=required_runtime(request)
     if mode is None:
         mode = 'account' if (
-            cookie_name(runtime.settings) in request.cookies or not runtime.settings.guest_enabled
+            cookie_name(runtime.settings) in request.cookies
+            or scoped_session_cookies(runtime.settings, request.cookies) or not runtime.settings.guest_enabled
         ) else 'guest'
     if request.headers.getlist('authorization'):
         raise AuthError('forbidden' if request.cookies else 'unauthenticated')

@@ -6,7 +6,7 @@ from math import ceil
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options
+from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options, scoped_session_cookies
 from ..auth.errors import AuthError
 from ..contracts import resources as r
 from ..contracts.openapi import ERRORS
@@ -90,6 +90,14 @@ def exchange(body: r.PortalExchangeRequest, request: Request):
     runtime.identity.auth(visitor, issued, "registered" if issued.new_account else "login")
     response = JSONResponse(r.PortalExchangeResource(returnPath=attempt.return_path).model_dump())
     ttl = max(0, ceil((issued.expires_at - runtime.clock()).total_seconds()))
-    response.set_cookie(cookie_name(runtime.settings), issued.token, max_age=ttl, **cookie_options(runtime.settings))
-    response.delete_cookie(cookie_name(runtime.settings, bootstrap=True), **cookie_options(runtime.settings))
+    # Each response writes its own cookie. It can only remove session names
+    # already present when its request was sent, never a later exchange's name.
+    session_id = issued.principal.session_id
+    response.set_cookie(cookie_name(runtime.settings, session_id=session_id), issued.token,
+                        max_age=ttl, **cookie_options(runtime.settings))
+    for older_id in scoped_session_cookies(runtime.settings, request.cookies):
+        if older_id != session_id:
+            response.delete_cookie(cookie_name(runtime.settings, session_id=older_id), **cookie_options(runtime.settings))
+    if cookie_name(runtime.settings) in request.cookies:
+        response.delete_cookie(cookie_name(runtime.settings), **cookie_options(runtime.settings))
     return response

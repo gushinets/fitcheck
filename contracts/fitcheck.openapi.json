@@ -3477,7 +3477,7 @@
         "type": "apiKey"
       },
       "webSession": {
-        "description": "Secure HttpOnly SameSite=Lax Path=/, no Domain; separate dev HTTP cookie. Cookie mutations require verified Origin and CSRF.",
+        "description": "Portal exchanges issue __Host-fitcheck_session_<session UUID in hex>. The fixed cookie name remains supported for existing sessions. Secure HttpOnly SameSite=Lax Path=/, no Domain. Dev HTTP omits __Host-. Cookie mutations require verified Origin and CSRF.",
         "in": "cookie",
         "name": "__Host-fitcheck_session",
         "type": "apiKey"
