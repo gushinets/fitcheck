@@ -141,3 +141,21 @@ def leading_separator_cases():
             expected=dict(fixedBudget=5000, budgetCurrency='USD'),
             prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def decimal_boundary_cases():
+    """Three review inputs; four-place ranges intentionally exceed the fixed limit."""
+    rows = []
+    for name, expression, numbers, minimum, maximum, currencies, scales in (
+        ('currency-dot', 'USD.005m', ['.005'], 5000, None, ('USD',), [0]),
+        ('zero-range', '$0.0005m–$0.0008m', ['0.0005', '0.0008'], 500, 800, ('$', '$'), [0, 1]),
+        ('separator-range', '$.0005m–$.0008m', ['.0005', '.0008'], 500, 800, ('$', '$'), [0, 1]),
+    ):
+        source = f'Fixed budget: {expression}.'
+        payment = proof_payment(source, expression, numbers, minimum=minimum,
+            maximum=maximum, currency_tokens=currencies, scales=scales)
+        expected = dict(fixedBudget=minimum, budgetCurrency='USD') if name == 'currency-dot' else {}
+        rows.append(dict(id='review-decimal-boundary-' + name, source=source,
+            expected=expected, expected_attempts=1 if expected else 2,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

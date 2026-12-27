@@ -196,7 +196,12 @@ def validate_payment(payment, source):
         # A denomination's terminal dot is orthographic punctuation: its
         # presence in either exact quote must not change currency coverage.
         unit_end = a + len(quote.text.rstrip("."))
-        coverage_end = max(b, unit_end + (source[unit_end : unit_end + 1] == "."))
+        # A dot followed by digits starts a number, not currency punctuation.
+        terminal_dot = (
+            source[unit_end : unit_end + 1] == "."
+            and not source[unit_end + 1 : unit_end + 2].isdigit()
+        )
+        coverage_end = max(b, unit_end + terminal_dot)
         currency_spans.append((a, coverage_end))
         if amount_start <= a and unit_end <= amount_end:
             covered.append(

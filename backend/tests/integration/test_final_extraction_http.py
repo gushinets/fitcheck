@@ -31,7 +31,7 @@ def test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case):
     assert {k:result[k] for k in keys if k in result}==case['expected']
     assert result['description']==case['source']
     assert result['title']==case['prepared']['title'] and result['skills']==case['prepared']['skills']
-    assert len(ai_extraction)==1
+    assert len(ai_extraction)==case.get('expected_attempts', 1)
     assert not {'payment','proof','independentQuantities'} & result.keys()
 
 
@@ -74,5 +74,12 @@ def test_decimal_and_scale_owner_regression(profile_http,monkeypatch,ai_extracti
 @pytest.mark.parametrize('mode', ['account', 'guest'])
 @pytest.mark.parametrize('case', __import__('payment_final_cases').leading_separator_cases(), ids=lambda c: c['id'])
 def test_leading_separator_regression(profile_http, monkeypatch, ai_extraction, mode, case):
+    case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').decimal_boundary_cases(), ids=lambda c: c['id'])
+def test_decimal_boundary_regression(profile_http, monkeypatch, ai_extraction, mode, case):
     case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

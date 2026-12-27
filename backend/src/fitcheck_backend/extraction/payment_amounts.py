@@ -8,9 +8,12 @@ import unicodedata
 
 from .currency_codes import ISO_CURRENCY_CODES
 
-NUMBER = r"(?:\d+(?:[ ,.\u00a0\u202f\u2009]\d{3})*(?:[.,]\d{1,2})?|[.,]\d{1,3})"
+# The lexer consumes the whole literal, even when its precision is unsupported.
+# Validation rejects it rather than exposing fragments as different amounts.
+MAX_FRACTIONAL_DIGITS = 3
+NUMBER = r"(?:\d+(?:[ \u00a0\u202f\u2009]\d{3}|[.,]\d+)*|[.,]\d+)"
 WORD_HYPHENS = "-\u2010\u2011"
-WORD = rf"[^\W\d_]+(?:[{re.escape(WORD_HYPHENS)}][^\W\d_]+)*\.?"
+WORD = rf"[^\W\d_]+(?:[{re.escape(WORD_HYPHENS)}][^\W\d_]+)*(?:\.(?!\d))?"
 TOKEN = re.compile(rf"(?P<number>{NUMBER})|(?P<word>{WORD})|(?P<symbol>\S)")
 # Literal unit equivalences only; these do not classify payment purpose/scope.
 SCALES = {
@@ -87,6 +90,8 @@ def normalized_number(raw):
         raise ValueError("Invalid monetary number format") from error
     if not value.is_finite() or value < 0:
         raise ValueError("Invalid monetary value")
+    if value.as_tuple().exponent < -MAX_FRACTIONAL_DIGITS:
+        raise ValueError("Monetary numbers support at most 3 fractional digits before scaling")
     return value
 
 

@@ -441,3 +441,81 @@ def test_inflated_leading_separator_amount_requires_correction(case):
     assert result.get('fixedBudget') == 5000 and result.get('budgetCurrency') == 'USD'
     assert len(adapter.calls) == 2
     assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+
+def test_currency_dot_preserves_three_place_fraction():
+    from payment_final_cases import decimal_boundary_cases
+    case = decimal_boundary_cases()[0]
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result.get('fixedBudget') == 5000 and result.get('budgetCurrency') == 'USD'
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+def test_currency_dot_cannot_be_removed_from_numeric_evidence():
+    from payment_final_cases import decimal_boundary_cases
+    case = decimal_boundary_cases()[0]
+    forged = proof_payment(case['source'], 'USD.005m', ['005'],
+        minimum=5000000, currency_tokens=('USD',), scales=[0])
+    with pytest.raises(ValueError):
+        check(case['source'], forged)
+
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (
+        {**case['prepared'], 'payment': forged}, case['prepared'])]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result.get('fixedBudget') == 5000 and result.get('budgetCurrency') == 'USD'
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').decimal_boundary_cases()[1:], ids=lambda c: c['id'])
+def test_four_place_fraction_range_is_rejected_without_truncation(case):
+    with pytest.raises(ValueError, match='at most 3 fractional digits'):
+        check(case['source'], case['prepared']['payment'])
+    first = case['prepared']['payment']['proof']['numbers'][0]['token']
+    cropped = proof_payment(case['source'], '$' + first + 'm', [first],
+        minimum=500, scales=[0])
+    with pytest.raises(ValueError):
+        check(case['source'], cropped)
+    forged = json.loads(json.dumps(case['prepared']['payment']))
+    forged['proof']['numbers'][0]['token'] = first[:-1]
+    with pytest.raises(ValueError):
+        check(case['source'], forged)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').decimal_boundary_cases()[1:], ids=lambda c: c['id'])
+def test_unsupported_precision_returns_editable_draft_without_payment(case):
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['title'] == 'Implement project' and result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency', 'hourlyRateMin', 'hourlyRateMax'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('literal', [
+    '0.0005', '.0005', '0,0005', ',0005', '1.0000', '.0050', '0.00005', '.' + '0' * 78 + '5',
+])
+def test_monetary_fraction_limit_rejects_all_extra_digits_including_zeros(literal):
+    from fitcheck_backend.extraction.payment_amounts import normalized_number
+    with pytest.raises(ValueError, match='at most 3 fractional digits'):
+        normalized_number(literal)
+
+
+@pytest.mark.parametrize(('literal', 'expected'), [
+    ('.5', '0.5'), (',05', '0.05'), ('0.005', '0.005'), ('.005', '0.005'),
+    ('1,234', '1234'), ('1.234.567', '1234567'), ('1 234.56', '1234.56'),
+])
+def test_monetary_fraction_limit_preserves_supported_precision_and_grouping(literal, expected):
+    from decimal import Decimal
+    from fitcheck_backend.extraction.payment_amounts import normalized_number
+    assert normalized_number(literal) == Decimal(expected)
