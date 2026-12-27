@@ -117,6 +117,12 @@ def validate_payment(payment, source):
     units = [
         t for t in ts if t.lastgroup == "word" and t[0].rstrip(".").casefold() in SCALES
     ]
+    unit_positions = {unit.start(): index for index, unit in enumerate(units)}
+    attached_units = {
+        number.end(): unit_positions[unit.start()]
+        for number, unit in zip(ts, ts[1:])
+        if number.lastgroup == "number" and unit.start() in unit_positions
+    }
     if len(nums) != len(p.numbers):
         raise ValueError(
             "Provide one proof for every numeric token in the amount expression"
@@ -157,6 +163,9 @@ def validate_payment(payment, source):
             raise ValueError(
                 "Raw numeric proofs must preserve token order and exact text"
             )
+        attached = attached_units.get(token.end())
+        if attached is not None and binding.multiplier_index != attached:
+            raise ValueError("An attached multiplier must remain linked to its own number")
         value = normalized_number(binding.token)
         if binding.multiplier_index is not None:
             if binding.multiplier_index >= len(units):

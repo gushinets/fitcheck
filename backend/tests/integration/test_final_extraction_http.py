@@ -51,3 +51,13 @@ def test_scaled_recipient_regression(profile_http,monkeypatch,ai_extraction,mode
 @pytest.mark.parametrize('case',__import__('payment_final_cases').sentence_period_cases(),ids=lambda c:c['id'])
 def test_sentence_period_regression(profile_http,monkeypatch,ai_extraction,mode,case):
     test_final_draft(profile_http,monkeypatch,ai_extraction,mode,case)
+
+
+@pytest.mark.parametrize('mode',['account','guest'])
+def test_mixed_multiplier_regression(profile_http,monkeypatch,ai_extraction,mode):
+    from payment_final_cases import mixed_multiplier_case
+    case=mixed_multiplier_case()
+    # The API requires a full description; keep the exact proof context linked
+    # to the review's original short monetary source inside that description.
+    case={**case,'source':'Implement the project. '+case['source']}
+    test_final_draft(profile_http,monkeypatch,ai_extraction,mode,case)

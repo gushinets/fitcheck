@@ -309,3 +309,49 @@ def test_sentence_period_does_not_allow_a_clipped_unit_word():
     source='Audit the Python payments module. Fixed budget: $5 thousand.'
     with pytest.raises(ValueError):
         check(source,proof_payment(source,'$5 thousan',['5'],minimum=5))
+
+
+def test_attached_multiplier_indices_cannot_be_swapped_between_bounds():
+    from payment_final_cases import mixed_multiplier_case
+    case=mixed_multiplier_case()
+    payment=case['prepared']['payment']
+    check(case['source'],payment)
+    forged=json.loads(json.dumps(payment))
+    forged['minimum']=10
+    forged['maximum']=50000000
+    forged['proof']['numbers'][0]['multiplierIndex']=1
+    forged['proof']['numbers'][1]['multiplierIndex']=0
+    with pytest.raises(ValueError):
+        check(case['source'],forged)
+
+
+def test_correct_mixed_multiplier_proof_publishes_with_one_reply():
+    from payment_final_cases import mixed_multiplier_case
+    case=mixed_multiplier_case()
+    policy=extraction_policy()
+    reply=ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    gateway,_,ledger,adapter=components([reply,reply],policy=policy)
+    result=asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    assert result.get('fixedBudget')==10000 and result.get('fixedBudgetMax')==50000
+    assert result.get('budgetCurrency')=='USD' and 'hourlyRateMin' not in result
+    assert len(adapter.calls)==1
+    assert all(r['state']=='succeeded' for r in ledger.rows.values())
+
+
+def test_swapped_multipliers_require_correction_before_publication():
+    from payment_final_cases import mixed_multiplier_case
+    case=mixed_multiplier_case()
+    correct=case['prepared']
+    forged=json.loads(json.dumps(correct))
+    forged['payment']['minimum']=10
+    forged['payment']['maximum']=50000000
+    forged['payment']['proof']['numbers'][0]['multiplierIndex']=1
+    forged['payment']['proof']['numbers'][1]['multiplierIndex']=0
+    policy=extraction_policy()
+    replies=[ProviderReply(json.dumps(value),100,40,None,None) for value in (forged,correct)]
+    gateway,_,ledger,adapter=components(replies,policy=policy)
+    result=asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    assert result.get('fixedBudget')==10000 and result.get('fixedBudgetMax')==50000
+    assert result.get('budgetCurrency')=='USD'
+    assert len(adapter.calls)==2
+    assert sorted(r['state'] for r in ledger.rows.values())==['failed','succeeded']

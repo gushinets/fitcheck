@@ -95,3 +95,13 @@ def sentence_period_cases():
             expected=dict(fixedBudget=5000,budgetCurrency='USD'),
             prepared=dict(title='Audit payments',skills=['Python'],payment=payment)))
     return rows
+
+
+def mixed_multiplier_case():
+    """Confirmed explicit multiplier-ownership finding; outside the fixed gate."""
+    source='Fixed budget: $0.01m–$50k'
+    payment=proof_payment(source,'$0.01m–$50k',['0.01','50'],minimum=10000,maximum=50000,
+        scales=[0,1],currency_tokens=('$','$'))
+    return dict(id='review-mixed-multiplier-ownership',source=source,
+        expected=dict(fixedBudget=10000,fixedBudgetMax=50000,budgetCurrency='USD'),
+        prepared=dict(title='Implement project',skills=[],payment=payment))
