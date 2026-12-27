@@ -1,0 +1,53 @@
+"""Frozen matrix from the final two-P2 stabilization request; supplied proofs only."""
+
+from payment_proofs import proof_payment
+
+
+def final_cases():
+    rows = []
+    for i, (amount, quantity, separator) in enumerate([
+        (500, '100 words', '—'), (500, '500 words', '—'),
+        (500, '1000 words', '—'), (500, '1000 words', ' — '),
+        (500, '2 weeks', '—'), (500, '2–3 weeks', '—'),
+        (500, '50%', ' — '), (20, '24 hours', '—'),
+        (20, '24 hours', ' — '),
+        (500, '1000 widgets', '—'), (500, '1000 сущностей', '—'),
+    ]):
+        source = f'Write an article. Fixed budget: ${amount}{separator}{quantity} required.'
+        payment = proof_payment(source, f'${amount}', [str(amount)], minimum=amount)
+        payment['proof']['independentQuantities'] = [dict(text=quantity, occurrence=0)]
+        rows.append(dict(id=f'final-quantity-{i}', group='quantity', source=source,
+            expected=dict(fixedBudget=amount, budgetCurrency='USD'),
+            prepared=dict(title='Write article', skills=[], payment=payment)))
+    for i, (expression, numbers, minimum, maximum, currency, currencies, scales) in enumerate([
+        ('$500–800', ['500','800'], 500,800,'USD',('$',),None),
+        ('$500—800', ['500','800'], 500,800,'USD',('$',),None),
+        ('$500–$800', ['500','800'], 500,800,'USD',('$','$'),None),
+        ('$500 to 800', ['500','800'], 500,800,'USD',('$',),None),
+        ('$5–10k', ['5','10'], 5000,10000,'USD',('$',),[0,0]),
+        ('$500–1k', ['500','1'], 500,1000,'USD',('$',),[None,0]),
+        ('€50–80 thousand', ['50','80'], 50000,80000,'EUR',('€',),[0,0]),
+        ('50–80 тысяч рублей', ['50','80'], 50000,80000,'RUB',('рублей',),[0,0]),
+        ('$500–800 — 2 weeks to deliver', ['500','800'], 500,800,'USD',('$',),None),
+        ('€500–€800—2-week delivery required', ['500','800'], 500,800,'EUR',('€','€'),None),
+    ]):
+        source = f'Implement the project. Fixed budget: {expression}'
+        monetary = expression.split(' — 2')[0].split('—2-week')[0]
+        payment = proof_payment(source, monetary, numbers, minimum=minimum, maximum=maximum,
+            currency=currency, currency_tokens=currencies, scales=scales)
+        payment['proof']['independentQuantities'] = []
+        rows.append(dict(id=f'final-money-{i}', group='money', source=source,
+            expected=dict(fixedBudget=minimum, fixedBudgetMax=maximum, budgetCurrency=currency),
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    rows.append(dict(id='final-no-budget', group='absent',
+        source='Build an accessible React dashboard for retail analytics.', expected={},
+        prepared=dict(title='Build dashboard', skills=['React'], payment=None)))
+    for i, (source, expected) in enumerate([
+        ('Average bid: $1,234,56\nBuild an accessible React dashboard for retail analytics.', {}),
+        ('Build an accessible React dashboard. Average bid: $1,234,56\nRetail analytics required.', {}),
+        ('Average bid: $1,234,56\nProposals: 24\nBuild an accessible React dashboard for retail analytics.', {'proposalCount':24}),
+        ('Average bid: $1,234.56\nBuild an accessible React dashboard for retail analytics.', {'averageBid':1234.56,'averageBidCurrency':'USD'}),
+    ]):
+        rows.append(dict(id=f'final-statistics-{i}', group='statistics', source=source, expected=expected,
+            prepared=dict(title='Build dashboard', skills=['React'], payment=None)))
+    return rows

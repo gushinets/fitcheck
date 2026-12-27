@@ -1,0 +1,35 @@
+"""Fixed final DEV-1054 matrix through account and guest admission."""
+import json
+import pytest
+from payment_final_cases import final_cases
+from test_profile_http import profile_http, WEB
+from test_extraction_http import ai_extraction  # noqa: F401 - shared provider fixture
+from fitcheck_backend.llm.types import ProviderReply
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.mark.parametrize('mode',['account','guest'])
+@pytest.mark.parametrize('case',final_cases(),ids=lambda c:c['id'])
+def test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case):
+    from test_guest_sessions_http import guest
+    _, client, runtime, _, headers = profile_http
+    if mode=='guest':
+        session,_ = guest(client)
+        headers={'Origin':WEB,'X-CSRF-Token':session['csrfToken']}
+    async def captured(**kwargs):
+        ai_extraction.append(kwargs)
+        return ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    adapter=runtime.extraction.text_extractor.__self__.structured.gateway.adapter
+    monkeypatch.setattr(adapter,'complete',captured)
+    response=client.post('/v1/extractions',params={'mode':mode},headers=headers,
+        json={'type':'text','text':case['source']})
+    assert response.status_code==200,response.text
+    result=response.json()['vacancy']
+    keys={'fixedBudget','fixedBudgetMax','budgetCurrency','hourlyRateMin','hourlyRateMax',
+          'proposalCount','averageBid','averageBidCurrency'}
+    assert {k:result[k] for k in keys if k in result}==case['expected']
+    assert result['description']==case['source']
+    assert result['title']==case['prepared']['title'] and result['skills']==case['prepared']['skills']
+    assert len(ai_extraction)==1
+    assert not {'payment','proof','independentQuantities'} & result.keys()

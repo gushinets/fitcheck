@@ -169,7 +169,8 @@ def formal_unit(token):
 class SourceNumbers:
     """Index complete tokens/range components once; never search payment meanings."""
 
-    def __init__(self, source, unit_spans=(), selected_range=None, connector_span=None):
+    def __init__(self, source, unit_spans=(), selected_range=None, connector_span=None,
+                 independent_quantities=(), legacy_quantity_order=True):
         self.source = source
         self.connector_span = connector_span
         self.tokens = tokens(source)
@@ -252,6 +253,7 @@ class SourceNumbers:
                 ):
                     end = unit.end
             self.attachment_ends.append(end)
+        independent_starts = self._independent_quantity_starts(independent_quantities)
         self.groups = list(range(len(self.numbers)))
         self.range_dash_positions = set()
         for i in range(1, len(self.numbers)):
@@ -346,13 +348,21 @@ class SourceNumbers:
                     and CONNECTOR.fullmatch(separator.text)
                 )
                 if not (currency_prefixed or selected or canonical_word_range):
+                    # Only an ambiguous em dash may use an explicit semantic
+                    # separation. Strong money units and scaled operands win.
+                    if (
+                        separator.text == "—"
+                        and b.start in independent_starts
+                        and self.attachment_ends[i - 1 : i + 1] == [a.end, b.end]
+                    ):
+                        continue
                     quantity_size = self._uncited_quantity_size(
                         i, unit_tokens, require_compact_range=compact
                     )
                     if quantity_size and (
                         not compact
                         or quantity_size == 2
-                        or self._descending_unscaled_pair(i)
+                        or legacy_quantity_order and self._descending_unscaled_pair(i)
                     ):
                         continue
                 self.groups[i] = self.groups[i - 1]
@@ -379,6 +389,25 @@ class SourceNumbers:
                 enclosures.pop()
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
+
+    def _independent_quantity_starts(self, spans):
+        starts = set()
+        for start, end in spans:
+            quoted = [t for t in self.tokens if start <= t.start and t.end <= end]
+            if (
+                len(quoted) not in (2, 4)
+                or quoted[0].start != start or quoted[-1].end != end
+                or quoted[0].kind != "number"
+                or not (quoted[-1].kind == "word" or quoted[-1].text == "%")
+                or formal_unit(quoted[-1])
+                or CONNECTOR.fullmatch(quoted[-1].text)
+                or (len(quoted) == 4 and not (
+                    CONNECTOR.fullmatch(quoted[1].text) and quoted[2].kind == "number"
+                ))
+            ):
+                raise ValueError("Cite a complete independent quantity and its nonmonetary unit")
+            starts.add(start)
+        return starts
 
     def _descending_unscaled_pair(self, index):
         # Only plain literals have model-independent ordering here. A scale's

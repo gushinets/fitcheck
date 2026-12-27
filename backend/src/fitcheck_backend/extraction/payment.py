@@ -45,6 +45,7 @@ class PaymentProof(DTO):
     period: PeriodProof
     shape: Literal["single", "range", "minimum", "maximum"]
     range_connector: Quote | None = None
+    independent_quantities: Annotated[list[Quote], Field(max_length=4)] = Field(default_factory=list)
 
 
 class Payment(DTO):
@@ -131,11 +132,21 @@ def validate_payment(payment, source):
         if not (spans[0][1] <= a < b <= spans[1][0]):
             raise ValueError("Range connector must lie between its cited endpoints")
         connector_span = (a, b)
+    independent_spans = []
+    for quote in p.independent_quantities:
+        a, b = locate(quote, p.context.text)
+        a, b = context_start + a, context_start + b
+        whole_words(source, a, b)
+        if a < amount_end or any(a < y and x < b for x, y in period_spans):
+            raise ValueError("Independent quantity must be outside payment evidence")
+        independent_spans.append((a, b))
     indexed = SourceNumbers(
         source,
         period_spans,
         selected_range=(amount_start, amount_end) if p.shape == "range" else None,
         connector_span=connector_span,
+        independent_quantities=independent_spans,
+        legacy_quantity_order="independent_quantities" not in p.model_fields_set,
     )
     selected = indexed.component(spans)
     values = []

@@ -2,6 +2,31 @@
 
 Scope: changes after `0c059c0` on the existing `DEV-1054` branch / PR #47. Reference architecture: merged PR #46 at `58a06e0`. See [protocol and limitations](dev-1054-payment-proof.md).
 
+## Final bounded two-P2 gate after `5e7e1b1`
+
+This supersedes only the current stabilization contract; earlier sections are historical results. The fixed request matrix is captured in `payment_final_cases.py` before production changes: 11 independent-quantity cases (nine requested layouts plus two neutral unit words), 10 full monetary ranges, one absent-budget case and four optional-statistics cases. Tests cover 26 direct admissions/statistics, 26 one-call public drafts, 10 cropped-range rejections and eight evidence/compatibility guards: 70 checks total, plus 52 account/guest HTTP cases. Baseline: 59 failed / 11 passed before the additive proof field exists. Replaying legacy correct replies independently confirms `ValueError` after one successful AI call for malformed statistics, and missing payment after two replies for the ascending quantity.
+
+The optional-statistics failure is an unhandled expected numeric conversion exception at `fields.amount`, reached after a successful structured reply. The payment failure is an information gap: a selected single quote and an uncited following word cannot by themselves distinguish an independent scalar from a cropped range without language interpretation. Numeric comparison is not sufficient. A new optional literal `independentQuantities` list is justified for ambiguous em-dash relations; it is a semantic assertion by the model, with source-linked formal validation by the backend. Old omitted-field proofs retain compatibility behavior and the eight existing review fixtures remain unchanged. New proofs explicitly supply the list (empty when unnecessary) and do not infer independence from numeric order. Existing explicit money units, scales, canonical word links and en-dash ranges remain protected.
+
+### Fixed matrix and local results
+
+| Group | Frozen inputs | Formal / supplied-draft outcome |
+| --- | ---: | --- |
+| Requested independent quantities | 9 | Budget 500 or 20 USD, fixed; counts below/equal/above budget have the same result |
+| Neutral unit words | 2 | Same admission without a domain dictionary |
+| Monetary controls | 10 | Full bounds/currency/scales accepted; all 10 cropped proofs rejected |
+| No budget | 1 | No invented payment |
+| Optional statistics | 4 | Invalid bid skipped; independent count retained; valid bid 1234.56 USD retained |
+| Evidence and new/legacy boundary guards | 8 | Invalid citations and money overrides rejected; new empty-list proofs do not use numeric-order fallback |
+
+New direct/protocol checks: 70/70 after versus 59 failures / 11 passes on the original production snapshot. Existing + new extraction tests: 770 passed. Full backend: 2861 passed / 2 platform-or-live skips. Curated supplied scoring: 69/69. Original 69-case JSON, 997 decisions / 441 texts, 88 HTTP variants, archive modules, 15 stability fixtures, 8 review fixtures, OpenAPI and generated TS are byte/value-identical to `5e7e1b1`. PostgreSQL: 713 passed / 3 platform-or-live skips, including all 52 new account/guest cases. The first integration run passed the old 661 tests but reported 52 setup errors from a missing imported provider fixture; after importing that existing fixture, the entire integration suite passed. OpenAPI export check is current. Both push and PR CI plus Security are checked on the final SHA before completion. Scoped Ruff syntax/name and diff checks pass. No paid calls or live quality claims.
+
+Changed files and necessity: `fields.py` catches only the expected average-bid conversion error; `payment.py` adds the optional quote list and source/disjointness validation; `payment_amounts.py` validates cited quantity syntax and allows only the ambiguous em-dash relation while gating legacy numeric ordering to omitted-field proofs; `prompt.py` instructs the model to declare exact nonpayment quantity evidence. The three new test modules freeze fixtures, formal/supplied pipeline checks and account/guest HTTP cases. These two documents record protocol compatibility, matrix and results. No existing test, expected value or old fixture was edited.
+
+Production complexity increases by a bounded citation validator and an explicit compatibility flag, without a new parsing loop over language constructs or a domain vocabulary. Each declaration is capped (four quotes; one/two quantity bounds) and scans the existing token index; no unbounded recursion, new provider call, audit stage or parser rewrite is added. This uses missing semantic information explicitly rather than adding numeric thresholds or another word exception. The legacy order check is retained solely to meet the unchanged old-proof contract; new-model instructions always request the list. A false but coherent model assertion can still pass; a rich proof may exhaust unchanged token/time/context limits. Native Windows and real-tab visibility are verified by their applicable CI/configuration, not claimed as native macOS checks.
+
+No new language formats will be searched for after this gate passes. No paid calls, new issues, Linear state changes, merge, force push, frontend/API/DB/URL/quota/gateway/dependency/CI changes are authorized by this stabilization.
+
 ## Stabilization boundary after `4940257`
 
 This section is the current verification contract; the chronological sections below retain their original results. Linear DEV-1054 and the existing PR diff were rechecked. This change touches only the internal payment lexer/linker, related tests and these documents. Public API/OpenAPI, database/migrations, auth, quotas/cost accounting, provider gateway, Fit Score, frontend, URL extraction, dependencies and CI configuration are unchanged.
