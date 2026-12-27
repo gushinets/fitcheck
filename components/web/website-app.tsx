@@ -68,6 +68,8 @@ export function WebsiteApp({
   const metrics = useRef<ReturnType<typeof createMetricsClient> | null>(null)
   const observationGeneration = useRef(0)
   const navigationGeneration = useRef(0)
+  // Async source callbacks retain the navigation version from their render.
+  const [navigationVersion, setNavigationVersion] = useState(0)
   const viewedResults = useRef(new Set<string>())
   const campaignCodes = useRef(knownCampaignCodes)
   const observe = useCallback(<N extends ClientEventName,>(name: N, properties: ClientProperties[N], context?: ClientContext, generation = observationGeneration.current) => {
@@ -275,10 +277,12 @@ export function WebsiteApp({
   }
 
   async function reviewDraft(nextDraft: VacancyDraft) {
+    if (!snapshot.user || sourceVersion !== taskGeneration.current
+      || navigationVersion !== navigationGeneration.current) return
     setGlobalError(null)
-    if (!snapshot.user || sourceVersion !== taskGeneration.current) return
     await store.saveDraft(snapshot.user.id, nextDraft)
-    if (sourceVersion !== taskGeneration.current) return
+    if (sourceVersion !== taskGeneration.current
+      || navigationVersion !== navigationGeneration.current) return
     setDraft(nextDraft)
     setAnalysisStep("review")
   }
@@ -329,7 +333,7 @@ export function WebsiteApp({
   }
 
   function navigate(nextView: WebView) {
-    navigationGeneration.current++
+    setNavigationVersion(++navigationGeneration.current)
     if (nextView === "analyze") {
       void guarded(analyzeAnother)
       return

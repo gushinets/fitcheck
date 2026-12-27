@@ -1,13 +1,14 @@
 import { textDraft } from "@/test-fixtures/text-draft"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { WebsiteApi } from "@/lib/web/api"
 import { createMemoryWebsiteRepository } from "@/lib/web/memory-repository"
-import { defaultProfile, goAnalysis } from "@/lib/mock-data"
+import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
 import { WebApiError } from "@/lib/web/api"
 import { WebsiteApp } from "./website-app"
 import { BackendApiError } from "@/lib/backend/client"
+import { createHistoryEntry } from "@/lib/web/history"
 
 const api: WebsiteApi = {
   extractVacancyText: textDraft, extractVacancy: vi.fn(),
@@ -330,4 +331,60 @@ it("retries failed draft persistence without refreshing or calling extraction ag
   expect(loadSnapshot).toHaveBeenCalledOnce()
   expect(extractVacancyText).toHaveBeenCalledOnce()
   expect(saveDraft.mock.calls[1][1]).toBe(saveDraft.mock.calls[0][1])
+})
+
+
+describe("draft completion after navigation", () => {
+  it.each([
+    ["text", "extraction"],
+    ["url", "extraction"],
+    ["text", "persistence"],
+    ["url", "persistence"],
+  ] as const)("keeps the selected history result when %s %s finishes late", async (mode, pendingStage) => {
+    const user = userEvent.setup()
+    const repository = createMemoryWebsiteRepository()
+    const account = await repository.createUser({
+      name: "Nikita", email: "me@example.com", password: "password-123",
+    })
+    await repository.saveProfile(account.id, defaultProfile)
+    await repository.addHistory(createHistoryEntry({
+      userId: account.id, profile: defaultProfile,
+      job: { ...detectedJob, title: "Previously selected audit" }, analysis: goAnalysis,
+    }))
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    const originalSave = repository.saveDraft.bind(repository)
+    const saveDraft = vi.spyOn(repository, "saveDraft").mockImplementation(async (...args) => {
+      if (pendingStage === "persistence") await pending
+      return originalSave(...args)
+    })
+    const extract = vi.fn(async () => {
+      if (pendingStage === "extraction") await pending
+      return textDraft("Build a new production dashboard with Python and React.")
+    })
+    render(<WebsiteApp repository={repository} api={{ ...api, extractVacancyText: extract, extractVacancy: extract }} />)
+    if (mode === "text") {
+      await user.click(await screen.findByRole("button", { name: "Paste text" }))
+      await user.type(screen.getByLabelText("Task description"), "Build a new production dashboard with Python and React.")
+      await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    } else {
+      await user.type(await screen.findByLabelText("Task URL"), "https://www.upwork.com/jobs/~123456789")
+      await user.click(screen.getByRole("button", { name: "Load task" }))
+    }
+    expect(extract).toHaveBeenCalledOnce()
+    if (pendingStage === "persistence") await waitFor(() => expect(saveDraft).toHaveBeenCalledOnce())
+    await user.click(screen.getAllByRole("button", { name: "History" })[0])
+    await user.click(screen.getByRole("button", { name: /Previously selected audit, 82/ }))
+    expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
+
+    await act(async () => { finish(); await pending })
+
+    expect(screen.getByLabelText("Fit score 82 out of 100")).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Previously selected audit" })).toBeVisible()
+    expect(screen.queryByRole("heading", { name: "Review the task" })).not.toBeInTheDocument()
+    if (pendingStage === "extraction") {
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect((await repository.loadSnapshot()).draft).toBeNull()
+    }
+  })
 })
