@@ -11,6 +11,8 @@ from ..storage.models import Owner, User, AuthSession, GuestClaimReceipt
 from ..storage.metric_identity import MetricIdentityTransition as Link, MetricVisitorBoundary as Boundary
 from .repository import MetricRepository, fingerprint
 from .identity_proof import verify_visitor_proof
+from .contracts import MetricEvent, WebsiteBatch
+from .errors import MetricsError
 
 logger=logging.getLogger(__name__)
 
@@ -21,6 +23,18 @@ def visitor_context(request):
     if runtime is None or len(values)!=1:
         return None
     return verify_visitor_proof(values[0],runtime.settings,method=request.method,path=request.url.path,now=runtime.clock())
+
+
+def record_visitor_milestone(request, visitor, name, locale):
+    collector = request.app.state.metrics_collector
+    if visitor is None or collector is None:
+        return
+    event = MetricEvent(eventId=visitor.request_id, name=name, occurredAt=visitor.received_at,
+                        subjectId=visitor.visitor_id, properties={'locale': locale})
+    try:
+        collector.ingest(WebsiteBatch(source='website_server', events=[event]))
+    except MetricsError:
+        logger.warning('visitor_milestone_unavailable', extra={'event': 'visitor_milestone_unavailable'})
 
 
 def lock_visitor(session,environment,visitor):

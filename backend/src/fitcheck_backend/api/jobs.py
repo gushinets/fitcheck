@@ -6,6 +6,7 @@ from ..contracts.jobs import JobAdmissionResource,JobState
 from ..contracts.resources import AnalysisStart,AccountAnalysisStart,SkillSuggestionStart
 from ..contracts.openapi import ERRORS,SECURITY
 from ..jobs.errors import JobError
+from ..metrics.identity import record_visitor_milestone, visitor_context
 from .errors import ErrorEnvelope
 from .dependencies import required_runtime,verified_principal,validate_account_mutation,client_ip,resolve_identity,validate_identity_mutation
 
@@ -62,6 +63,8 @@ def start_suggestions(request: Request,body: SkillSuggestionStart,principal=Depe
     value = required_runtime(request).jobs.start_suggestions(identity=principal,
         request=body,idempotency_key=key,client_ip=client_ip(request))
     log_admission(request,value.job_id)
+    if principal.mode == 'guest':
+        record_visitor_milestone(request, visitor_context(request), 'guest_started', body.locale)
     return admitted(value)
 
 

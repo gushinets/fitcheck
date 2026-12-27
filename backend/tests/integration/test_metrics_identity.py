@@ -17,6 +17,7 @@ from fitcheck_backend.metrics.collector import MetricsCollector
 from fitcheck_backend.storage.database import unit_of_work
 from fitcheck_backend.storage.models import User, Job, AnalysisRecord, VacancyRecord
 from fitcheck_backend.storage.metric_identity import MetricIdentityTransition as Link
+from fitcheck_backend.storage.metrics import MetricJournal
 
 pytestmark=pytest.mark.integration
 WEB='https://web.example.com'
@@ -389,3 +390,43 @@ def test_handoff_binds_original_visitor_without_callback_cookie(identity_http):
     assert response.is_success
     [link] = links(a)
     assert link.visitor_id == visitor
+
+
+def test_guest_suggestion_records_admission_without_client_telemetry(identity_http):
+    a, client, runtime = identity_http
+    runtime.settings.jobs_enabled = True
+    visitor = uuid4()
+    csrf = client.get('/v1/auth/csrf', headers={'Origin': WEB}).json()['csrfToken']
+    guest = client.post('/v1/guest-sessions', headers={'Origin': WEB, 'X-CSRF-Token': csrf})
+    assert guest.status_code == 201
+    path = '/v1/skill-suggestion-jobs'
+    body = {'specialization': 'React', 'locale': 'ru'}
+    def send(proof, key):
+        return client.post(path + '?mode=guest', json=body, headers={
+            'Origin': WEB, 'X-CSRF-Token': proof, 'Idempotency-Key': key,
+            'X-FitCheck-Visitor-Proof': assertion(a, visitor, path),
+        })
+
+    assert send('x' * 43, 'rejected').status_code == 403
+    with unit_of_work(a.engine) as db:
+        assert db.scalar(select(MetricJournal).where(MetricJournal.name == 'guest_started')) is None
+    for _ in range(2):
+        assert send(guest.json()['csrfToken'], 'accepted').status_code == 202
+    with unit_of_work(a.engine) as db:
+        fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'guest_started')).one()
+        assert (fact.subject_id, fact.properties, fact.source) == (visitor, {'locale': 'ru'}, 'website_server')
+
+
+def test_portal_start_records_handoff_without_client_telemetry(identity_http):
+    a, client, _ = identity_http
+    visitor = uuid4()
+    path = '/v1/auth/portal/start'
+    csrf = client.get('/v1/auth/csrf', headers={'Origin': WEB}).json()['csrfToken']
+    headers = {'Origin': WEB, 'X-CSRF-Token': csrf}
+    for path_value in ['//external.example', '/?entryLocale=ru', '/?entryLocale=en']:
+        response = client.post(path, headers=headers | {'X-FitCheck-Visitor-Proof': assertion(a, visitor, path)},
+                               json={'returnPath': path_value})
+        assert response.status_code == (400 if path_value.startswith('//') else 200)
+    with unit_of_work(a.engine) as db:
+        fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'registration_handoff')).one()
+        assert (fact.subject_id, fact.properties, fact.source) == (visitor, {'locale': 'ru'}, 'website_server')

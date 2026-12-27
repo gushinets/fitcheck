@@ -194,7 +194,7 @@ def test_logout_proof_is_local_during_portal_cooldown(website):
 
 
 def test_stale_logout_does_not_clear_newer_session_cookie(website):
-    from fitcheck_backend.api.portal_auth import browser_cookie
+    from fitcheck_backend.auth.crypto import browser_cookie
 
     client, portal = website
     assert exchange(client, start(client)).status_code == 200
@@ -233,3 +233,29 @@ def test_late_exchange_cookies_cannot_replace_newer_session(website):
     for name, cookie in older.items():
         client.cookies.set(name, cookie.value, domain="fitcheck.example", path="/")
     assert client.get("/v1/auth/session").json() == current
+
+
+@pytest.mark.parametrize("same_user", [False, True])
+def test_logout_does_not_fall_back_to_another_first_start(website, same_user):
+    first, portal = website
+    with TestClient(first.app, base_url=WEB) as second:
+        # Neither start carries a browser binding from the other tab.
+        first_state, second_state = start(first), start(second)
+        first_user = portal.user
+        assert exchange(first, first_state).is_success
+        if not same_user:
+            portal.user = uuid4()
+        assert exchange(second, second_state).is_success
+        active = second.get("/v1/auth/session")
+        assert active.is_success
+        # The delayed first exchange can add its session cookie after the second.
+        for name in first.cookies:
+            if name.startswith("__Host-fitcheck_session_"):
+                second.cookies.set(name, first.cookies[name], domain="fitcheck.example", path="/")
+        assert second.get("/v1/auth/session").json() == active.json()
+        logout = second.post("/v1/auth/logout", headers=ORIGIN | {
+            "X-CSRF-Token": active.json()["csrfToken"],
+        })
+        assert logout.status_code == 204
+        portal.user = first_user
+        assert second.get("/v1/auth/session").status_code == 401

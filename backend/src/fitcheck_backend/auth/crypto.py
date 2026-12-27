@@ -63,6 +63,10 @@ def cookie_name(settings, *, bootstrap: bool = False, session_id: UUID | None = 
     return ('__Host-' if settings.env == 'production' else '') + 'fitcheck_' + suffix
 
 
+def browser_cookie(settings) -> str:
+    return ('__Host-' if settings.env == 'production' else '') + 'fitcheck_portal_browser'
+
+
 def scoped_session_cookies(settings, cookies):
     prefix = cookie_name(settings) + '_'
     return {

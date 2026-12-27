@@ -6,7 +6,7 @@ from ..contracts import resources as r
 from ..contracts.openapi import ERRORS, SECURITY
 from .errors import ErrorEnvelope
 from .dependencies import required_runtime, account_principal, account_session, web_principal, client_ip, validate_web_origin, validate_bootstrap, validate_account_mutation
-from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options, scoped_session_cookies
+from ..auth.crypto import TOKEN_PATTERN, browser_cookie, cookie_name, cookie_options, scoped_session_cookies
 from ..auth.errors import AuthError
 
 router = APIRouter(dependencies=[Depends(required_runtime)], responses={status: {'model': ErrorEnvelope, 'description': code} for status, code in ERRORS.items()})
@@ -33,7 +33,8 @@ def bootstrap(request: Request, logout: bool = False):
     runtime.limiter.enforce('bootstrap', {'ip': client_ip(request)})
     if logout:
         scoped = scoped_session_cookies(runtime.settings, request.cookies)
-        current = runtime.portal_sessions.select_cookie(scoped) if scoped and runtime.portal_sessions else None
+        binding = request.cookies.get(browser_cookie(runtime.settings), "")
+        current = runtime.portal_sessions.select_cookie(binding, scoped) if scoped and runtime.portal_sessions else None
         raw = current or next(iter(scoped.values()), request.cookies.get(cookie_name(runtime.settings), ''))
         if TOKEN_PATTERN.fullmatch(raw):
             return r.CsrfResource(csrfToken=runtime.crypto.session_csrf(raw))
@@ -57,8 +58,6 @@ def me(principal=Depends(account_principal)):
 
 @router.post('/v1/auth/logout', status_code=204, operation_id='logout', openapi_extra=metadata('web', csrf=True, origin=True))
 def logout(request: Request):
-    from .portal_auth import browser_cookie
-
     validate_web_origin(request)
     runtime = required_runtime(request)
     settings = runtime.settings
@@ -84,8 +83,6 @@ def logout(request: Request):
 
 @router.delete('/v1/me', status_code=204, operation_id='deleteMe', openapi_extra=metadata('account', csrf=True, origin=True))
 def delete_me(body: r.PortalDeletionConfirmation, request: Request, principal=Depends(account_principal)):
-    from .portal_auth import browser_cookie
-
     validate_account_mutation(request, principal)
     runtime = required_runtime(request)
     runtime.deletion.delete_portal(principal)

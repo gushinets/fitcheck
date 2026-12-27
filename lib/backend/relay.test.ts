@@ -90,7 +90,7 @@ it("preserves separate visitor IPs through the same relay", async () => {
     .toEqual(["203.0.113.5", "203.0.113.6"])
 })
 
-it('attests an existing visitor only on auth/claim routes and strips caller identity headers', async () => {
+it('attests an existing visitor only on milestone and identity routes and strips caller identity headers', async () => {
   const { resolveVisitor, VISITOR_COOKIE } = await import('@/lib/metrics/cookie')
   const { createHmac } = await import('node:crypto')
   vi.stubEnv('METRICS_COOKIE_SECRET', 'cookie-secret')
@@ -105,7 +105,7 @@ it('attests an existing visitor only on auth/claim routes and strips caller iden
     return new Headers((upstream.mock.calls.at(-1) as unknown as [string, RequestInit])[1].headers)
   }
   const cookie = `${VISITOR_COOKIE}=${visitor.cookieValue}`
-  for (const path of ['v1/auth/portal/start', 'v1/auth/portal/exchange', 'v1/guest-claims']) {
+  for (const path of ['v1/auth/portal/start', 'v1/auth/portal/exchange', 'v1/guest-claims', 'v1/skill-suggestion-jobs']) {
     const headers = await call(path, cookie)
     const proof = headers.get('x-fitcheck-visitor-proof')!
     expect(proof).toBeTruthy()

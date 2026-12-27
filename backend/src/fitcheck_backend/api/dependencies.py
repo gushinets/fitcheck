@@ -1,7 +1,7 @@
 import hmac
 from fastapi import Request
 from ..auth.errors import AuthError
-from ..auth.crypto import cookie_name, scoped_session_cookies, TOKEN_PATTERN
+from ..auth.crypto import browser_cookie, cookie_name, scoped_session_cookies, TOKEN_PATTERN
 from ..auth.access import require_verified
 
 
@@ -40,7 +40,8 @@ def account_session(request: Request):
     if issued is None:
         if runtime.portal is None or runtime.portal_sessions is None:
             raise AuthError("service_unavailable")
-        cookie = runtime.portal_sessions.select_cookie(scoped) if scoped else legacy
+        binding = request.cookies.get(browser_cookie(runtime.settings), "")
+        cookie = runtime.portal_sessions.select_cookie(binding, scoped) if scoped else legacy
         if cookie is None:
             raise AuthError("unauthenticated")
         issued = runtime.portal_sessions.resolve(cookie, runtime.portal)

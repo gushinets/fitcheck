@@ -606,7 +606,6 @@ export function WebsiteApp({
             setBusy(true)
             void guarded(async () => {
               const target = await server.startPortalSignIn(locale)
-              observe("registration_handoff", { locale })
               const delivery = metrics.current?.flush()
               if (delivery) await Promise.race([delivery, new Promise(resolve => setTimeout(resolve, 750))])
               window.location.assign(target)

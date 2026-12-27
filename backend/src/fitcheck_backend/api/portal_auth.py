@@ -2,17 +2,18 @@
 
 from dataclasses import replace
 from math import ceil
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
-from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options, scoped_session_cookies
+from ..auth.crypto import TOKEN_PATTERN, browser_cookie, cookie_name, cookie_options, scoped_session_cookies
 from ..auth.errors import AuthError
 from ..contracts import resources as r
 from ..contracts.openapi import ERRORS
 from .errors import ErrorEnvelope
 from ..integrations.anytoolai.client import PortalCodeInvalid, PortalExpired, PortalRevoked, PortalUnavailable
-from ..metrics.identity import visitor_context
+from ..metrics.identity import record_visitor_milestone, visitor_context
 from .auth import metadata
 from .dependencies import client_ip, required_runtime, validate_bootstrap
 
@@ -21,10 +22,6 @@ router = APIRouter(
     dependencies=[Depends(required_runtime)],
     responses={status: {"model": ErrorEnvelope, "description": code} for status, code in ERRORS.items()},
 )
-
-
-def browser_cookie(settings):
-    return ("__Host-" if settings.env == "production" else "") + "fitcheck_portal_browser"
 
 
 def portal_runtime(request):
@@ -48,12 +45,15 @@ def start(body: r.PortalStartRequest, request: Request):
     name = browser_cookie(runtime.settings)
     browser = request.cookies.get(name, "")
     fresh_browser = None if TOKEN_PATTERN.fullmatch(browser) else runtime.crypto.new_token()
-    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path, visitor_context(request))
+    visitor = visitor_context(request)
+    attempt = runtime.portal_sessions.begin(fresh_browser or browser, body.return_path, visitor)
     response = JSONResponse(r.PortalStartResource(
         authorizeUrl=runtime.portal.begin(attempt.state, attempt.challenge)
     ).model_dump())
     if fresh_browser is not None:
         response.set_cookie(name, fresh_browser, max_age=86400, **cookie_options(runtime.settings))
+    locale = "ru" if parse_qs(urlsplit(body.return_path).query).get("entryLocale") == ["ru"] else "en"
+    record_visitor_milestone(request, visitor, "registration_handoff", locale)
     return response
 
 

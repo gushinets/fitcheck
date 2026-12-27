@@ -70,10 +70,11 @@ class JobTerminalProperties(JobProperties, TerminalProperties):
     pass
 
 
+VISITOR_MILESTONES = {'guest_started': LocaleProperties, 'registration_handoff': LocaleProperties}
 CLIENT = {
+    **VISITOR_MILESTONES,
     'page_viewed': PageProperties, 'session_started': EmptyProperties,
     'visible_activity': ActivityProperties,
-    'guest_started': LocaleProperties, 'registration_handoff': LocaleProperties,
     'local_registration_completed': LocaleProperties, 'local_login_completed': LocaleProperties,
     'profile_saved': LocaleProperties, 'vacancy_input_started': InputProperties,
     'extraction_requested': InputProperties, 'analysis_requested': InputProperties,
@@ -95,7 +96,7 @@ REGISTRY = CLIENT | WEBSITE_SERVER | BACKEND
 
 
 def validate_event(event, *, source: str) -> None:
-    allowed = {'website_client': CLIENT, 'website_server': WEBSITE_SERVER,
+    allowed = {'website_client': CLIENT, 'website_server': WEBSITE_SERVER | VISITOR_MILESTONES,
                'backend_server': BACKEND, 'reconstructed_backend': BACKEND}.get(source)
     if allowed is None or event.name not in allowed:
         raise MetricsError('invalid_request')

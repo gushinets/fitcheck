@@ -8,6 +8,7 @@ from .contracts import WebsiteBatch, AttemptBatch, IngestResult, ERASED_VISITOR_
 from .repository import MetricRepository, fingerprint, visitor_digest
 from .limits import MetricsRateLimiter
 from .errors import MetricsError
+from .registry import VISITOR_MILESTONES
 
 
 class MetricsCollector:
@@ -38,7 +39,7 @@ class MetricsCollector:
                     adjusted = batch.source == 'website_client' and abs(event.occurred_at-received) > timedelta(minutes=5)
                     if adjusted:
                         event.occurred_at = received
-                    if event.name in {'guest_started', 'registration_handoff'} and session.scalar(select(MetricJournal.event_id).where(
+                    if event.name in VISITOR_MILESTONES and session.scalar(select(MetricJournal.event_id).where(
                         MetricJournal.environment == self.settings.metrics_environment,
                         MetricJournal.subject_kind == 'visitor',
                         MetricJournal.subject_id == event.subject_id,

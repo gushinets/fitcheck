@@ -216,21 +216,19 @@ class PortalSessions:
         principal = Principal(owner.user_id, owner.owner_id, session_id, "web", None, True, revision)
         return IssuedSession(principal, raw, csrf, deadline, new_account=new_account)
 
-    def select_cookie(self, cookies: dict[UUID, str]) -> str | None:
-        candidates = {
-            session_id: self.crypto.digest(raw) for session_id, raw in cookies.items()
-            if TOKEN_PATTERN.fullmatch(raw)
-        }
-        if not candidates:
+    def select_cookie(self, browser: str, cookies: dict[UUID, str]) -> str | None:
+        if not TOKEN_PATTERN.fullmatch(browser):
             return None
         with unit_of_work(self.engine) as db:
-            rows = db.execute(select(AuthSession.id, AuthSession.token_digest)
+            row = db.execute(select(AuthSession.id, AuthSession.token_digest)
                 .join(PortalCredential, PortalCredential.session_id == AuthSession.id)
-                .where(AuthSession.id.in_(candidates), AuthSession.revoked_at.is_(None))
-                .order_by(AuthSession.created_at.desc(), AuthSession.id.desc()))
-            for session_id, digest in rows:
-                if candidates[session_id] == digest:
-                    return cookies[session_id]
+                .where(PortalCredential.browser_digest == self._digest(browser),
+                       AuthSession.revoked_at.is_(None))).one_or_none()
+        if row is None:
+            return None
+        raw = cookies.get(row.id, "")
+        if TOKEN_PATTERN.fullmatch(raw) and self.crypto.digest(raw) == row.token_digest:
+            return raw
         return None
 
     def resolve(self, raw: str, portal: PortalPort) -> IssuedSession:
