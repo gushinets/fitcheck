@@ -279,3 +279,33 @@ def test_scaled_recipient_budget_publishes_with_one_reply(case):
     assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
     assert len(adapter.calls)==1
     assert all(r['state']=='succeeded' for r in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case',__import__('payment_final_cases').sentence_period_cases(),ids=lambda c:c['id'])
+def test_sentence_period_is_optional_at_complete_unit_boundaries(case):
+    check(case['source'],case['prepared']['payment'])
+
+
+@pytest.mark.parametrize('case',__import__('payment_final_cases').sentence_period_cases(),ids=lambda c:c['id'])
+def test_sentence_period_proofs_publish_with_one_reply(case):
+    policy=extraction_policy()
+    reply=ProviderReply(json.dumps(case['prepared']),100,40,None,None)
+    gateway,_,ledger,adapter=components([reply,reply],policy=policy)
+    result=asyncio.run(TextExtractor(gateway,policy).extract(uuid4(),case['source']))
+    assert result.get('fixedBudget')==5000 and result.get('budgetCurrency')=='USD'
+    assert 'fixedBudgetMax' not in result and 'hourlyRateMin' not in result
+    assert len(adapter.calls)==1
+    assert all(r['state']=='succeeded' for r in ledger.rows.values())
+
+
+@pytest.mark.parametrize('expression',['$5','$5k'])
+def test_sentence_period_does_not_allow_omitting_a_multiplier(expression):
+    source='Audit the Python payments module. Fixed budget: $5k.'
+    with pytest.raises(ValueError):
+        check(source,proof_payment(source,expression,['5'],minimum=5))
+
+
+def test_sentence_period_does_not_allow_a_clipped_unit_word():
+    source='Audit the Python payments module. Fixed budget: $5 thousand.'
+    with pytest.raises(ValueError):
+        check(source,proof_payment(source,'$5 thousan',['5'],minimum=5))

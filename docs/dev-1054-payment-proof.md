@@ -55,6 +55,8 @@ For a noncanonical range relation, AI provides `rangeConnector: {text, occurrenc
 
 Formal regexes and unit tables remain for token shapes and supported currency designations. There is no backend word list for payment purpose, requirements, languages, sentences or semantics.
 
+Word-unit evidence uses a shared `Token.word_end` boundary: it excludes only a word token's optional terminal period. Complete multiplier quotes (`$5k` in `$5k.`) and independent-unit quotes (`2 reviewers` in `2 reviewers.`) may omit or include that period. Exact source text, the full word body, numeric tokens and multiplier assignments remain mandatory; punctuation is not removed from the stored source. Existing currency-period coverage remains unchanged. This is a lexical boundary rule, not a payment-purpose classifier.
+
 Source signs are checked independently from model-declared range grouping. A mathematical minus remains negative even inside `rangeConnector`; an ASCII minus before an endpoint is exempt only when it is the actual sole range-dash token. A mixed connector such as `to −` or `to -` cannot turn a negative bound positive. Hyphens inside words are not unary signs.
 
 Lexical delimiter tracking in the full original source also preserves a unary minus around parentheses, brackets or braces, including nested groups and quotes clipped inside them. It does not interpret words inside a group. Unsigned groups and actual binary range dashes before groups remain valid. Currency/scaling prefixes cannot hide the sign.

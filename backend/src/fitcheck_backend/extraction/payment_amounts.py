@@ -55,6 +55,11 @@ class Token:
     text: str
     kind: str
 
+    @property
+    def word_end(self):
+        """Complete word boundary; its terminal period is optional punctuation."""
+        return self.end - int(self.kind == "word" and self.text.endswith("."))
+
 
 def tokens(source):
     return [
@@ -394,10 +399,11 @@ class SourceNumbers:
     def _independent_quantity_starts(self, spans):
         starts = set()
         for start, end in spans:
-            quoted = [t for t in self.tokens if start <= t.start and t.end <= end]
+            quoted = [t for t in self.tokens if start <= t.start and t.word_end <= end]
             if (
                 len(quoted) not in (2, 4)
-                or quoted[0].start != start or quoted[-1].end != end
+                or quoted[0].start != start
+                or not (quoted[-1].word_end <= end <= quoted[-1].end)
                 or quoted[0].kind != "number"
                 or not (quoted[-1].kind == "word" or quoted[-1].text == "%")
                 or formal_unit(quoted[-1])

@@ -45,3 +45,9 @@ def test_recipient_count_regression(profile_http, monkeypatch, ai_extraction, mo
 @pytest.mark.parametrize('case',__import__('payment_final_cases').scaled_recipient_cases(),ids=lambda c:c['id'])
 def test_scaled_recipient_regression(profile_http,monkeypatch,ai_extraction,mode,case):
     test_final_draft(profile_http,monkeypatch,ai_extraction,mode,case)
+
+
+@pytest.mark.parametrize('mode',['account','guest'])
+@pytest.mark.parametrize('case',__import__('payment_final_cases').sentence_period_cases(),ids=lambda c:c['id'])
+def test_sentence_period_regression(profile_http,monkeypatch,ai_extraction,mode,case):
+    test_final_draft(profile_http,monkeypatch,ai_extraction,mode,case)

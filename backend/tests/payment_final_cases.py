@@ -75,3 +75,23 @@ def scaled_recipient_cases():
             expected=dict(fixedBudget=5000, budgetCurrency='USD'),
             prepared=dict(title='Joint audit', skills=[], payment=payment)))
     return rows
+
+
+def sentence_period_cases():
+    """The two confirmed sentence-boundary sources, with/without quoted dot."""
+    rows = []
+    for quoted_dot in (False,True):
+        dot='.' if quoted_dot else ''
+        source='Audit the Python payments module. Fixed budget: $5k.'
+        payment=proof_payment(source,'$5k'+dot,['5'],minimum=5000,scales=[0])
+        payment['proof']['independentQuantities']=[]
+        rows.append(dict(id=f'review-budget-period-{quoted_dot}',source=source,
+            expected=dict(fixedBudget=5000,budgetCurrency='USD'),
+            prepared=dict(title='Audit payments',skills=['Python'],payment=payment)))
+        source='Fixed budget: $5k to 2 reviewers. Audit the Python payments module.'
+        payment=proof_payment(source,'$5k',['5'],minimum=5000,scales=[0])
+        payment['proof']['independentQuantities']=[dict(text='2 reviewers'+dot,occurrence=0)]
+        rows.append(dict(id=f'review-quantity-period-{quoted_dot}',source=source,
+            expected=dict(fixedBudget=5000,budgetCurrency='USD'),
+            prepared=dict(title='Audit payments',skills=['Python'],payment=payment)))
+    return rows

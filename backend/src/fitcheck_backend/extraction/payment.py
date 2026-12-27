@@ -209,7 +209,7 @@ def validate_payment(payment, source):
                 raise ValueError("Number proof is inside an alphanumeric identifier")
     for token in indexed.required_units(amount_start, amount_end, spans):
         if scale(token):
-            if not (amount_start <= token.start and token.end <= amount_end):
+            if not (amount_start <= token.start and token.word_end <= amount_end):
                 raise ValueError("Do not omit an adjacent amount multiplier")
         elif not any(a <= token.start and token.end <= b for a, b in currency_spans):
             raise ValueError(
