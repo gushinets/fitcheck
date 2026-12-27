@@ -187,9 +187,9 @@ def grouped_precision_cases():
 
 
 def dollar_suffix_currency_cases():
-    """The confirmed trailing denomination and its terminal-period spelling."""
+    """Trailing denominations closed by a line or ordinary clause punctuation."""
     rows = []
-    for suffix in ('CAD', 'CAD.'):
+    for suffix in ('CAD', 'CAD.', 'CAD, negotiable.', 'CAD; negotiable.', 'CAD. Negotiable.'):
         source = 'Fixed budget: $500–800 ' + suffix
         payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
         rows.append(dict(id='review-dollar-suffix-' + suffix, source=source,

@@ -19,6 +19,7 @@ from payment_evaluation import (
 )
 from fitcheck_backend.extraction.ai import TextDraft
 from fitcheck_backend.extraction.payment import validate_payment
+from fitcheck_backend.llm.errors import LlmError
 
 
 def require_live_permission(ids):
@@ -93,10 +94,14 @@ def main(argv=None):
         try:
             for case in selected:
                 # Only original text reaches the model; reference/prepared outputs never do.
-                value = asyncio.run(
-                    extract_with_provider(settings, engine, owner, case["source"])
-                )
-                results.append(assess_public(case, value))
+                try:
+                    value = asyncio.run(
+                        extract_with_provider(settings, engine, owner, case["source"])
+                    )
+                except LlmError as error:
+                    results.append(dict(id=case["id"], passed=False, error=error.code))
+                else:
+                    results.append(assess_public(case, value))
         finally:
             engine.dispose()
     elif args.responses:

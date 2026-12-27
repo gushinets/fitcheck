@@ -623,16 +623,21 @@ class SourceNumbers:
         )
         for token in self.tokens + self.currency_units:
             symbol = token.kind == "symbol" and unicodedata.category(token.text) == "Sc"
-            # An isolated same-line ISO suffix completes a dollar denomination.
-            # An ISO-looking word followed by prose can instead be a technology;
+            # A line/clause-delimited ISO suffix completes a dollar denomination.
+            # An ISO-looking word directly followed by prose can be a technology;
             # do not classify that meaning or inherit a code across lines.
             terminal_code = False
             word = token.text.rstrip(".")
             if dollar_amount and token.kind == "word" and word.isupper() and word in ISO_CURRENCY_CODES:
                 following = self.token_positions[(token.start, token.end)] + 1
-                terminal_code = following == len(self.tokens) or any(
-                    newline in self.source[token.end : self.tokens[following].start]
-                    for newline in ("\n", "\r")
+                terminal_code = (
+                    token.text.endswith(".")
+                    or following == len(self.tokens)
+                    or self.tokens[following].text in {",", ";"}
+                    or any(
+                        newline in self.source[token.end : self.tokens[following].start]
+                        for newline in ("\n", "\r")
+                    )
                 )
             currency_unit = symbol or normalized_currency(token.text) is not None or terminal_code
             multiplier = scale(token)
