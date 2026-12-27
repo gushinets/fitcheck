@@ -166,3 +166,33 @@ def test_single_amount_lookahead_preserves_mandatory_money_bounds(
     first = numbers[0]
     with pytest.raises(ValueError):
         check(source, proof_payment(source, "$" + first, [first], minimum=int(first)))
+
+
+def test_compact_budget_before_separate_duration_cannot_be_cropped():
+    source = "Fixed budget: $500–800 — 2 weeks to deliver the project."
+    check(source, proof_payment(source, "$500–800", ["500", "800"], maximum=800))
+    with pytest.raises(ValueError):
+        check(source, proof_payment(source, "$500", ["500"]))
+
+
+def test_cropped_compact_budget_is_corrected_before_publication():
+    source = "Fixed budget: $500–800 — 2 weeks to deliver the project."
+    payments = [
+        proof_payment(source, "$500", ["500"]),
+        proof_payment(source, "$500–800", ["500", "800"], maximum=800),
+    ]
+    replies = [
+        ProviderReply(
+            json.dumps(dict(title="Build API", skills=["Python"], payment=payment)),
+            100, 40, None, None,
+        )
+        for payment in payments
+    ]
+    policy = extraction_policy()
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), source))
+    assert result.get("fixedBudget") == 500
+    assert result.get("fixedBudgetMax") == 800
+    assert result.get("budgetCurrency") == "USD"
+    assert len(adapter.calls) == 2
+    assert sorted(row["state"] for row in ledger.rows.values()) == ["failed", "succeeded"]

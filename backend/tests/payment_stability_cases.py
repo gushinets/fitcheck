@@ -102,7 +102,7 @@ def stability_cases():
 
 def review_regression_cases():
     """Confirmed review inputs after fb19c79; the original 15-case gate is unchanged."""
-    return [
+    cases = [
         dict(
             id=case_id,
             source=source,
@@ -162,3 +162,17 @@ def review_regression_cases():
             ),
         ]
     ]
+    source = "Fixed budget: $500–800 — 2 weeks to deliver the project."
+    cases.append(
+        dict(
+            id="review-compact-budget-before-duration",
+            source=source,
+            expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency="USD"),
+            prepared=dict(
+                title="Build API",
+                skills=["Python"],
+                payment=proof_payment(source, "$500–800", ["500", "800"], maximum=800),
+            ),
+        )
+    )
+    return cases

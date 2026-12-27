@@ -322,9 +322,7 @@ class SourceNumbers:
                     # A compact pair is mandatory; an additional uncited
                     # quantity must not grow it into a three-bound range.
                     not complete_left
-                    and separator.text in "-–—"
-                    and not source[separator.start - 1].isspace()
-                    and not source[separator.end].isspace()
+                    and self._compact_connector(separator)
                 )
                 position = self.token_positions[(b.start, b.end)]
                 prefix = self.tokens[position - 1]
@@ -343,7 +341,9 @@ class SourceNumbers:
                 # Across an otherwise ambiguous separator, association stays
                 # with the supplied proof. Newlines do not change unit identity.
                 if not (currency_prefixed or selected):
-                    quantity_size = self._uncited_quantity_size(i, unit_tokens)
+                    quantity_size = self._uncited_quantity_size(
+                        i, unit_tokens, require_compact_range=compact
+                    )
                     if quantity_size and (not compact or quantity_size == 2):
                         continue
                 self.groups[i] = self.groups[i - 1]
@@ -371,7 +371,14 @@ class SourceNumbers:
             elif token.kind == "number" and enclosures and enclosures[-1][1]:
                 self.negative_group_numbers.add((token.start, token.end))
 
-    def _uncited_quantity_size(self, index, cited_units):
+    def _compact_connector(self, token):
+        return (
+            token.text in "-–—"
+            and not self.source[token.start - 1].isspace()
+            and not self.source[token.end].isspace()
+        )
+
+    def _uncited_quantity_size(self, index, cited_units, *, require_compact_range=False):
         # Return 0, 1 or 2 bounds followed by an uncited unit. Keeping the
         # arity lets a compact monetary pair stay mandatory while a separate
         # quantity range can begin after it. No unit meaning is interpreted.
@@ -393,6 +400,11 @@ class SourceNumbers:
                     CONNECTOR.fullmatch(unit.text)
                     and following + 1 == self.token_positions[(other.start, other.end)]
                 ):
+                    # A looser delimiter cannot move a compact monetary upper
+                    # bound into the following quantity. Compare source layout
+                    # with the same rule used for the original compact pair.
+                    if require_compact_range and not self._compact_connector(unit):
+                        return 0
                     continue
             if (
                 unit.text in WORD_HYPHENS
