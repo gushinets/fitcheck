@@ -38,11 +38,11 @@ class MetricsCollector:
                     adjusted = batch.source == 'website_client' and abs(event.occurred_at-received) > timedelta(minutes=5)
                     if adjusted:
                         event.occurred_at = received
-                    if event.name == 'guest_started' and session.scalar(select(MetricJournal.event_id).where(
+                    if event.name in {'guest_started', 'registration_handoff'} and session.scalar(select(MetricJournal.event_id).where(
                         MetricJournal.environment == self.settings.metrics_environment,
                         MetricJournal.subject_kind == 'visitor',
                         MetricJournal.subject_id == event.subject_id,
-                        MetricJournal.name == 'guest_started',
+                        MetricJournal.name == event.name,
                     ).limit(1)) is not None:
                         continue
                     if event.name == 'page_viewed':

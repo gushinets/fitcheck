@@ -74,14 +74,21 @@ def test_wrong_key_fails_without_credential_in_error():
     assert raw not in str(error.value)
 
 
-def test_returning_install_waits_for_user_before_locking_policy_floor(sessions):
+@pytest.mark.parametrize("operation", ["returning_install", "suggestion_admission"])
+def test_account_operations_wait_for_user_before_locking_policy_floor(sessions, operation):
     from time import monotonic, sleep
 
-    from sqlalchemy import text
+    from sqlalchemy import select, text
+    from unittest.mock import Mock
+
+    from fitcheck_backend.contracts.resources import SkillSuggestionStart
+    from fitcheck_backend.guests.types import AccessIdentity
+    from fitcheck_backend.jobs.admission import JobAdmission
 
     from fitcheck_backend.auth.service import active_session
     from fitcheck_backend.storage.auth_repository import AuthRepository
     from fitcheck_backend.storage.database import unit_of_work
+    from fitcheck_backend.storage.identity import User
 
     browser, portal_user = AuthCrypto.new_token(), uuid4()
     assert sessions.observe_revision(SCOPE, portal_user, 1)
@@ -90,24 +97,40 @@ def test_returning_install_waits_for_user_before_locking_policy_floor(sessions):
     next_browser = AuthCrypto.new_token()
     second = sessions.consume(next_browser, sessions.begin(next_browser, "/").state)
 
+    def run_operation():
+        if operation == "returning_install":
+            result = sessions.install(second, SCOPE, portal_user, "U" * 43, second.expires_at, 1)
+            assert result.principal.user_id == issued.principal.user_id
+        else:
+            admission = JobAdmission(sessions.engine, Mock())
+            principal = issued.principal
+            identity = AccessIdentity("account", principal.owner_id, principal.session_id,
+                                      issued.expires_at, principal.user_id, principal.portal_revision)
+            result = admission.start_suggestions(
+                identity=identity, request=SkillSuggestionStart(specialization="Python", locale="en"),
+                idempotency_key="suggestion", client_ip="127.0.0.1",
+            )
+            assert result.status == "queued"
+
     with ThreadPoolExecutor(max_workers=1) as pool:
         with unit_of_work(sessions.engine) as db:
             db.execute(text("SET LOCAL lock_timeout = '4s'"))
             repo = AuthRepository(db)
-            assert repo.lock_user(issued.principal.user_id) is not None
+            assert db.scalar(select(User.id).where(User.id == issued.principal.user_id).with_for_update())
             pid = db.scalar(text("SELECT pg_backend_pid()"))
-            login = pool.submit(sessions.install, second, SCOPE, portal_user, "U" * 43,
-                                second.expires_at, 1)
+            pending = pool.submit(run_operation)
             deadline = monotonic() + 4
             while not db.scalar(text("""
                 SELECT EXISTS (SELECT 1 FROM pg_stat_activity
                                WHERE :pid = ANY(pg_blocking_pids(pid)))
             """), {"pid": pid}):
-                assert monotonic() < deadline, "Returning sign-in did not wait for the user lock"
+                if pending.done():
+                    pending.result()
+                assert monotonic() < deadline, "Account operation did not wait for the user lock"
                 db.execute(text("SELECT pg_stat_clear_snapshot()"))
                 sleep(0.02)
             assert active_session(repo, issued.principal, utcnow()).id == issued.principal.session_id
-        assert login.result(timeout=5).principal.user_id == issued.principal.user_id
+        pending.result(timeout=5)
 
 
 def test_new_portal_account_records_one_verified_email_fact(sessions):

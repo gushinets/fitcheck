@@ -65,11 +65,14 @@ class JobAdmission:
                 owner = s.scalar(select(Owner).where(Owner.id == owner_id).with_for_update())
                 if owner is None or owner.kind != ('guest' if mode=='guest' else 'user'):
                     raise JobError('forbidden')
-                now=self.clock()
-                user=None
-                if identity is not None:require_identity(s,identity,now)
-                if mode=='account':
+                user = None
+                if mode == 'account':
+                    # Match returning sign-in and account writes: user before policy floor.
                     user = s.scalar(select(User).where(User.owner_id == owner_id).with_for_update())
+                now = self.clock()
+                if identity is not None:
+                    require_identity(s, identity, now)
+                if mode == 'account':
                     if user is None:
                         raise JobError('forbidden')
                     if user.email_verified_at is None and (identity is None or identity.portal_revision is None):

@@ -290,3 +290,16 @@ def test_guest_start_counts_once_per_visitor(metrics, engine):
     assert result.status_code == 200
     assert result.json() == {"accepted": 1, "duplicates": 1}
     assert count(engine) == 1
+
+
+def test_registration_handoff_counts_once_per_visitor_across_requests(metrics, engine):
+    client, _, _ = metrics
+    visitor = str(uuid4())
+    first = event(name="registration_handoff", subjectId=visitor, properties={"locale": "en"})
+    retry = event(name="registration_handoff", subjectId=visitor, properties={"locale": "ru"})
+    other = event(name="registration_handoff", properties={"locale": "en"})
+
+    assert send(client, [first]).json() == {"accepted": 1, "duplicates": 0}
+    assert send(client, [retry, other]).json() == {"accepted": 1, "duplicates": 1}
+    with engine.connect() as connection:
+        assert set(connection.scalars(select(MetricJournal.event_id))) == {UUID(first["eventId"]), UUID(other["eventId"])}
