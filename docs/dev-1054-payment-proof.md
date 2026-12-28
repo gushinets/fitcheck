@@ -8,11 +8,11 @@ The model reads the entire untrusted source and determines the payment condition
 
 The private draft schema validates a stripped title of 2–300 characters, matching existing service admission. A malformed title follows bounded output correction and cannot be salvaged as an unpaid draft; exhausted invalid titles produce `invalid_output` rather than a misleading insufficient-description error.
 
-`payment_context.py` and `payment_periods.py` are removed. There are no technology head dictionaries, payment-purpose labels, natural-language hourly classifiers, semantic exclusions, owners, anchors, inherited punctuation/heading state or affix inheritance in the production payment path. `fields.py`, legacy/offline payment extraction and URL extraction are unchanged. Existing competition statistics remain a separate compatibility feature and do not decide AI payment validation.
+`payment_context.py` and `payment_periods.py` are removed. There are no technology head dictionaries, payment-purpose labels, natural-language hourly classifiers, inferred semantic exclusions, owners, anchors, inherited punctuation/heading state or affix inheritance in the production payment path. `fields.py`, legacy/offline payment extraction and URL extraction are unchanged. Existing competition statistics remain a separate compatibility feature and do not decide AI payment validation.
 
 ## Internal evidence
 
-Internal schema `fitcheck.extraction.v3`, prompt `fitcheck.extraction.prompt.v3` (the additional connector field defaults to null for prior prepared proofs):
+Internal schema `fitcheck.extraction.v3`, prompt `fitcheck.extraction.prompt.v3` (additional fields are optional for prior prepared proofs; connector defaults to null and evidence lists to []):
 
 ```json
 {
@@ -31,7 +31,8 @@ Internal schema `fitcheck.extraction.v3`, prompt `fitcheck.extraction.prompt.v3`
     "period": {"unit": "unspecified", "quote": null},
     "shape": "range",
     "rangeConnector": null,
-    "independentQuantities": []
+    "independentQuantities": [],
+    "nonCurrencyCodes": []
   }
 }
 ```
@@ -53,7 +54,9 @@ For a noncanonical range relation, AI provides `rangeConnector: {text, occurrenc
 
 - Numeric grouping accepts regular, nonbreaking, narrow nonbreaking (`U+202F`) and thin (`U+2009`) spaces. They remain part of the complete raw numeric token; a grouped suffix cannot be cited as an independent amount.
 - Every monetary symbol or recognized currency word inside the quoted expression or directly attached on the same line requires currency evidence. Neither a word nor a symbol across a line break is forced into the amount: AI may explicitly cite it when its ownership is established. A directly attached denomination's terminal dot is optional in the amount/currency quotations. Exact quoted text is still validated against the original source; only coverage treats that dot as punctuation. Literal qualified units cannot be cited as a bare dollar (`C$` is not `$`). An uncited dollar qualifier must be on the same physical line; an ISO word in a prior paragraph cannot qualify a later dollar symbol. Explicit cross-line evidence remains model-owned. An isolated uppercase ISO suffix immediately after a dollar amount/range on the same physical line completes its denomination, even when that code is unsupported (`$500–800 CAD`). The suffix must end the physical line/source or be closed by a period, comma or semicolon; following prose does not remove that denomination boundary (`$500–800 CAD, negotiable.`). An omitted suffix cannot leave `$` as USD. The existing ISO snapshot supplies the codes, with no new currency vocabulary. An ISO-looking word followed by prose (`PHP integration`) or across a line boundary stays outside this literal rule. Omission of an unsupported code after a bare number without a dollar symbol remains a model/semantic-evaluation issue. Unsupported cited denominations cannot normalize to USD/EUR/RUB. A currency directly attached to another independent numeric expression cannot be borrowed. A scale already attached to a preceding numeric literal remains owned by that literal, rather than becoming the next number's prefix across whitespace. It is not required by an unrelated selected amount, and it cannot be borrowed inside that amount's quote. Genuine number/scale line wrapping uses the same attachment index. Exact unit equivalents include `тысяча/тысячи/тысяч` = 1000 and `рубль/рубля/рублей` = RUB; these are finite unit normalizations, not payment-purpose classifiers. Multiplier links still assign scope explicitly.
-- The ISO code snapshot is retained only for formal unit/token boundaries and range syntax. It never interprets PHP as a technology/currency from neighboring prose or selects a payment condition.
+- Supported currency spellings are centralized in `CURRENCY_ALIASES`, combining the existing literal names/symbols for USD/EUR/RUB. Case, whitespace and terminal-period normalization are shared; no new accepted denomination is added. The separate ISO snapshot supplies formal candidate codes, not a technology dictionary.
+- `proof.nonCurrencyCodes` is an optional list of at most four exact `{text, occurrence}` quotes, defaulting to []. The model asserts that a directly following unsupported ISO-looking word is not a denomination. For the technology list `$500–800 PHP, React, and TypeScript`, the amount stays `$500–800`, currencies cites `$`, and this list cites `PHP`. Each quote must identify one complete source code, be inside context but outside amount/period evidence, and immediately follow the complete monetary expression on the same line with horizontal whitespace only. Prefixes, other occurrences, source fragments, arbitrary words and supported USD/EUR/RUB units cannot be hidden this way. An optional word-terminal period stays punctuation. A valid declaration suppresses only that literal candidate; without it the qualified-dollar completeness checks, including `CAD, negotiable`, still apply.
+- Role correctness remains semantic. A model falsely declaring CAD noncurrency can be formally consistent yet fail quality scoring, just as a false payment-purpose or independent-quantity assertion can. The backend does not infer technologies from commas, enumerate programming languages or guarantee live model correctness. The prompt requires omission of actual unsupported-currency payment; the private role field adds no provider call or public API field. Legacy proofs without the field keep their current behavior. The ISO snapshot never chooses payment purpose or classifies PHP from neighboring prose.
 
 Formal regexes and unit tables remain for token shapes and supported currency designations. There is no backend word list for payment purpose, requirements, languages, sentences or semantics.
 

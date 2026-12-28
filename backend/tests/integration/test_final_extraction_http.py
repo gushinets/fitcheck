@@ -111,3 +111,9 @@ def test_unscaled_fraction_regression(profile_http, monkeypatch, ai_extraction, 
         restored = client.get('/v1/draft').json()['vacancy']
         assert restored['fixedBudget'] == 0.003
         assert restored['budgetCurrency'] == case['expected']['budgetCurrency']
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+def test_technology_list_non_currency_role(profile_http, monkeypatch, ai_extraction, mode):
+    from payment_final_cases import non_currency_code_case
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, non_currency_code_case())

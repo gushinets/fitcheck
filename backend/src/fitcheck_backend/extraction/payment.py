@@ -46,6 +46,7 @@ class PaymentProof(DTO):
     shape: Literal["single", "range", "minimum", "maximum"]
     range_connector: Quote | None = None
     independent_quantities: Annotated[list[Quote], Field(max_length=4)] = Field(default_factory=list)
+    non_currency_codes: Annotated[list[Quote], Field(max_length=4)] = Field(default_factory=list)
 
 
 class Payment(DTO):
@@ -146,6 +147,14 @@ def validate_payment(payment, source):
         if a < amount_end or any(a < y and x < b for x, y in period_spans):
             raise ValueError("Independent quantity must be outside payment evidence")
         independent_spans.append((a, b))
+    non_currency_spans = []
+    for quote in p.non_currency_codes:
+        a, b = locate(quote, p.context.text)
+        a, b = context_start + a, context_start + b
+        whole_words(source, a, b)
+        if a < amount_end or any(a < y and x < b for x, y in period_spans):
+            raise ValueError("Non-currency code evidence must be outside payment and period evidence")
+        non_currency_spans.append((a, b))
     indexed = SourceNumbers(
         source,
         period_spans,
@@ -221,7 +230,9 @@ def validate_payment(payment, source):
                 amount_start + t.start() == b for t in units
             ):
                 raise ValueError("Number proof is inside an alphanumeric identifier")
-    for token in indexed.required_units(amount_start, amount_end, spans):
+    for token in indexed.required_units(
+        amount_start, amount_end, spans, non_currency_spans=non_currency_spans
+    ):
         if scale(token):
             if not (amount_start <= token.start and token.word_end <= amount_end):
                 raise ValueError("Do not omit an adjacent amount multiplier")

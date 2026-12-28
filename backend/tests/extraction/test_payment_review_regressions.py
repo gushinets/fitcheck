@@ -618,3 +618,67 @@ def test_invented_thousandfold_scale_is_corrected_before_publication(case):
     assert result.get('budgetCurrency') == case['expected']['budgetCurrency']
     assert len(adapter.calls) == 2
     assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+def test_technology_code_citation_keeps_the_complete_dollar_budget():
+    from payment_final_cases import non_currency_code_case
+    case = non_currency_code_case()
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    for key, expected in case['expected'].items():
+        assert result.get(key) == expected
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('quote', [
+    dict(text='PH', occurrence=0),
+    dict(text='PHP, React', occurrence=0),
+    dict(text='PHP', occurrence=1),
+    dict(text='React', occurrence=0),
+])
+def test_non_currency_code_cannot_use_clipped_fabricated_or_unrelated_evidence(quote):
+    from payment_final_cases import non_currency_code_case
+    case = non_currency_code_case()
+    payment = case['prepared']['payment']
+    payment['proof']['nonCurrencyCodes'] = [quote]
+    with pytest.raises(ValueError):
+        check(case['source'], payment)
+
+
+@pytest.mark.parametrize('unit', ['USD', 'EUR', 'RUB'])
+def test_non_currency_role_cannot_hide_a_supported_currency(unit):
+    source = f'Build an API. Fixed budget: $500–800 {unit}, negotiable.'
+    payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+    if unit == 'USD':
+        payment['proof']['currencies'].append(dict(text=unit, occurrence=0))
+    payment['proof']['nonCurrencyCodes'] = [dict(text=unit, occurrence=0)]
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+@pytest.mark.parametrize('source', [
+    'CAD $500–800 fixed budget for implementing the API.',
+    'PHP requirement. Fixed budget: $500–800.',
+    'Fixed budget: $500–800\nPHP',
+])
+def test_non_currency_role_cannot_ignore_prefixes_or_borrow_other_code_occurrences(source):
+    code = 'CAD' if source.startswith('CAD') else 'PHP'
+    payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+    payment['proof']['nonCurrencyCodes'] = [dict(text=code, occurrence=0)]
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+@pytest.mark.parametrize(('expression', 'units'), [
+    ('500–800 USD', ('USD',)),
+    ('500–800$', ('$',)),
+])
+def test_non_currency_code_links_to_the_complete_monetary_expression(expression, units):
+    source = f'Build a {expression} PHP, React integration for the sales team.'
+    payment = proof_payment(source, expression, ['500', '800'], maximum=800, currency_tokens=units)
+    payment['proof']['nonCurrencyCodes'] = [dict(text='PHP', occurrence=0)]
+    check(source, payment)

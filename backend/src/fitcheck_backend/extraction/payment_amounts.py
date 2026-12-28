@@ -106,27 +106,20 @@ CURRENCY_NAMES = {
     "ДОЛЛАРА США": "USD",
     "ДОЛЛАРОВ США": "USD",
 }
+CURRENCY_ALIASES = {
+    **CURRENCY_NAMES,
+    "USD": "USD", "$": "USD", "US$": "USD", "USD$": "USD",
+    "EUR": "EUR", "€": "EUR",
+    "RUB": "RUB", "РУБ": "RUB", "РУБЛЬ": "RUB", "РУБЛЯ": "RUB",
+    "РУБЛЕЙ": "RUB", "₽": "RUB",
+}
 
 
 def normalized_currency(raw):
     unit = " ".join(raw.strip().upper().rstrip(".").split())
     if re.fullmatch(r"(?:US|USD)\s*\$", unit):
         return "USD"
-    return {
-        **CURRENCY_NAMES,
-        "USD": "USD",
-        "$": "USD",
-        "US$": "USD",
-        "USD$": "USD",
-        "EUR": "EUR",
-        "€": "EUR",
-        "RUB": "RUB",
-        "РУБ": "RUB",
-        "РУБЛЬ": "RUB",
-        "РУБЛЯ": "RUB",
-        "РУБЛЕЙ": "RUB",
-        "₽": "RUB",
-    }.get(unit)
+    return CURRENCY_ALIASES.get(unit)
 
 
 def scale(token):
@@ -614,14 +607,33 @@ class SourceNumbers:
                 "Currency evidence belongs to a different numeric expression"
             )
 
-    def required_units(self, start, end, numeric_spans):
+    def required_units(self, start, end, numeric_spans, *, non_currency_spans=()):
         required = []
         selected = {self.positions[pair] for pair in numeric_spans}
+        non_currency_tokens = set()
+        for a, b in non_currency_spans:
+            position = self.token_positions.get((a, b))
+            if position is None and self.source[b : b + 1] == ".":
+                position = self.token_positions.get((a, b + 1))
+            if position is None:
+                raise ValueError("Non-currency evidence must cite one complete source code")
+            token = self.tokens[position]
+            code = token.text.rstrip(".").upper()
+            if (token.kind != "word" or code not in ISO_CURRENCY_CODES
+                    or normalized_currency(token.text) is not None):
+                raise ValueError("Only unsupported ISO word codes can have a non-currency role")
+            gap = self.source[end:a]
+            if (a < end or self.nonspace[end] != self.nonspace[a]
+                    or "\n" in gap or "\r" in gap):
+                raise ValueError("Non-currency code must immediately follow this amount on the same line")
+            non_currency_tokens.add((token.start, token.end))
         dollar_amount = any(
             token.text == "$" and self.adjacent_numbers(token.start, token.end) & selected
             for token in self.tokens
         )
         for token in self.tokens + self.currency_units:
+            if (token.start, token.end) in non_currency_tokens:
+                continue  # The model declares the role; this method checks only the literal link.
             symbol = token.kind == "symbol" and unicodedata.category(token.text) == "Sc"
             # A line/clause-delimited ISO suffix completes a dollar denomination.
             # An ISO-looking word directly followed by prose can be a technology;

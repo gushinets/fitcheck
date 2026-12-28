@@ -211,3 +211,13 @@ def unscaled_fraction_cases():
                 expected=dict(fixedBudget=0.003, budgetCurrency=currency),
                 prepared=dict(title='Fractional task', skills=['Python'], payment=payment)))
     return rows
+
+
+def non_currency_code_case():
+    """The review's technology list; PHP's role is an explicit model assertion."""
+    source = 'Build a $500–800 PHP, React, and TypeScript integration for the sales team.'
+    payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+    payment['proof']['nonCurrencyCodes'] = [dict(text='PHP', occurrence=0)]
+    return dict(id='review-non-currency-php-list', source=source,
+        expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD'),
+        prepared=dict(title='Build integration', skills=['PHP', 'React', 'TypeScript'], payment=payment))
