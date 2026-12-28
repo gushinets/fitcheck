@@ -295,3 +295,33 @@ def test_logout_does_not_fall_back_to_another_first_start(website, same_user):
         assert logout.status_code == 204
         portal.user = first_user
         assert second.get("/v1/auth/session").status_code == 401
+
+
+def test_retry_of_completed_logout_preserves_a_new_portal_attempt(website):
+    client, _ = website
+    assert exchange(client, start(client)).is_success
+    proof = client.get("/v1/auth/session").json()["csrfToken"]
+    headers = ORIGIN | {"X-CSRF-Token": proof}
+    # The first response is lost, so the original cookie and proof are retried.
+    assert client.post("/v1/auth/logout", headers=headers).status_code == 204
+    assert client.get("/v1/auth/session").status_code == 401
+    newer = start(client)
+    assert client.post("/v1/auth/logout", headers=headers).status_code == 204
+    assert exchange(client, newer).is_success
+    assert client.get("/v1/auth/session").is_success
+
+
+def test_shared_ip_sign_in_budget_does_not_consume_logout_proof_capacity(website, monkeypatch):
+    client, _ = website
+    now = utcnow()
+    limiter = client.app.state.auth_runtime.limiter
+    monkeypatch.setattr(limiter, "clock", lambda: now)
+    for _ in range(60):
+        assert exchange(client, start(client)).is_success
+
+    assert client.get("/v1/auth/csrf", headers=ORIGIN).status_code == 429
+    proof = client.get("/v1/auth/csrf?logout=true", headers=ORIGIN)
+    assert proof.is_success
+    assert client.post("/v1/auth/logout", headers=ORIGIN | {
+        "X-CSRF-Token": proof.json()["csrfToken"],
+    }).status_code == 204

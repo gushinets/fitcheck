@@ -177,6 +177,7 @@ test("initial Portal outage still allows local sign-out", async ({ page }) => {
   await signOut.click()
   await expect.poll(async () => (await page.request.get("/api/backend/v1/auth/session")).status()).toBe(401)
   await expect(signOut).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Try without an account" })).toBeVisible()
 })
 
 

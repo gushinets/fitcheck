@@ -333,7 +333,9 @@ class PortalSessions:
             current = db.scalar(select(PortalCredential.session_id).where(
                 PortalCredential.browser_digest == digest
             ))
-            if current is not None and current != session_id:
+            # A session-scoped retry can only act while that session is still
+            # attached to this binding. An anonymous logout can cancel an attempt.
+            if current != session_id or (current is None and raw):
                 return
             binding.generation = uuid4()
             self._retire_browser_session(db, digest)

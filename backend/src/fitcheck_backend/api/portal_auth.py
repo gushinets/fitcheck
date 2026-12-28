@@ -41,7 +41,7 @@ def auth_config(request: Request):
 def start(body: r.PortalStartRequest, request: Request):
     validate_bootstrap(request)
     runtime = portal_runtime(request)
-    runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
+    runtime.limiter.enforce("portal_start", {"ip": client_ip(request)})
     runtime.portal_sessions.cleanup()
     binding = request_browser(request, runtime) or runtime.crypto.new_token()
     visitor = visitor_context(request)
@@ -69,7 +69,7 @@ def start(body: r.PortalStartRequest, request: Request):
 def exchange(body: r.PortalExchangeRequest, request: Request):
     validate_bootstrap(request)
     runtime = portal_runtime(request)
-    runtime.limiter.enforce("bootstrap", {"ip": client_ip(request)})
+    runtime.limiter.enforce("portal_exchange", {"ip": client_ip(request)})
     attempt = runtime.portal_sessions.consume(request_browser(request, runtime), body.state)
     visitor = (replace(attempt.visitor, received_at=runtime.clock())
                if attempt.visitor is not None else visitor_context(request))

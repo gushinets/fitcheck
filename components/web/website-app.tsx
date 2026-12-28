@@ -155,7 +155,11 @@ export function WebsiteApp({
 
   useEffect(() => {
     let active = true
-    Promise.all([store.loadSnapshot(), server?.authConfig().catch(() => undefined)])
+    const configRequest = server?.authConfig().catch(() => undefined)
+    void configRequest?.then(config => {
+      if (active) setGuestEnabled(config?.guestEnabled ?? false)
+    })
+    Promise.all([store.loadSnapshot(), configRequest])
       .then(([loaded, config]) => {
         if (!active) return
         setSnapshot(loaded)
@@ -165,7 +169,6 @@ export function WebsiteApp({
         const rawCampaign = new URLSearchParams(window.location.search).get("utm_campaign")
         const campaign = rawCampaign === null ? "direct" : campaignCodes.current.includes(rawCampaign) && /^[a-z][a-z0-9_]{0,79}$/.test(rawCampaign) ? rawCampaign : "other"
         const offersDemo = config?.guestEnabled ?? false
-        setGuestEnabled(offersDemo)
         observe("page_viewed", { locale: loadedLocale, campaign, ...(server && !loaded.user && !server.logoutNeedsRetry?.() ? {
           entryVariant: offersDemo ? "guest_first" : "login_first",
         } : {}) })

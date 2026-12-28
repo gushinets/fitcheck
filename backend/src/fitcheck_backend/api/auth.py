@@ -30,7 +30,7 @@ def user_resource(principal):
 def bootstrap(request: Request, logout: bool = False):
     validate_web_origin(request)
     runtime = required_runtime(request)
-    runtime.limiter.enforce('bootstrap', {'ip': client_ip(request)})
+    runtime.limiter.enforce('logout_proof' if logout else 'bootstrap', {'ip': client_ip(request)})
     if logout:
         scoped = scoped_session_cookies(runtime.settings, request.cookies)
         binding = request_browser(request, runtime)
