@@ -1,14 +1,17 @@
+import { textDraft } from "@/test-fixtures/text-draft"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { WebsiteApi } from "@/lib/web/api"
 import { createMemoryWebsiteRepository } from "@/lib/web/memory-repository"
-import { defaultProfile, goAnalysis } from "@/lib/mock-data"
+import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
 import { WebApiError } from "@/lib/web/api"
 import { WebsiteApp } from "./website-app"
+import { BackendApiError } from "@/lib/backend/client"
+import { createHistoryEntry } from "@/lib/web/history"
 
 const api: WebsiteApi = {
-  extractVacancy: vi.fn(),
+  extractVacancyText: textDraft, extractVacancy: vi.fn(),
   analyzeVacancy: vi.fn(),
   suggestSkills: vi.fn(),
 }
@@ -128,7 +131,7 @@ describe("FitCheck profile skill suggestions", () => {
       <WebsiteApp
         repository={repository}
         api={{
-          extractVacancy: vi.fn(),
+          extractVacancyText: textDraft, extractVacancy: vi.fn(),
           analyzeVacancy: vi.fn(),
           suggestSkills: async () => {
             throw new WebApiError(code)
@@ -160,7 +163,7 @@ describe("FitCheck profile skill suggestions", () => {
     render(
       <WebsiteApp
         repository={repository}
-        api={{ extractVacancy: vi.fn(), analyzeVacancy: vi.fn(), suggestSkills }}
+        api={{ extractVacancyText: textDraft, extractVacancy: vi.fn(), analyzeVacancy: vi.fn(), suggestSkills }}
       />,
     )
 
@@ -214,7 +217,7 @@ describe("FitCheck task workflow", () => {
     render(
       <WebsiteApp
         repository={repository}
-        api={{ extractVacancy: vi.fn(), analyzeVacancy, suggestSkills: vi.fn() }}
+        api={{ extractVacancyText: textDraft, extractVacancy: vi.fn(), analyzeVacancy, suggestSkills: vi.fn() }}
       />,
     )
 
@@ -224,17 +227,16 @@ describe("FitCheck task workflow", () => {
       }),
     ).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "Backend role")
     await user.type(
       screen.getByLabelText("Task description"),
       "Build production APIs for a fast-growing SaaS platform.",
     )
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(
       screen.getByRole("button", { name: "Back to task selection" }),
     )
-    expect(screen.getByLabelText("Task title")).toHaveValue("Backend role")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    expect(screen.getByLabelText("Task description")).toHaveValue("Build production APIs for a fast-growing SaaS platform.")
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
 
     expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
@@ -269,7 +271,7 @@ describe("FitCheck task workflow", () => {
       <WebsiteApp
         repository={repository}
         api={{
-          extractVacancy: vi.fn(),
+          extractVacancyText: textDraft, extractVacancy: vi.fn(),
           analyzeVacancy: async () => {
             throw new WebApiError("analysis_upstream")
           },
@@ -278,7 +280,7 @@ describe("FitCheck task workflow", () => {
       />,
     )
 
-    await user.click(await screen.findByRole("button", { name: "Review task" }))
+    await user.click(await screen.findByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
 
     expect(
@@ -307,5 +309,116 @@ describe("FitCheck task workflow", () => {
       }),
     ).toBeVisible()
     expect(screen.getByLabelText("Ссылка на задачу")).toBeVisible()
+  })
+})
+
+it("retries failed draft persistence without refreshing or calling extraction again", async () => {
+  const user = userEvent.setup(), repository = createMemoryWebsiteRepository()
+  const account = await repository.createUser({ name: "Nikita", email: "retry@example.com", password: "password-123" })
+  await repository.saveProfile(account.id, defaultProfile)
+  const saveDraft = vi.spyOn(repository, "saveDraft")
+  saveDraft.mockRejectedValueOnce(new BackendApiError(503, "temporarily_unavailable", "Unavailable", undefined, []))
+  const loadSnapshot = vi.spyOn(repository, "loadSnapshot")
+  const extractVacancyText = vi.fn(textDraft)
+  render(<WebsiteApp repository={repository} api={{ ...api, extractVacancyText }} />)
+  await user.click(await screen.findByRole("button", { name: "Paste text" }))
+  await user.type(screen.getByLabelText("Task description"), "Build a production API for the operations team using Python.")
+  await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+  expect(await screen.findByRole("alert")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: "Try again" }))
+  expect(await screen.findByRole("heading", { name: "Review the task" })).toBeVisible()
+  expect(saveDraft).toHaveBeenCalledTimes(2)
+  expect(loadSnapshot).toHaveBeenCalledOnce()
+  expect(extractVacancyText).toHaveBeenCalledOnce()
+  expect(saveDraft.mock.calls[1][1]).toBe(saveDraft.mock.calls[0][1])
+})
+
+
+describe("draft completion after navigation", () => {
+  it.each([
+    ["text", "extraction"],
+    ["url", "extraction"],
+    ["text", "persistence"],
+    ["url", "persistence"],
+  ] as const)("keeps the selected history result when %s %s finishes late", async (mode, pendingStage) => {
+    const user = userEvent.setup()
+    const repository = createMemoryWebsiteRepository()
+    const account = await repository.createUser({
+      name: "Nikita", email: "me@example.com", password: "password-123",
+    })
+    await repository.saveProfile(account.id, defaultProfile)
+    await repository.addHistory(createHistoryEntry({
+      userId: account.id, profile: defaultProfile,
+      job: { ...detectedJob, title: "Previously selected audit" }, analysis: goAnalysis,
+    }))
+    let finish!: () => void
+    const pending = new Promise<void>(resolve => { finish = resolve })
+    const originalSave = repository.saveDraft.bind(repository)
+    const saveDraft = vi.spyOn(repository, "saveDraft").mockImplementation(async (...args) => {
+      if (pendingStage === "persistence") await pending
+      return originalSave(...args)
+    })
+    const extract = vi.fn(async () => {
+      if (pendingStage === "extraction") await pending
+      return textDraft("Build a new production dashboard with Python and React.")
+    })
+    render(<WebsiteApp repository={repository} api={{ ...api, extractVacancyText: extract, extractVacancy: extract }} />)
+    if (mode === "text") {
+      await user.click(await screen.findByRole("button", { name: "Paste text" }))
+      await user.type(screen.getByLabelText("Task description"), "Build a new production dashboard with Python and React.")
+      await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    } else {
+      await user.type(await screen.findByLabelText("Task URL"), "https://www.upwork.com/jobs/~123456789")
+      await user.click(screen.getByRole("button", { name: "Load task" }))
+    }
+    expect(extract).toHaveBeenCalledOnce()
+    if (pendingStage === "persistence") await waitFor(() => expect(saveDraft).toHaveBeenCalledOnce())
+    await user.click(screen.getAllByRole("button", { name: "History" })[0])
+    await user.click(screen.getByRole("button", { name: /Previously selected audit, 82/ }))
+    expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
+
+    await act(async () => { finish(); await pending })
+
+    expect(screen.getByLabelText("Fit score 82 out of 100")).toBeVisible()
+    expect(screen.getByRole("heading", { name: "Previously selected audit" })).toBeVisible()
+    expect(screen.queryByRole("heading", { name: "Review the task" })).not.toBeInTheDocument()
+    if (pendingStage === "extraction") {
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect((await repository.loadSnapshot()).draft).toBeNull()
+    }
+  })
+})
+
+
+describe("fractional payment preservation", () => {
+  it.each(["USD", "EUR", "RUB"] as const)("keeps 0.003 %s through review, analysis, history and display", async currency => {
+    const user = userEvent.setup()
+    const repository = createMemoryWebsiteRepository()
+    const account = await repository.createUser({
+      name: "Nikita", email: "me@example.com", password: "password-123",
+    })
+    await repository.saveProfile(account.id, defaultProfile)
+    const source = `Build the payments dashboard. Fixed budget: 0.003 ${currency}.`
+    const analyzeVacancy = vi.fn(async () => goAnalysis)
+    render(<WebsiteApp repository={repository} api={{
+      ...api, analyzeVacancy,
+      extractVacancyText: async text => ({
+        ...await textDraft(text), fixedBudget: 0.003, budgetCurrency: currency,
+      }),
+    }} />)
+    await user.click(await screen.findByRole("button", { name: "Paste text" }))
+    await user.type(screen.getByLabelText("Task description"), source)
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    expect(await screen.findByLabelText("Fixed budget")).toHaveValue(0.003)
+    expect((await repository.loadSnapshot()).draft?.fixedBudget).toBe(0.003)
+    await user.click(screen.getByRole("button", { name: "Analyze task" }))
+    expect(await screen.findByLabelText("Fit score 82 out of 100")).toBeVisible()
+    expect(screen.getByText(`0.003 ${currency}`)).toBeVisible()
+    expect(analyzeVacancy).toHaveBeenCalledWith(expect.objectContaining({
+      job: expect.objectContaining({ fixedBudget: 0.003, budgetCurrency: currency }),
+    }))
+    const history = (await repository.loadSnapshot()).history
+    expect(history[0].job.fixedBudget).toBe(0.003)
+    expect(history[0].job.budgetCurrency).toBe(currency)
   })
 })

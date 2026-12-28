@@ -24,7 +24,7 @@ def test_bootstrap_reupgrade_and_drift(engine, storage_factory):
     check_schema(settings())
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM analyses")) == 1
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
         assert conn.scalar(text("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'fitcheck_immutable_%' AND NOT tgisinternal")) == 4
 
 
@@ -102,3 +102,23 @@ def test_terminated_connection_releases_lock(engine):
         doomed.rollback()
     from fitcheck_backend.storage.migrate import run_migrations
     run_migrations(settings())
+
+
+def test_draft_source_migration_repairs_envelopes_and_preserves_old_read_shape(engine):
+    import json
+    from uuid import uuid4
+    from pathlib import Path
+    from fitcheck_backend.storage.migrate import migration_config, run_migrations
+    from fitcheck_backend.contracts.domain import Vacancy
+    vacancy = json.loads((Path(__file__).parents[1] / 'fixtures/domain.json').read_text())['vacancy']
+    owner = uuid4()
+    with engine.begin() as conn:
+        command.downgrade(migration_config(conn), '0016')
+        conn.execute(text("INSERT INTO owners(id,kind,created_at) VALUES (:id,'user',now())"), {'id': owner})
+        conn.execute(text("INSERT INTO drafts(owner_id,vacancy,locale,updated_at) VALUES (:id,CAST(:payload AS jsonb),'en',now())"),
+            {'id': owner, 'payload': json.dumps({'vacancy': vacancy, 'rawSource': 'Original source before review edits.'})})
+    run_migrations(settings())
+    with engine.connect() as conn:
+        row = conn.execute(text('SELECT vacancy,source FROM drafts WHERE owner_id=:id'), {'id': owner}).one()
+        assert Vacancy.model_validate(row.vacancy).model_dump(mode='json', by_alias=True) == vacancy
+        assert row.source == {'vacancyId': vacancy['id'], 'text': 'Original source before review edits.'}

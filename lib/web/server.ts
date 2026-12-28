@@ -85,7 +85,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   }
   function draft(resource: z.infer<typeof s.draftResourceSchema>): VacancyDraft | null {
     if (!resource) return null
-    return { ...resource.vacancy, sourceMode: resource.vacancy.url ? "url" : "text", sourceUrl: resource.vacancy.url, updatedAt: new Date().toISOString() }
+    return { ...resource.vacancy, ...(resource.rawSource !== undefined ? { rawSource: resource.rawSource } : {}), sourceMode: resource.vacancy.url ? "url" : "text", sourceUrl: resource.vacancy.url, updatedAt: new Date().toISOString() }
   }
   async function completed(jobId: string, receipt: string | null) {
     const key = pendingKey()
@@ -196,7 +196,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       const resource = await request("v1/profile", s.profileResourceSchema, "PUT", { profile, expectedRevision: revision })
       revision = resource.revision
     },
-    async saveDraft(_id, value) { await request("v1/draft", s.draftResourceSchema, "PUT", value ? { vacancy: draftToJob(value), locale } : null) },
+    async saveDraft(_id, value) { await request("v1/draft", s.draftResourceSchema, "PUT", value ? { vacancy: draftToJob(value), locale, ...(value.rawSource !== undefined ? { rawSource: value.rawSource } : {}) } : null) },
     // Analysis publication is atomic on the server; clients never write a result.
     async addHistory() {},
     async saveFeedback(_id, id, feedback) {
@@ -212,6 +212,10 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     async extractVacancy(url) {
       const resource = await request("v1/extractions", z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "url", url })
       return { ...resource.vacancy, sourceMode: "url", sourceUrl: url, updatedAt: new Date().toISOString() }
+    },
+    async extractVacancyText(text) {
+      const resource = await request("v1/extractions", z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "text", text })
+      return { ...resource.vacancy, sourceMode: "text", rawSource: text, updatedAt: new Date().toISOString() }
     },
     analyzeVacancy: async input => (await analyze(input)).analysis,
     analyzeVacancyWithContext: input => analyze(input),

@@ -98,7 +98,8 @@ PostgreSQL. A rejection returns 429 with Retry-After.
 Safe structured errors suggest manual input when a page is blocked, unsupported,
 too large, unavailable, or contains insufficient vacancy text. Text must have at
 least a two-character title and a 30-character description; request limits are
-documented in OpenAPI. No LLM or provider credentials are needed.
+documented in OpenAPI. URL extraction needs no provider credentials; AI text drafts
+require `OPEN_AI_KEY` in the API process (see DEV-1054 below).
 
 ## LLM gateway and application services (ANY-648)
 
@@ -776,3 +777,42 @@ using their matching old worker before switching API/worker/website images. Once
 new profile/result payloads are persisted, older readers are not a rollback target.
 Keep compatible readers and repair forward; see the mandatory
 [release and rollback procedure](../ops/RUNBOOK.md#выпуск-и-откат).
+
+### AI text drafts (DEV-1054)
+
+`POST /v1/extractions` with `{ "type": "text", "text": "…" }` uses the shared
+provider gateway and requires `OPEN_AI_KEY` in the API process. URL extraction
+continues to use the page parser. Both modes retain identity/CSRF checks and the
+extraction quota; text parsing does not consume an analysis slot or start Fit Score.
+The original text becomes the editable description. Payment quotes are checked
+against the source, with separate fixed/hourly fields and no default currency.
+Provider failures return a safe error and release the product extraction slot;
+physical provider calls still count toward spending limits.
+
+Text parsing has a 22-second deadline (inside the relay's 30-second timeout),
+at most two structured output attempts, and separate configurable budgets:
+`FITCHECK_BUDGET_EXTRACTION_CALLS=2`, `FITCHECK_BUDGET_EXTRACTION_TOKENS=150000`,
+`FITCHECK_BUDGET_EXTRACTION_USD=0.02`. Owner/deployment spending limits still apply.
+Apply additive migration `0017` before starting the updated API/worker. It moves
+source metadata into `drafts.source` and unwraps envelopes written by the initial
+DEV-1054 version, leaving `drafts.vacancy` readable by the previous strict Vacancy
+codec. Account drafts accept optional `rawSource` (up to 20,000 characters). Omission
+preserves the source for the same vacancy id; an explicit empty string clears it.
+A different vacancy id never inherits an old source, including writes from an
+older website/API that does not know this metadata. Returning to input preserves
+source text and review corrections; changing the source requests a new draft.
+
+The API's strict schema-head check still requires a compatible API image for
+revision `0017`. Keep that API during a website rollback; do not downgrade the
+schema to roll back an image, because dropping `drafts.source` loses the original
+text. A release must verify migration/backfill, loading a head-written draft,
+and a legacy-client update that omits `rawSource` before enabling traffic.
+
+Synchronous provider attempts older than two minutes (well beyond the pinned
+22-second extraction deadline) are reconciled on the next extraction admission
+for that owner and by `operations cleanup --execute`. Recovery uses owner locks,
+marks the attempt/reservations unknown and retains the full reserved financial
+exposure; a late completion cannot refund that exposure. Cleanup then reaps
+expired product extraction slots and can apply normal guest retention. Dry-run
+reports abandoned attempts without changing them; live/contended attempts are
+left alone.

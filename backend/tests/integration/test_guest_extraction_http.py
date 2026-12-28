@@ -1,3 +1,4 @@
+from test_extraction_http import ai_extraction
 import pytest
 from test_guest_sessions_http import profile_http,guest
 from test_profile_http import WEB

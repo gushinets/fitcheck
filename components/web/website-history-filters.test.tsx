@@ -35,6 +35,7 @@ function historyServer(initialLocale: Locale) {
       if (init?.method === "PUT") locale = JSON.parse(String(init.body)).locale
       return Response.json({ locale })
     }
+    if (path === "v1/extractions") return Response.json({ vacancy: { ...detectedJob, url: undefined, title: "new", description: JSON.parse(String(init?.body)).text } })
     if (path === "v1/draft") return Response.json(null)
     if (path === "v1/analysis-jobs" && init?.method === "POST") {
       const row = { id: "new", verdict: "GO", status: "not_applied" }
@@ -97,9 +98,8 @@ describe("history filters", () => {
     h.holdNextJob()
     render(<WebsiteApp server={h.server} />)
     await user.click(await screen.findByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "new")
     await user.type(screen.getByLabelText("Task description"), "Build a production React application for customers.")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
     await user.click(screen.getAllByRole("button", { name: "History" })[0])
     if (operation === "filter") {
@@ -121,9 +121,8 @@ describe("history filters", () => {
     h.holdNextJob()
     render(<WebsiteApp server={h.server} />)
     await user.click(await screen.findByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "new")
     await user.type(screen.getByLabelText("Task description"), "Build a production React application for customers.")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
     await user.click(screen.getAllByRole("button", { name: "History" })[0])
     await user.selectOptions(screen.getByRole("combobox", { name: "Filter by verdict" }), "NO_GO")
@@ -145,9 +144,8 @@ describe("history filters", () => {
     expect(await screen.findByRole("button", { name: /^n1,/ })).toBeVisible()
     await user.click(screen.getAllByRole("button", { name: "New analysis" })[0])
     await user.click(screen.getByRole("button", { name: "Paste text" }))
-    await user.type(screen.getByLabelText("Task title"), "new")
     await user.type(screen.getByLabelText("Task description"), "Build a production React application for customers.")
-    await user.click(screen.getByRole("button", { name: "Review task" }))
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
     await user.click(screen.getByRole("button", { name: "Analyze task" }))
     expect(await screen.findByLabelText("Fit score 80 out of 100")).toBeVisible()
     await user.click(screen.getAllByRole("button", { name: "History" })[0])

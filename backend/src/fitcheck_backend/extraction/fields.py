@@ -168,7 +168,11 @@ def extract_competition(text: str) -> dict:
             if any(value is None or value != currencies[0] for value in currencies):
                 ambiguous_bid = True
                 continue
-            number = amount(bid['min'])
+            try:
+                number = amount(bid['min'])
+            except ValueError:
+                ambiguous_bid = True
+                continue
             if math.isfinite(number) and 0 <= number <= 100_000_000:
                 fields = {'averageBid': number}
                 if currencies:

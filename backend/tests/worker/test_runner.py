@@ -32,7 +32,9 @@ def job(): return JobLease(uuid4(),uuid4(),'skill_suggestions',uuid4(),1,{})
 
 def runner(q,executor,pub,**changes):
     from fitcheck_backend.worker.runner import WorkerRunner
-    settings = SimpleNamespace(poll_interval=0.01,heartbeat_seconds=0.01,drain_seconds=0.03,**changes)
+    # Successful-drain tests must not race a 30ms timer on loaded Windows runners.
+    # The outer wait_for remains the hang guard; timeout tests opt into a short drain.
+    settings = SimpleNamespace(**({'poll_interval':0.01,'heartbeat_seconds':0.01,'drain_seconds':5} | changes))
     return WorkerRunner(q,executor,pub,settings,Health())
 
 
@@ -69,7 +71,8 @@ def test_shutdown_stops_claim_and_drains_current_job():
         class Executor:
             async def execute(self,lease):
                 value.request_shutdown()
-                await asyncio.sleep(0)
+                # Work can still be finishing after shutdown is requested.
+                await asyncio.sleep(0.05)
                 return ['React']
         value = runner(q,Executor(),pub)
         await asyncio.wait_for(value.run_forever(),1)
@@ -80,12 +83,17 @@ def test_shutdown_stops_claim_and_drains_current_job():
 def test_drain_timeout_leaves_recoverable_job():
     async def run():
         q,pub = Queue(),Publication()
+        cancelled = asyncio.Event()
         class Executor:
             async def execute(self,lease):
                 value.request_shutdown()
-                await asyncio.Event().wait()
-        value = runner(q,Executor(),pub)
+                try:
+                    await asyncio.Event().wait()
+                finally:
+                    cancelled.set()
+        value = runner(q,Executor(),pub,drain_seconds=0.03)
         await asyncio.wait_for(value.run_forever(),1)
+        assert cancelled.is_set()
         assert q.claims == 1 and pub.results == [] and pub.failures == []
     asyncio.run(run())
 

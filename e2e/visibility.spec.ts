@@ -75,9 +75,8 @@ for (const flow of ['demo', 'account'] as const) test(`${flow}: background compl
     await profile(page)
     await page.getByRole('button', { name: copy.pasteText, exact: true }).click()
     const title = `Background ${flow} result`
-    await page.getByLabel(copy.vacancyTitle, { exact: true }).fill(title)
-    await page.getByLabel(copy.vacancyDescription, { exact: true }).fill('Build a React application with TypeScript and accessible forms for customers.')
-    await page.getByRole('button', { name: copy.reviewVacancy, exact: true }).click()
+    await page.getByLabel(copy.vacancyDescription, { exact: true }).fill(`${title}\nBuild a React application with TypeScript and accessible forms for customers.`)
+    await page.getByRole('button', { name: copy.parseText, exact: true }).click()
     // Hold job admission so switching tabs always precedes completion/polling.
     let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })

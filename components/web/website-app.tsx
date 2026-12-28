@@ -68,6 +68,8 @@ export function WebsiteApp({
   const metrics = useRef<ReturnType<typeof createMetricsClient> | null>(null)
   const observationGeneration = useRef(0)
   const navigationGeneration = useRef(0)
+  // Async source callbacks retain the navigation version from their render.
+  const [navigationVersion, setNavigationVersion] = useState(0)
   const viewedResults = useRef(new Set<string>())
   const campaignCodes = useRef(knownCampaignCodes)
   const observe = useCallback(<N extends ClientEventName,>(name: N, properties: ClientProperties[N], context?: ClientContext, generation = observationGeneration.current) => {
@@ -275,9 +277,12 @@ export function WebsiteApp({
   }
 
   async function reviewDraft(nextDraft: VacancyDraft) {
-    if (!snapshot.user || sourceVersion !== taskGeneration.current) return
+    if (!snapshot.user || sourceVersion !== taskGeneration.current
+      || navigationVersion !== navigationGeneration.current) return
+    setGlobalError(null)
     await store.saveDraft(snapshot.user.id, nextDraft)
-    if (sourceVersion !== taskGeneration.current) return
+    if (sourceVersion !== taskGeneration.current
+      || navigationVersion !== navigationGeneration.current) return
     setDraft(nextDraft)
     setAnalysisStep("review")
   }
@@ -328,7 +333,7 @@ export function WebsiteApp({
   }
 
   function navigate(nextView: WebView) {
-    navigationGeneration.current++
+    setNavigationVersion(++navigationGeneration.current)
     if (nextView === "analyze") {
       void guarded(analyzeAnother)
       return
@@ -537,7 +542,7 @@ export function WebsiteApp({
     if (analysisStep === "result" && activeEntry) {
       return <div className="space-y-4">{server ? <Button onClick={() => guarded(() => reanalyze(activeEntry))}>{copy.reanalyzeCurrentProfile}</Button> : null}<AnalysisResult key={activeEntry.id} entry={activeEntry} copy={copy} onBack={() => setAnalysisStep("source")} onAnalyzeAnother={() => guarded(analyzeAnother)} onSaveFeedback={value => guarded(() => saveFeedback(value))} /></div>
     }
-    return <VacancySource key={sourceVersion} copy={copy} initialDraft={draft} onInputStarted={(inputMode) => observe("vacancy_input_started", { flow: "account", locale, inputMode })} onLoadUrl={(url) => { observe("extraction_requested", { flow: "account", locale, inputMode: "url" }); return api.extractVacancy(url) }} onReview={value => guarded(() => reviewDraft(value))} />
+    return <VacancySource key={`${snapshot.user?.id}:${sourceVersion}`} copy={copy} initialDraft={draft} onInputStarted={(inputMode) => observe("vacancy_input_started", { flow: "account", locale, inputMode })} onLoadUrl={(url) => { observe("extraction_requested", { flow: "account", locale, inputMode: "url" }); return api.extractVacancy(url) }} onLoadText={text => { observe("extraction_requested", { flow: "account", locale, inputMode: "text" }); return api.extractVacancyText(text) }} onReview={reviewDraft} />
   }
 
   if (!initialized) {

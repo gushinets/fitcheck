@@ -22,6 +22,7 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
   const [ready, setReady] = useState(false)
   const [profile, setProfile] = useState<FreelancerProfile | null>(null)
   const [draft, setDraft] = useState<VacancyDraft | null>(null)
+  const [sourceDraft, setSourceDraft] = useState<VacancyDraft | null>(null)
   const [result, setResult] = useState<WebHistoryEntry | null>(null)
   const [jobId, setJobId] = useState<string | undefined>()
   const viewed = useRef(new Set<string>())
@@ -70,7 +71,7 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
     {error ? <div role="alert" className="error-notice space-y-3 text-sm">{error}{!ready ? <Button disabled={busy} onClick={initialize}>{copy.retry}</Button> : null}</div> : null}
     {busy ? <LoadingState label={copy.analyzingVacancy} /> : result ? <AnalysisResult entry={result} copy={copy} onBack={onAccount} onAnalyzeAnother={onAccount} onSaveFeedback={async () => { setError(ru ? "Сохраните демо в аккаунт, чтобы оставить исправление." : "Save the demo to an account to add feedback.") }} />
       : !ready ? null : !profile ? <ProfileEditor profile={null} locale={locale} copy={copy} onSave={async value => { setProfile(value) }} onSuggestSkills={async input => { try { return await server.api.suggestSkills(input) } catch (error) { throw new Error(serverErrorMessage(error, locale)) } }} />
-      : draft ? <VacancyReview draft={draft} copy={copy} onBack={async () => setDraft(null)} onAnalyze={analyze} />
-      : <VacancySource copy={copy} onInputStarted={inputMode => track("vacancy_input_started", { flow: "demo", locale, inputMode })} onLoadUrl={url => { track("extraction_requested", { flow: "demo", locale, inputMode: "url" }); return server.api.extractVacancy(url) }} onReview={setDraft} />}
+      : draft ? <VacancyReview draft={draft} copy={copy} onBack={value => { setSourceDraft(value); setDraft(null) }} onAnalyze={analyze} />
+      : <VacancySource copy={copy} initialDraft={sourceDraft} onInputStarted={inputMode => track("vacancy_input_started", { flow: "demo", locale, inputMode })} onLoadUrl={url => { track("extraction_requested", { flow: "demo", locale, inputMode: "url" }); return server.api.extractVacancy(url) }} onLoadText={text => { track("extraction_requested", { flow: "demo", locale, inputMode: "text" }); return server.api.extractVacancyText(text) }} onReview={setDraft} />}
   </main>
 }

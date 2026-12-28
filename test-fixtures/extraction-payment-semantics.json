@@ -1,0 +1,2911 @@
+[
+  {
+    "id": "dash-range",
+    "source": "Build an API. Budget: $500–$800",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: $500–$800",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "word-range",
+    "source": "Build an API. Budget: $500 to $800",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: $500 to $800",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500 to $800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "ru-range",
+    "source": "Создайте API. Бюджет от 50 000 до 80 000 ₽",
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000,
+        "maximum": 80000,
+        "currency": "RUB",
+        "proof": {
+          "context": {
+            "text": "Создайте API. Бюджет от 50 000 до 80 000 ₽",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50 000 до 80 000 ₽",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50 000",
+              "multiplierIndex": null
+            },
+            {
+              "token": "80 000",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "₽",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "shared-ru",
+    "source": "Создайте API. Бюджет 50–80 тыс. ₽",
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000,
+        "maximum": 80000,
+        "currency": "RUB",
+        "proof": {
+          "context": {
+            "text": "Создайте API. Бюджет 50–80 тыс. ₽",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 тыс. ₽",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "₽",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "shared-k",
+    "source": "Build an API. Budget: $5–10k",
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 5000,
+        "maximum": 10000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: $5–10k",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$5–10k",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "5",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "10",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "mixed-k",
+    "source": "Build an API. Budget: $500–1k",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 1000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 1000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: $500–1k",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–1k",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "1",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "both-k",
+    "source": "Build an API. Budget: $5k–$10k",
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 5000,
+        "maximum": 10000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: $5k–$10k",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$5k–$10k",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "5",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "10",
+              "multiplierIndex": 1
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "period-after-code",
+    "source": "Build an API. Budget: 500–800 USD.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 500–800 USD.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 USD.",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "USD.",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "hourly-code",
+    "source": "Build an API. Hourly USD 25–50",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Hourly USD 25–50",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "USD 25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "USD",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "Hourly",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "hourly-wrapped",
+    "source": "Build an API.\nHourly rate:\n$25–50",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API.\nHourly rate:\n$25–50",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "Hourly rate:",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "usd-unit",
+    "source": "Build an API. Budget: 25–50\nUSD per hour",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 25–50\nUSD per hour",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "USD",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "USD per hour",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "rub-unit",
+    "source": "Build an API. Budget: 25–50\n₽ в час",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "RUB"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "RUB",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 25–50\n₽ в час",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "₽",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "₽ в час",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "slash-unit",
+    "source": "Build an API. Budget: 25–50\nUSD/hr",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 25–50\nUSD/hr",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "USD",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "USD/hr",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "hourly-sales",
+    "source": "Build a dashboard that analyzes hourly sales trends for a budget of $500.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a dashboard that analyzes hourly sales trends for a budget of $500.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "client-statistics",
+    "source": "Client spend: $900. Average bid: $600. Task fixed budget: $500.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Task fixed budget: $500.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "php-technology",
+    "source": "Build a $500 PHP integration for the sales team.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a $500 PHP integration for the sales team.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "php-range-technology",
+    "source": "Build a $500–800 PHP integration for the sales team.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a $500–800 PHP integration for the sales team.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "php-based",
+    "source": "Build a PHP-based integration for the sales team. Budget: $500.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a PHP-based integration for the sales team. Budget: $500.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "php-currency",
+    "source": "Build an API. Budget: 500 PHP",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "php-currency-wrapped",
+    "source": "Build an API. Budget: 500\nPHP per hour",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-mxn",
+    "source": "Build an API. Budget: MXN $500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-ars",
+    "source": "Build an API. Budget: ARS $500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-cad",
+    "source": "Build an API. Budget: CAD $500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-aud",
+    "source": "Build an API. Budget: AUD $500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-nzd",
+    "source": "Build an API. Budget: NZD $500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-rdollar",
+    "source": "Build an API. Budget: R$500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-cdollar",
+    "source": "Build an API. Budget: C$500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "unsupported-audollar",
+    "source": "Build an API. Budget: AU$500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "independent-amounts",
+    "source": "Example implementation costs $100. Client spend: $900. Our fixed budget is $500.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Our fixed budget is $500.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "client-currency-owner",
+    "source": "Build an API.\nClient spend:\nUSD\nFixed budget: 500",
+    "expected": {
+      "fixedBudget": 500
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": null,
+        "proof": {
+          "context": {
+            "text": "Build an API.\nClient spend:\nUSD\nFixed budget: 500",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "fixed-label-owner",
+    "source": "Build an API.\nHourly rate:\nFixed budget: $500",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API.\nHourly rate:\nFixed budget: $500",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "approximately",
+    "source": "Build an API.\nHourly rate:\napproximately $25–50",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API.\nHourly rate:\napproximately $25–50",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "Hourly rate:",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "about-monthly",
+    "source": "Build an API.\nPay per month:\nabout $500",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "per-hour-before",
+    "source": "Build an API.\nper hour\n$25–50",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 50,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 50,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API.\nper hour\n$25–50",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$25–50",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "per hour",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "no-budget-en",
+    "source": "Build an API for our sales team. No payment terms are specified.",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "no-budget-ru",
+    "source": "Создайте API для отдела продаж. Бюджет пока не определён.",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "ambiguous-independent",
+    "source": "Build an API. Budget: $500 or $800; client has not decided.",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "contradictory-period",
+    "source": "Build an API. The same payment is fixed $500 and $500 per hour.",
+    "expected": {},
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "http-leads",
+    "source": "Lead Generation\nFind business leads for the marketing team.\nBudget: €250–750\nSkills: Lead generation, Cold outreach",
+    "expected": {
+      "fixedBudget": 250,
+      "fixedBudgetMax": 750,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Lead Generation",
+      "skills": [
+        "Lead generation",
+        "Cold outreach"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 250,
+        "maximum": 750,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Lead Generation\nFind business leads for the marketing team.\nBudget: €250–750\nSkills: Lead generation, Cold outreach",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€250–750",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "250",
+              "multiplierIndex": null
+            },
+            {
+              "token": "750",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "e2e-empty-en",
+    "source": "React integration\nBuild a React and TypeScript interface for the sales team. No budget stated.",
+    "expected": {},
+    "prepared": {
+      "title": "React integration",
+      "skills": [
+        "React",
+        "TypeScript"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "e2e-budget-en",
+    "source": "React integration\nBuild a React and TypeScript interface for the sales team. No budget stated.\nFixed budget: €250–750",
+    "expected": {
+      "fixedBudget": 250,
+      "fixedBudgetMax": 750,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "React integration",
+      "skills": [
+        "React",
+        "TypeScript"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 250,
+        "maximum": 750,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "React integration\nBuild a React and TypeScript interface for the sales team. No budget stated.\nFixed budget: €250–750",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€250–750",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "250",
+              "multiplierIndex": null
+            },
+            {
+              "token": "750",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "e2e-empty-ru",
+    "source": "Интеграция React\nСоздайте интерфейс на React и TypeScript для отдела продаж. Бюджет обсудим.",
+    "expected": {},
+    "prepared": {
+      "title": "Интеграция React",
+      "skills": [
+        "React",
+        "TypeScript"
+      ],
+      "payment": null
+    }
+  },
+  {
+    "id": "e2e-budget-ru",
+    "source": "Интеграция React\nСоздайте интерфейс на React и TypeScript для отдела продаж. Бюджет обсудим.\nБюджет: 20 000–50 000 руб.",
+    "expected": {
+      "fixedBudget": 20000,
+      "fixedBudgetMax": 50000,
+      "budgetCurrency": "RUB"
+    },
+    "prepared": {
+      "title": "Интеграция React",
+      "skills": [
+        "React",
+        "TypeScript"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 20000,
+        "maximum": 50000,
+        "currency": "RUB",
+        "proof": {
+          "context": {
+            "text": "Интеграция React\nСоздайте интерфейс на React и TypeScript для отдела продаж. Бюджет обсудим.\nБюджет: 20 000–50 000 руб.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "20 000–50 000 руб.",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "20 000",
+              "multiplierIndex": null
+            },
+            {
+              "token": "50 000",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "руб.",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "http-competition",
+    "source": "n8n workflow automation\nBuild reliable n8n workflows connecting webhooks and customer APIs. Remote work, all communication in English. Hourly budget: USD 25-35. Proposals: 248. Average bid: 500 USD.",
+    "expected": {
+      "hourlyRateMin": 25,
+      "hourlyRateMax": 35,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "n8n workflow automation",
+      "skills": [
+        "n8n",
+        "API",
+        "Webhooks"
+      ],
+      "payment": {
+        "kind": "hourly",
+        "minimum": 25,
+        "maximum": 35,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "n8n workflow automation\nBuild reliable n8n workflows connecting webhooks and customer APIs. Remote work, all communication in English. Hourly budget: USD 25-35. Proposals: 248. Average bid: 500 USD.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "USD 25-35",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "25",
+              "multiplierIndex": null
+            },
+            {
+              "token": "35",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "USD",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "hour",
+            "quote": {
+              "text": "Hourly budget:",
+              "occurrence": 0
+            }
+          },
+          "shape": "range"
+        }
+      }
+    }
+  },
+  {
+    "id": "http-guest",
+    "source": "React frontend developer needed.\nBuild a responsive dashboard using TypeScript and React. Budget $500. Remote work, clear requirements and existing Figma designs.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "React frontend developer needed.",
+      "skills": [
+        "TypeScript",
+        "React"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "React frontend developer needed.\nBuild a responsive dashboard using TypeScript and React. Budget $500. Remote work, clear requirements and existing Figma designs.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single"
+        }
+      }
+    }
+  },
+  {
+    "id": "between-and-range",
+    "source": "Fixed budget between $500 and $800",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget between $500 and $800",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500 and $800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": {
+            "text": "and",
+            "occurrence": 0
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "full-russian-unit-designations",
+    "source": "Сверстать лендинг. Бюджет: 50–80 тысяч рублей",
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "RUB"
+    },
+    "prepared": {
+      "title": "Сверстать лендинг",
+      "skills": [],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000,
+        "maximum": 80000,
+        "currency": "RUB",
+        "proof": {
+          "context": {
+            "text": "Сверстать лендинг. Бюджет: 50–80 тысяч рублей",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 тысяч рублей",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "рублей",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "unsupported-cad-suffix",
+    "source": "Fixed budget: 500 CAD",
+    "expected": {},
+    "prepared": {
+      "title": "Review task budget",
+      "skills": [],
+      "payment": null
+    }
+  },
+  {
+    "id": "budget-before-delivery-quantity",
+    "source": "Fixed budget: €500 — 14 days to deliver",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: €500 — 14 days to deliver",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-range-before-compound-quantity",
+    "source": "Fixed budget: $500–$800 — 2-week delivery.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: $500–$800 — 2-week delivery.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "shared-scale-before-dollar",
+    "source": "Build an API. Budget: 5–10k$",
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 5000,
+        "maximum": 10000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 5–10k$",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "5–10k$",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "5",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "10",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "repeated-scale-before-dollar",
+    "source": "Build an API. Budget: 5k$–10k$",
+    "expected": {
+      "fixedBudget": 5000,
+      "fixedBudgetMax": 10000,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 5000,
+        "maximum": 10000,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 5k$–10k$",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "5k$–10k$",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "5",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "10",
+              "multiplierIndex": 1
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "currency-range-before-prose",
+    "source": "Fixed budget: $500–$800 total to redesign the site.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: $500–$800 total to redesign the site.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "leading-decimal-scale",
+    "source": "Fixed budget: $.5k for redesigning a set of icons.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: $.5k for redesigning a set of icons.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$.5k",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": ".5",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-before-percentage",
+    "source": "Build a production API. Fixed budget: $500 — 50% upfront.",
+    "expected": {
+      "fixedBudget": 500,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": null,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a production API. Fixed budget: $500 — 50% upfront.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "single",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-range-before-percentage",
+    "source": "Build a production API. Fixed budget: $500–$800 — 50% upfront.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build a production API. Fixed budget: $500–$800 — 50% upfront.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "numbered-task-budget",
+    "source": "Задача №1 — 500–800 ₽ за разработку сайта.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "RUB"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "RUB",
+        "proof": {
+          "context": {
+            "text": "Задача №1 — 500–800 ₽ за разработку сайта.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 ₽",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "₽",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "russian-euro-name",
+    "source": "Build an API. Budget: 500–800 евро.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 500–800 евро.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 евро",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "евро",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "english-euro-name",
+    "source": "Build an API. Budget: 500–800 euros.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 500–800 euros.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 euros",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "euros",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "english-us-dollar-name",
+    "source": "Build an API. Budget: 500–800 US dollars.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 500–800 US dollars.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 US dollars",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "US dollars",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "russian-us-dollar-name",
+    "source": "Build an API. Budget: 500–800 долларов США.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 500–800 долларов США.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 долларов США",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "долларов США",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "hash-numbered-task-budget",
+    "source": "Task #1 - $500–$800 fixed budget for implementing the API.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Task #1 - $500–$800 fixed budget for implementing the API.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "$500–$800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "$",
+              "occurrence": 0
+            },
+            {
+              "text": "$",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "wrapped-currency-range",
+    "source": "Build an API. Budget: 500 US\ndollars–800 US\ndollars",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "USD"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "USD",
+        "proof": {
+          "context": {
+            "text": "Build an API. Budget: 500 US\ndollars–800 US\ndollars",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500 US\ndollars–800 US\ndollars",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "US\ndollars",
+              "occurrence": 0
+            },
+            {
+              "text": "US\ndollars",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "markdown-heading-budget",
+    "source": "Fixed budget for the project:\n# 500–800 EUR\nBuild an API.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget for the project:\n# 500–800 EUR\nBuild an API.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "500–800 EUR",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "EUR",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "english-thousand-scale",
+    "source": "Fixed budget: 50–80 thousand euros to build the dashboard.",
+    "expected": {
+      "fixedBudget": 50000,
+      "fixedBudgetMax": 80000,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000,
+        "maximum": 80000,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: 50–80 thousand euros to build the dashboard.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 thousand euros",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "euros",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "english-million-scale",
+    "source": "Fixed budget: 50–80 million euros to build the dashboard.",
+    "expected": {
+      "fixedBudget": 50000000,
+      "fixedBudgetMax": 80000000,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000000,
+        "maximum": 80000000,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Fixed budget: 50–80 million euros to build the dashboard.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 million euros",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "euros",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "russian-million-scale",
+    "source": "Сверстать лендинг. Бюджет: 50–80 миллионов евро.",
+    "expected": {
+      "fixedBudget": 50000000,
+      "fixedBudgetMax": 80000000,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 50000000,
+        "maximum": 80000000,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Сверстать лендинг. Бюджет: 50–80 миллионов евро.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "50–80 миллионов евро",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "50",
+              "multiplierIndex": 0
+            },
+            {
+              "token": "80",
+              "multiplierIndex": 0
+            }
+          ],
+          "currencies": [
+            {
+              "text": "евро",
+              "occurrence": 0
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-before-million-quantity",
+    "source": "Ad campaign. Fixed budget: €500–€800 — 2 million impressions required.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Ad campaign. Fixed budget: €500–€800 — 2 million impressions required.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€500–€800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            },
+            {
+              "text": "€",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  },
+  {
+    "id": "budget-before-thousand-quantity",
+    "source": "Ad campaign. Fixed budget: €500–€800 — 2 thousand impressions required.",
+    "expected": {
+      "fixedBudget": 500,
+      "fixedBudgetMax": 800,
+      "budgetCurrency": "EUR"
+    },
+    "prepared": {
+      "title": "Build API",
+      "skills": [
+        "Python"
+      ],
+      "payment": {
+        "kind": "fixed",
+        "minimum": 500,
+        "maximum": 800,
+        "currency": "EUR",
+        "proof": {
+          "context": {
+            "text": "Ad campaign. Fixed budget: €500–€800 — 2 thousand impressions required.",
+            "occurrence": 0
+          },
+          "amount": {
+            "text": "€500–€800",
+            "occurrence": 0
+          },
+          "numbers": [
+            {
+              "token": "500",
+              "multiplierIndex": null
+            },
+            {
+              "token": "800",
+              "multiplierIndex": null
+            }
+          ],
+          "currencies": [
+            {
+              "text": "€",
+              "occurrence": 0
+            },
+            {
+              "text": "€",
+              "occurrence": 1
+            }
+          ],
+          "period": {
+            "unit": "unspecified",
+            "quote": null
+          },
+          "shape": "range",
+          "rangeConnector": null
+        }
+      }
+    }
+  }
+]

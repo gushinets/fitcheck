@@ -42,6 +42,9 @@ class ProviderLedger:
             try:
                 with unit_of_work(self.engine) as session:
                     clock=self.clock or (lambda: session.scalar(select(func.clock_timestamp())))
+                    if attempt.operation == 'extraction.text' and attempt.job_id is None:
+                        from .provider_recovery import recover_extractions
+                        recover_extractions(session, now=clock(), owner_id=attempt.owner_id)
                     return BudgetRepository(session).reserve(attempt,bounds,policy=self.policy,now=clock(),clock=clock)
             except BudgetWindowChanged:
                 continue
