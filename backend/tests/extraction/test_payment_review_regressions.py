@@ -835,3 +835,53 @@ def test_complete_parenthesized_currency_keeps_the_exact_fraction():
     payment['minimum'] = 3
     with pytest.raises(ValueError):
         check(source, payment)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').currency_suffix_before_quantity_cases(), ids=lambda c: c['id'])
+def test_currency_suffix_before_quantity_rejects_omitted_denomination(case):
+    with pytest.raises(ValueError):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize(('bad', 'good'), list(zip(
+    __import__('payment_final_cases').currency_suffix_before_quantity_cases(),
+    __import__('payment_final_cases').currency_suffix_before_quantity_cases(corrected=True),
+)), ids=lambda c: c['id'])
+def test_currency_suffix_before_quantity_accepts_corrected_second_reply(bad, good):
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+        for case in (bad, good)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), bad['source']))
+    for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency'):
+        assert result.get(key) == good['expected'].get(key)
+    assert result['description'] == bad['source']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize(('expression', 'unit'), [('$500', '$'), ('$ 500', '$'), ('USD500', 'USD'), ('USD 500', 'USD')])
+def test_complete_currency_prefix_remains_valid_after_an_independent_number(expression, unit):
+    source = 'Other count: 24 ' + expression + ' fixed budget for the project.'
+    check(source, proof_payment(source, expression, ['500'], currency_tokens=(unit,)))
+
+
+def test_compact_currency_prefix_can_be_cited_outside_the_selected_numeric_quote():
+    source = 'Other count: 24 USD500 fixed budget for the project.'
+    check(source, proof_payment(source, '500', ['500'], currency_tokens=('USD',)))
+
+
+@pytest.mark.parametrize('unit', ['USD.', '(USD)', '(USD.)'])
+def test_closed_currency_suffix_cannot_be_borrowed_as_a_following_prefix(unit):
+    source = 'Client spend: 900 ' + unit + ' 500 fixed budget for the project.'
+    payment = proof_payment(source, unit + ' 500', ['500'], currency_tokens=('USD',))
+    with pytest.raises(ValueError):
+        check(source, payment)

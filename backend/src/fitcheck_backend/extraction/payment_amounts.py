@@ -580,16 +580,33 @@ class SourceNumbers:
             return left - 1, right + 1
         return start, end
 
-    def currency_number_owners(self, start, end, *, same_line=False):
+    def currency_number_owners(self, start, end, *, same_line=False, prefix_owner=None):
+        # Quote padding must not turn a spaced unit into a compact prefix.
+        literal = self.source[start:end]
+        start += len(literal) - len(literal.lstrip())
+        end -= len(literal) - len(literal.rstrip())
         unit_start, unit_end = self.currency_attachment_span(start, end)
         attached = self.adjacent_numbers(unit_start, unit_end, same_line=same_line)
-        if (unit_start, unit_end) != (start, end):
-            preceding = {i for i in attached if self.numbers[i].end <= unit_start}
-            if preceding:
-                return preceding  # A parenthesized suffix closes the preceding amount.
+        preceding = {i for i in attached if self.numbers[i].end <= unit_start}
+        if preceding:
+            closed = (
+                (unit_start, unit_end) != (start, end)
+                or self.source[end - 1:end] == "."
+                or (self.source[end:end + 1] == "." and not self.source[end + 1:end + 2].isdigit())
+            )
+            if not closed:
+                # The complete amount quote can explicitly select a prefix.
+                if prefix_owner in attached and self.numbers[prefix_owner].start >= unit_end:
+                    return {prefix_owner}
+                compact = {i for i in attached if self.numbers[i].start == unit_end}
+                if compact and all(self.attachment_ends[i] != unit_start for i in preceding):
+                    return compact
+            # A suffix belongs to its preceding literal, even before another
+            # number. That following quantity cannot waive required currency.
+            return preceding
         return attached
 
-    def currency_token(self, start, end, selected):
+    def currency_token(self, start, end, selected, *, amount_span=None):
         whole_words(
             self.source,
             start,
@@ -628,7 +645,13 @@ class SourceNumbers:
                         "Cite the complete qualified currency unit, not its dollar fragment"
                     )
         # Do not borrow the currency attached to another independent number.
-        attached = self.currency_number_owners(start, end)
+        first = min(selected)
+        prefix_owner = first if (
+            amount_span is not None
+            and amount_span[0] <= start
+            and end <= min(amount_span[1], self.numbers[first].start)
+        ) else None
+        attached = self.currency_number_owners(start, end, prefix_owner=prefix_owner)
         if attached and not attached.intersection(selected):
             raise ValueError(
                 "Currency evidence belongs to a different numeric expression"
@@ -689,12 +712,14 @@ class SourceNumbers:
             inside = start <= token.start and token.end <= end
             # A currency unit on another line may be a requirement/label; only
             # explicit model evidence assigns its ownership across that line.
-            attachment = self.currency_number_owners if currency_unit else self.adjacent_numbers
-            attached = attachment(
-                token.start,
-                token.end,
-                same_line=currency_unit and not inside,
-            )
+            if currency_unit:
+                first = min(selected)
+                prefix_owner = first if inside and token.end <= self.numbers[first].start else None
+                attached = self.currency_number_owners(
+                    token.start, token.end, same_line=not inside, prefix_owner=prefix_owner,
+                )
+            else:
+                attached = self.adjacent_numbers(token.start, token.end)
             if multiplier:
                 owner = bisect_right(self.number_ends, token.start) - 1
                 if owner >= 0 and self.attachment_ends[owner] == token.end:
@@ -704,10 +729,6 @@ class SourceNumbers:
                     # become the next number's prefix across whitespace.
                     attached = {owner}
             adjacent = bool(attached.intersection(selected))
-            # A currency unit outside the expression may instead denominate
-            # the other adjacent amount. The model selects that association.
-            if currency_unit and not inside and attached - selected:
-                adjacent = False
             if inside or adjacent:
                 required.append(token)
         return required

@@ -291,3 +291,29 @@ def complete_parenthesized_usd_cases():
             expected=expected,
             prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def currency_suffix_before_quantity_cases(*, corrected=False):
+    """A following count cannot erase the preceding denomination."""
+    rows = []
+    for code, expression, suffix, quantity in (
+        ('CAD', '$500–800', 'CAD', '3 milestones.'),
+        ('EUR', '500–800', 'EUR', '3 milestones.'),
+        ('RUB', '500–800', 'руб.', '2 этапа работ.'),
+    ):
+        for period in ('', '.'):
+            source = expression + ' ' + suffix.rstrip('.') + period + ' ' + quantity
+            payment = proof_payment(source, expression, ['500', '800'], maximum=800,
+                currency='USD' if code == 'CAD' else None,
+                currency_tokens=('$',) if code == 'CAD' else ())
+            expected = {}
+            if corrected:
+                payment = None if code == 'CAD' else proof_payment(
+                    source, expression, ['500', '800'], maximum=800,
+                    currency=code, currency_tokens=(suffix.rstrip('.'),))
+                if code != 'CAD':
+                    expected = dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=code)
+            rows.append(dict(id=f'currency-before-count-{code}-{bool(period)}-{corrected}',
+                source=source, expected=expected, expected_attempts=1 if corrected else 2,
+                prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

@@ -143,3 +143,14 @@ def test_currency_binding_review_regressions(profile_http, monkeypatch, ai_extra
     if len(case['source']) < 30:
         case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').currency_suffix_before_quantity_cases(),
+    *__import__('payment_final_cases').currency_suffix_before_quantity_cases(corrected=True),
+], ids=lambda c: c['id'])
+def test_currency_suffix_before_quantity(profile_http, monkeypatch, ai_extraction, mode, case):
+    if len(case['source']) < 30:
+        case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

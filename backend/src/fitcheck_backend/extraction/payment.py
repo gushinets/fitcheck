@@ -196,7 +196,7 @@ def validate_payment(payment, source):
         a, b = locate(quote, p.context.text)
         a += context_start
         b += context_start
-        indexed.currency_token(a, b, selected)
+        indexed.currency_token(a, b, selected, amount_span=(amount_start, amount_end))
         if (
             normalized_currency(quote.text) != payment.currency
             or payment.currency is None
