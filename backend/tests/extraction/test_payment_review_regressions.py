@@ -885,3 +885,35 @@ def test_closed_currency_suffix_cannot_be_borrowed_as_a_following_prefix(unit):
     payment = proof_payment(source, unit + ' 500', ['500'], currency_tokens=('USD',))
     with pytest.raises(ValueError):
         check(source, payment)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').same_line_currency_prefix_cases(), ids=lambda c: c['id'])
+def test_currency_uses_its_own_line_before_a_previous_line_number(case):
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency'):
+        assert result.get(key) == case['expected'].get(key)
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('newline', ['\n', '\r\n', '\r'])
+@pytest.mark.parametrize(('code', 'unit'), [('RUB', 'руб.'), ('USD', 'USD.'), ('EUR', 'EUR.')])
+def test_explicit_currency_can_use_another_line_without_a_same_line_number(newline, code, unit):
+    source = 'Fixed budget: 500–800' + newline + unit
+    payment = proof_payment(source, '500–800', ['500', '800'], maximum=800,
+        currency=code, currency_tokens=(unit,))
+    check(source, payment)
+
+
+@pytest.mark.parametrize('newline', ['\n', '\r\n', '\r'])
+@pytest.mark.parametrize('unit', ['USD.', '(USD)', '(USD.)'])
+def test_closed_same_line_currency_cannot_be_borrowed_by_the_next_line(newline, unit):
+    source = 'Client spend: 900 ' + unit + newline + '500 fixed budget for the project.'
+    payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
+    with pytest.raises(ValueError):
+        check(source, payment)

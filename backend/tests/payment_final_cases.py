@@ -317,3 +317,17 @@ def currency_suffix_before_quantity_cases(*, corrected=False):
                 source=source, expected=expected, expected_attempts=1 if corrected else 2,
                 prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def same_line_currency_prefix_cases():
+    """The currency's own line wins over an unrelated preceding-line count."""
+    rows = []
+    for code, unit in (('RUB', 'руб.'), ('USD', 'USD.'), ('EUR', 'EUR.')):
+        for name, newline in (('LF', '\n'), ('CRLF', '\r\n'), ('CR', '\r')):
+            source = 'Этапов: 3' + newline + unit + ' 500–800 — фиксированный бюджет проекта.'
+            payment = proof_payment(source, '500–800', ['500', '800'], maximum=800,
+                currency=code, currency_tokens=(unit,))
+            rows.append(dict(id=f'same-line-currency-prefix-{code}-{name}', source=source,
+                expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=code),
+                prepared=dict(title='Разработать проект', skills=[], payment=payment)))
+    return rows

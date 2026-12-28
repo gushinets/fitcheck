@@ -586,7 +586,11 @@ class SourceNumbers:
         start += len(literal) - len(literal.lstrip())
         end -= len(literal) - len(literal.rstrip())
         unit_start, unit_end = self.currency_attachment_span(start, end)
-        attached = self.adjacent_numbers(unit_start, unit_end, same_line=same_line)
+        # A same-line neighbor takes precedence over unrelated values across
+        # a line break. Cross-line evidence is considered only without one.
+        attached = self.adjacent_numbers(unit_start, unit_end, same_line=True)
+        if not attached and not same_line:
+            attached = self.adjacent_numbers(unit_start, unit_end)
         preceding = {i for i in attached if self.numbers[i].end <= unit_start}
         if preceding:
             closed = (
