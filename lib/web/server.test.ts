@@ -477,13 +477,20 @@ it.each([false, true])("startup outage logout clears only the identified account
 
 it.each(["account", "demo"] as const)("extracts pasted text with identity/CSRF without analysis admission (%s)", async flow => {
   const h = harness(), server = h.server()
-  if (flow === "account") await server.repository.loadSnapshot()
-  else await server.createGuest()
+  await server.repository.loadSnapshot()
+  if (flow === "demo") {
+    await server.repository.signOut()
+    await server.createGuest()
+  }
   const text = "Нужен разработчик React и TypeScript для создания интерфейса."
-  h.overrides.set("v1/extractions", () => Response.json({ vacancy: { ...detectedJob, url: undefined, description: text } }))
+  h.overrides.set("v1/extractions", () => {
+    if (flow === "demo" && !h.calls.at(-1)?.guest) return error(401, "unauthenticated")
+    return Response.json({ vacancy: { ...detectedJob, url: undefined, description: text } })
+  })
   const draft = await server.api.extractVacancyText(text)
   expect(draft).toMatchObject({ sourceMode: "text", rawSource: text, description: text })
   const extraction = h.calls.at(-1)!
+  expect(extraction.guest).toBe(flow === "demo")
   expect(extraction.body).toEqual({ type: "text", text })
   expect(extraction.headers.get("x-csrf-token")).toBe(flow === "account" ? "csrf-a" : "guest-proof")
   expect(h.calls.some(call => call.path === "v1/analysis-jobs")).toBe(false)

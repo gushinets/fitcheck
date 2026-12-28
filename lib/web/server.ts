@@ -312,7 +312,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return { ...resource.vacancy, sourceMode: "url", sourceUrl: url, updatedAt: new Date().toISOString() }
     },
     async extractVacancyText(text) {
-      const resource = await request("v1/extractions", z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "text", text })
+      const resource = await request(identityPath("v1/extractions"), z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "text", text })
       return { ...resource.vacancy, sourceMode: "text", rawSource: text, updatedAt: new Date().toISOString() }
     },
     analyzeVacancy: async input => (await analyze(input)).analysis,
