@@ -105,6 +105,21 @@ def test_definitive_failure_ends_session(website, failure, code):
     expected = [{"code": "revoked_account", "location": [owner]}] if code == "portal_revoked" else []
     assert response.json()["error"]["details"] == expected
     portal.failure = None
+    if code == "portal_revoked":
+        # Discard the first failure response as if navigation interrupted it.
+        inspections = portal.inspections
+        restored = client.get("/v1/auth/session")
+        assert restored.status_code == 401
+        assert restored.json()["error"]["code"] == "portal_revoked"
+        assert restored.json()["error"]["details"] == expected
+        assert portal.inspections == inspections
+        from sqlalchemy import select
+        from fitcheck_backend.storage.database import unit_of_work
+        from fitcheck_backend.storage.portal_identity import PortalCredential
+
+        with unit_of_work(client.app.state.auth_runtime.engine) as db:
+            credential = db.scalars(select(PortalCredential)).one()
+            assert credential.ciphertext == b"" and credential.key_id == ""
     assert client.get("/v1/me").status_code == 401
 
 

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 
 from ..contracts.resources import Preferences
@@ -254,8 +254,7 @@ class PortalSessions:
         with unit_of_work(self.engine) as db:
             row = db.execute(select(AuthSession.id, AuthSession.token_digest)
                 .join(PortalCredential, PortalCredential.session_id == AuthSession.id)
-                .where(PortalCredential.browser_digest == self._digest(browser),
-                       AuthSession.revoked_at.is_(None))).one_or_none()
+                .where(PortalCredential.browser_digest == self._digest(browser))).one_or_none()
         if row is None:
             return None
         raw = cookies.get(row.id, "")
@@ -345,19 +344,25 @@ class PortalSessions:
             prune_portal_storage(db, self.clock(), limit, execute=True)
 
     @staticmethod
-    def _end_session(db, session_id: UUID, now: datetime, *, revoked: bool) -> None:
+    def _end_session(db, session_id: UUID, now: datetime, *, revoked: bool, keep_revoked_binding: bool = False) -> None:
         session = db.get(AuthSession, session_id, with_for_update=True)
-        if session is None:
+        if session is None or session.revoked_at is not None and not revoked:
             return
         if revoked:
             AuthRepository(db).revoke_sessions(session.user_id, now, session_id=session_id)
         else:
             session.expires_at = min(session.expires_at, now)
-        db.execute(delete(PortalCredential).where(PortalCredential.session_id == session_id))
+        if keep_revoked_binding:
+            # Keep the browser/session association until expiry or replacement.
+            # A matching cookie can identify revocation even after the response is lost.
+            db.execute(update(PortalCredential).where(PortalCredential.session_id == session_id)
+                       .values(ciphertext=b"", key_id=""))
+        else:
+            db.execute(delete(PortalCredential).where(PortalCredential.session_id == session_id))
 
     def _end(self, session_id: UUID, *, revoked: bool) -> None:
         with unit_of_work(self.engine) as db:
-            self._end_session(db, session_id, self.clock(), revoked=revoked)
+            self._end_session(db, session_id, self.clock(), revoked=revoked, keep_revoked_binding=revoked)
 
     def _retire_browser_session(self, db, browser_digest: str) -> None:
         old = db.scalar(select(PortalCredential.session_id).where(
