@@ -125,17 +125,20 @@ def resolve_job_reader(request: Request, mode: Literal['account','guest'] | None
 
 def _resolve_identity(request: Request, mode: Literal['account','guest'] | None, *, allow_existing_guest=False):
     runtime=required_runtime(request)
+    guest_cookie = request.cookies.get(guest_cookie_name(runtime.settings))
     if mode is None:
-        mode = 'account' if (
+        has_account = (
             cookie_name(runtime.settings) in request.cookies
-            or scoped_session_cookies(runtime.settings, request.cookies) or not runtime.settings.guest_enabled
-        ) else 'guest'
+            or bool(scoped_session_cookies(runtime.settings, request.cookies))
+        )
+        infer_guest = runtime.settings.guest_enabled or (allow_existing_guest and guest_cookie is not None)
+        mode = 'guest' if infer_guest and not has_account else 'account'
     if request.headers.getlist('authorization'):
         raise AuthError('forbidden' if request.cookies else 'unauthenticated')
     if mode=='guest':
         if not runtime.settings.guest_enabled and not allow_existing_guest:
             raise AuthError('forbidden')
-        identity = runtime.guests.resolve(request.cookies.get(guest_cookie_name(runtime.settings)))
+        identity = runtime.guests.resolve(guest_cookie)
         request.state.owner_ref = runtime.crypto.subject_digest('log-owner', str(identity.owner_id))[:24]
         return identity
     principal=verified_principal(request)

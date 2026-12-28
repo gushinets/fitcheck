@@ -48,9 +48,11 @@ def test_session_creation_and_reads_require_correct_proofs(profile_http):
     assert c.get('/v1/jobs/'+str(uuid4()),params={'mode':'guest'}).status_code==401
 
 
-def test_selected_invalid_account_has_no_guest_fallback(profile_http):
+@pytest.mark.parametrize("guest_enabled", [True, False])
+def test_selected_invalid_account_has_no_guest_fallback(profile_http, guest_enabled):
     a,c,r,_,_=profile_http
     _,token=guest(c)
+    c.app.state.settings.guest_enabled = guest_enabled
     identifier=queued(a,r.guests.resolve(token).owner_id)
     c.cookies.set('__Host-fitcheck_session','invalid')
     path='/v1/jobs/'+str(identifier)
