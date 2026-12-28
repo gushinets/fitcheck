@@ -248,3 +248,46 @@ def parenthesized_cad_cases():
             expected={}, expected_attempts=2,
             prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def parenthesized_cad_quantity_cases():
+    """The denomination belongs to its preceding budget, not the next count."""
+    rows = []
+    for expression, numbers, maximum in (
+        ('$500', ['500'], None), ('$500–800', ['500', '800'], 800),
+    ):
+        source = 'Fixed budget: ' + expression + ' (CAD) 3 milestones for the project.'
+        payment = proof_payment(source, expression, numbers, maximum=maximum)
+        rows.append(dict(id='review-cad-before-quantity-' + str(maximum), source=source,
+            expected={}, expected_attempts=2,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows
+
+
+def reserved_prefix_case_variants():
+    rows = []
+    for prefix in ('CAD', 'cad', 'Cad'):
+        source = f'Fixed budget: {prefix} $500–800. Build a website.'
+        payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+        rows.append(dict(id='review-reserved-prefix-' + prefix, source=source,
+            expected={}, expected_attempts=2,
+            prepared=dict(title='Build website', skills=[], payment=payment)))
+    return rows
+
+
+def complete_parenthesized_usd_cases():
+    rows = []
+    for expression, numbers, maximum in (
+        ('$500', ['500'], None), ('$500–800', ['500', '800'], 800),
+    ):
+        expression += ' (USD)'
+        source = 'Fixed budget: ' + expression
+        payment = proof_payment(source, expression, numbers, maximum=maximum,
+            currency_tokens=('$', 'USD'))
+        expected = dict(fixedBudget=500, budgetCurrency='USD')
+        if maximum is not None:
+            expected['fixedBudgetMax'] = maximum
+        rows.append(dict(id='review-full-parenthesized-usd-' + str(maximum), source=source,
+            expected=expected,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

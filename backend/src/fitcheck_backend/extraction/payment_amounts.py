@@ -580,6 +580,15 @@ class SourceNumbers:
             return left - 1, right + 1
         return start, end
 
+    def currency_number_owners(self, start, end, *, same_line=False):
+        unit_start, unit_end = self.currency_attachment_span(start, end)
+        attached = self.adjacent_numbers(unit_start, unit_end, same_line=same_line)
+        if (unit_start, unit_end) != (start, end):
+            preceding = {i for i in attached if self.numbers[i].end <= unit_start}
+            if preceding:
+                return preceding  # A parenthesized suffix closes the preceding amount.
+        return attached
+
     def currency_token(self, start, end, selected):
         whole_words(
             self.source,
@@ -606,7 +615,8 @@ class SourceNumbers:
                 # A literal qualifier cannot inherit ownership from a prior
                 # line or paragraph. Explicit cross-line evidence is separate.
                 qualified = "\n" not in gap and "\r" not in gap and (
-                    (not gap and word.isascii() and len(word) <= 3)
+                    word.upper() in RESERVED_DOLLAR_CODES
+                    or (not gap and word.isascii() and len(word) <= 3)
                     or (
                         word.isupper()
                         and word != "A"
@@ -618,8 +628,7 @@ class SourceNumbers:
                         "Cite the complete qualified currency unit, not its dollar fragment"
                     )
         # Do not borrow the currency attached to another independent number.
-        unit_start, unit_end = self.currency_attachment_span(start, end)
-        attached = self.adjacent_numbers(unit_start, unit_end)
+        attached = self.currency_number_owners(start, end)
         if attached and not attached.intersection(selected):
             raise ValueError(
                 "Currency evidence belongs to a different numeric expression"
@@ -680,13 +689,10 @@ class SourceNumbers:
             inside = start <= token.start and token.end <= end
             # A currency unit on another line may be a requirement/label; only
             # explicit model evidence assigns its ownership across that line.
-            unit_start, unit_end = (
-                self.currency_attachment_span(token.start, token.end)
-                if currency_unit else (token.start, token.end)
-            )
-            attached = self.adjacent_numbers(
-                unit_start,
-                unit_end,
+            attachment = self.currency_number_owners if currency_unit else self.adjacent_numbers
+            attached = attachment(
+                token.start,
+                token.end,
                 same_line=currency_unit and not inside,
             )
             if multiplier:

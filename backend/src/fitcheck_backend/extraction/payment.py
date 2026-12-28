@@ -216,6 +216,9 @@ def validate_payment(payment, source):
             covered.append(
                 (a - amount_start, min(coverage_end, amount_end) - amount_start)
             )
+            enclosed_start, enclosed_end = indexed.currency_attachment_span(a, coverage_end)
+            if amount_start <= enclosed_start and enclosed_end <= amount_end:
+                covered.append((enclosed_start - amount_start, enclosed_end - amount_start))
     if bool(p.currencies) != (payment.currency is not None):
         raise ValueError("Currency requires literal linked evidence")
     for a, b in spans:

@@ -131,3 +131,15 @@ def test_forged_cad_role_cannot_publish_usd(profile_http, monkeypatch, ai_extrac
 def test_parenthesized_cad_cannot_publish_usd(profile_http, monkeypatch, ai_extraction, mode, case):
     case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').parenthesized_cad_quantity_cases(),
+    *__import__('payment_final_cases').reserved_prefix_case_variants(),
+    *__import__('payment_final_cases').complete_parenthesized_usd_cases(),
+], ids=lambda c: c['id'])
+def test_currency_binding_review_regressions(profile_http, monkeypatch, ai_extraction, mode, case):
+    if len(case['source']) < 30:
+        case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

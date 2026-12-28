@@ -771,3 +771,67 @@ def test_parenthesized_currency_cannot_be_borrowed_from_another_amount():
     payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
     with pytest.raises(ValueError):
         check(source, payment)
+
+
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').parenthesized_cad_quantity_cases(),
+    *__import__('payment_final_cases').reserved_prefix_case_variants(),
+], ids=lambda c: c['id'])
+def test_currency_ownership_and_reserved_prefix_cannot_publish_usd(case):
+    with pytest.raises(ValueError):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').complete_parenthesized_usd_cases(), ids=lambda c: c['id'])
+def test_complete_parenthesized_denomination_quote_publishes_in_one_call(case):
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency'):
+        assert result.get(key) == case['expected'].get(key)
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+def test_parenthesized_currency_belongs_to_the_preceding_amount_before_another_number():
+    source = 'Client spend: 900 (USD) 500 fixed budget for the project.'
+    payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+def test_parenthesized_currency_can_prefix_an_amount_when_no_previous_value_exists():
+    source = 'Fixed budget: (USD) 500–800 for implementing the project.'
+    check(source, proof_payment(source, '500–800', ['500', '800'], maximum=800, currency_tokens=('USD',)))
+
+
+@pytest.mark.parametrize(('amount', 'source_expression'), [
+    ('$500 (USD', '$500 (USD)'),
+    ('$500 (USD) (memo)', '$500 (USD) (memo)'),
+    ('$500 (USD memo)', '$500 (USD memo)'),
+])
+def test_currency_coverage_does_not_hide_unquoted_delimiters_or_prose(amount, source_expression):
+    source = 'Fixed budget: ' + source_expression
+    payment = proof_payment(source, amount, ['500'], currency_tokens=('$', 'USD'))
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+def test_complete_parenthesized_currency_keeps_the_exact_fraction():
+    source = 'Fixed budget: $0.003 (USD)'
+    payment = proof_payment(source, '$0.003 (USD)', ['0.003'], minimum=0.003,
+        currency_tokens=('$', 'USD'))
+    check(source, payment)
+    payment['minimum'] = 3
+    with pytest.raises(ValueError):
+        check(source, payment)
