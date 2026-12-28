@@ -177,3 +177,13 @@ def test_structured_currency_ownership_gate(profile_http, monkeypatch, ai_extrac
 @pytest.mark.parametrize('case', __import__('payment_final_cases').compact_currency_donor_cases(), ids=lambda c: c['id'])
 def test_compact_currency_binding(profile_http, monkeypatch, ai_extraction, mode, case):
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').parenthesized_currency_range_cases(),
+    *__import__('payment_final_cases').parenthesized_currency_range_cases(cropped=True),
+    *__import__('payment_final_cases').compact_currency_suffix_cases(),
+], ids=lambda c: c['id'])
+def test_currency_range_and_suffix_review(profile_http, monkeypatch, ai_extraction, mode, case):
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

@@ -439,3 +439,39 @@ def compact_currency_donor_cases():
                 expected=dict(fixedBudget=500),
                 prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def parenthesized_currency_range_cases(*, cropped=False):
+    rows = []
+    for code, unit in (('USD', 'USD'), ('EUR', 'EUR'), ('RUB', 'руб.')):
+        for connector in ('to', '–'):
+            for declared in ((False,) if cropped else (False, True)):
+                expression = f'500 ({unit}) {connector} 800 ({unit})'
+                source = 'Fixed budget: ' + expression + '.'
+                amount = f'500 ({unit})' if cropped else expression
+                payment = proof_payment(source, amount, ['500'] if cropped else ['500', '800'],
+                    maximum=None if cropped else 800, currency=code,
+                    currency_tokens=(unit,) if cropped else (unit, unit),
+                    range_connector=connector if declared else None)
+                rows.append(dict(id=f'parenthesized-range-{code}-{connector}-{declared}-{cropped}',
+                    source=source, expected={} if cropped else dict(
+                        fixedBudget=500, fixedBudgetMax=800, budgetCurrency=code),
+                    expected_attempts=2 if cropped else 1,
+                    prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows
+
+
+def compact_currency_suffix_cases():
+    rows = []
+    for code, symbol in (('EUR', '€'), ('USD', '$'), ('RUB', '₽')):
+        for label, gap in (('spaces', '  '), ('tab', '\t')):
+            source = f'Client spend: 900{symbol}{gap}500 fixed budget.'
+            for mode in ('full', 'numeric', 'correct'):
+                payment = proof_payment(source, symbol + gap + '500' if mode == 'full' else '500',
+                    ['500'], currency=None if mode == 'correct' else code,
+                    currency_tokens=() if mode == 'correct' else (symbol,))
+                rows.append(dict(id=f'compact-suffix-{code}-{label}-{mode}', source=source,
+                    expected=dict(fixedBudget=500) if mode == 'correct' else {},
+                    expected_attempts=1 if mode == 'correct' else 2,
+                    prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

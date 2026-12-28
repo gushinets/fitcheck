@@ -1044,3 +1044,57 @@ def test_compact_currency_borrowing_is_corrected_on_the_second_reply(case):
     assert result['description'] == case['source']
     assert len(adapter.calls) == 2
     assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').parenthesized_currency_range_cases(),
+    *__import__('payment_final_cases').parenthesized_currency_range_cases(cropped=True),
+    *__import__('payment_final_cases').compact_currency_suffix_cases(),
+], ids=lambda c: c['id'])
+def test_currency_range_and_suffix_review_guards(case):
+    if case['expected']:
+        check(case['source'], case['prepared']['payment'])
+    else:
+        with pytest.raises(ValueError):
+            check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert {key: result[key] for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency')
+        if key in result} == case['expected']
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == case['expected_attempts']
+    assert all(row['state'] == ('succeeded' if case['expected'] else 'failed')
+        for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').parenthesized_currency_range_cases(cropped=True),
+    *[c for c in __import__('payment_final_cases').compact_currency_suffix_cases()
+      if '-spaces-full' in c['id']],
+], ids=lambda c: c['id'])
+def test_currency_range_and_suffix_accept_corrected_second_reply(case):
+    from copy import deepcopy
+    corrected = deepcopy(case['prepared'])
+    payment = corrected['payment']
+    if case['id'].startswith('parenthesized-range-'):
+        unit = payment['proof']['currencies'][0]['text']
+        connector = 'to' if '-to-' in case['id'] else '–'
+        corrected['payment'] = proof_payment(case['source'], f'500 ({unit}) {connector} 800 ({unit})',
+            ['500', '800'], maximum=800, currency=payment['currency'], currency_tokens=(unit, unit))
+        expected = dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=payment['currency'])
+    else:
+        corrected['payment'] = proof_payment(case['source'], '500', ['500'],
+            currency=None, currency_tokens=())
+        expected = dict(fixedBudget=500)
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None)
+        for value in (case['prepared'], corrected)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert {key: result[key] for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency')
+        if key in result} == expected
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']

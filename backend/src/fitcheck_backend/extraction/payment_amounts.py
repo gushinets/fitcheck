@@ -272,6 +272,14 @@ class SourceNumbers:
             if any(start <= number.start and number.end <= end
                    for start, end in independent_quantities)
         }
+        # A matched denomination's delimiters are part of that unit, just as
+        # in proof coverage. Unrelated or incomplete groups remain syntax.
+        currency_delimiters = set()
+        for unit in self.tokens + self.currency_units:
+            if normalized_currency(unit.text) is not None:
+                left, right = self.currency_attachment_span(unit.start, unit.end)
+                if left < unit.start and unit.end < right:
+                    currency_delimiters.update((left, right - 1))
         self.groups = list(range(len(self.numbers)))
         self.range_dash_positions = set()
         for i in range(1, len(self.numbers)):
@@ -301,6 +309,7 @@ class SourceNumbers:
                     not formal_unit(t)
                     and (t.start, t.end) not in unit_tokens
                     and (t.start, t.end) not in self.currency_words
+                    and t.start not in currency_delimiters
                 ):
                     residual.append(t)
                 cursor += 1
@@ -613,6 +622,9 @@ class SourceNumbers:
             attached = self.adjacent_numbers(unit_start, unit_end) - excluded_numbers
         preceding = {i for i in attached if self.numbers[i].end <= unit_start}
         if preceding:
+            compact_suffix = {i for i in preceding if self.attachment_ends[i] == unit_start}
+            if compact_suffix:
+                return compact_suffix  # A spaced prefix proof cannot steal 900€.
             closed = (
                 (unit_start, unit_end) != (start, end)
                 or self.source[end - 1:end] == "."
