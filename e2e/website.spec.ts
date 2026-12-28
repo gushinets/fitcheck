@@ -683,10 +683,9 @@ for (const locale of ["en", "ru"] as const) {
   for (const flow of ["demo", "account"] as const) {
     test(`AI text draft, retry, corrections and explicit analysis (${flow}, ${locale})`, async ({ page }) => {
       const copy = webMessages[locale], ru = locale === "ru"
-      if (flow === "account") await register(page, `text-draft-${locale}-${Date.now()}@example.com`, locale)
-      else {
-        await page.goto("/")
-        if (ru) await page.getByRole("button", { name: "RU", exact: true }).click()
+      await register(page, `text-draft-${flow}-${locale}-${Date.now()}@example.com`, locale)
+      if (flow === "demo") {
+        await page.getByRole("button", { name: copy.signOut, exact: true }).click()
         await page.getByRole("button", { name: copy.tryDemo }).click()
       }
       await profile(page, locale)
@@ -705,15 +704,17 @@ for (const locale of ["en", "ru"] as const) {
         announcer.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"
         document.body.append(announcer)
       })
+      const extractionPath = "/api/backend/v1/extractions"
+      const extractionQuery = flow === "demo" ? "?mode=guest" : ""
       let analyses = 0, extractions = 0
       page.on("request", request => {
         if (request.method() !== "POST") return
         if (request.url().endsWith("/v1/analysis-jobs")) analyses++
-        if (request.url().endsWith("/v1/extractions")) extractions++
+        if (new URL(request.url()).pathname === extractionPath) extractions++
       })
       let release!: () => void
       const gate = new Promise<void>(resolve => { release = resolve })
-      await page.route("**/api/backend/v1/extractions", async route => {
+      await page.route(url => url.pathname === extractionPath && url.search === extractionQuery, async route => {
         await gate
         await route.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: { code: "upstream", message: "Try again", details: [] } }) })
       }, { times: 1 })
