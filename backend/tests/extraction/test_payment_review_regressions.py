@@ -1098,3 +1098,58 @@ def test_currency_range_and_suffix_accept_corrected_second_reply(case):
     assert result['description'] == case['source']
     assert len(adapter.calls) == 2
     assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').qualified_dollar_range_cases(),
+    *__import__('payment_final_cases').qualified_dollar_range_cases(cropped=True),
+], ids=lambda c: c['id'])
+def test_qualified_dollar_range_is_complete_in_validator_and_pipeline(case):
+    if case['expected']:
+        check(case['source'], case['prepared']['payment'])
+    else:
+        with pytest.raises(ValueError):
+            check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert {key: result[key] for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency')
+        if key in result} == case['expected']
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == case['expected_attempts']
+    assert all(row['state'] == ('succeeded' if case['expected'] else 'failed')
+        for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', [c for c in __import__('payment_final_cases').qualified_dollar_range_cases()
+    if '-to-' in c['id']], ids=lambda c: c['id'])
+def test_qualified_dollar_range_accepts_explicit_connector_and_corrected_second_reply(case):
+    from copy import deepcopy
+    correct = deepcopy(case['prepared'])
+    correct['payment']['proof']['rangeConnector'] = dict(text='to', occurrence=0)
+    check(case['source'], correct['payment'])
+    wrong = deepcopy(correct)
+    proof = wrong['payment']['proof']
+    proof['amount']['text'] = proof['amount']['text'].split(' to ')[0]
+    proof['numbers'] = proof['numbers'][:1]
+    proof['currencies'] = proof['currencies'][:1]
+    proof['shape'] = 'single'
+    proof['rangeConnector'] = None
+    wrong['payment']['maximum'] = None
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (wrong, correct)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['fixedBudget'] == 500 and result['fixedBudgetMax'] == 800
+    assert result['budgetCurrency'] == 'USD' and result['description'] == case['source']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('newline', ['\n', '\r\n', '\r'])
+@pytest.mark.parametrize('prefix', ['us', 'USD'])
+def test_dollar_unit_index_does_not_inherit_a_qualifier_from_another_line(newline, prefix):
+    source = prefix + newline + newline + '$500 to $800 fixed budget for implementing the project.'
+    check(source, proof_payment(source, '$500 to $800', ['500', '800'], maximum=800,
+        currency_tokens=('$', '$')))

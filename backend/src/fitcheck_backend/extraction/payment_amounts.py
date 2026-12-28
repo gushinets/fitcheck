@@ -210,17 +210,22 @@ class SourceNumbers:
             self.nonspace.append(self.nonspace[-1] + (not character.isspace()))
         self.positions = {(t.start, t.end): i for i, t in enumerate(self.numbers)}
         self.token_positions = {(t.start, t.end): i for i, t in enumerate(self.tokens)}
-        # Treat exact multiword denominations as one lexical unit. Constituent
-        # words must not interrupt a range or conceal its unary sign.
+        # Treat supported compound denominations as one lexical unit, including
+        # word + symbol aliases (US$). Their parts cannot interrupt a range.
         self.currency_units = []
         self.currency_words = set()
         for a, b in zip(self.tokens, self.tokens[1:]):
             if (
-                a.kind == b.kind == "word"
+                a.kind == "word" and b.kind in {"word", "symbol"}
                 and normalized_currency(a.text + " " + b.text) is not None
                 # Currency normalization accepts all whitespace; source
                 # indexing must preserve exactly the same lexical unit.
                 and self.nonspace[a.end] == self.nonspace[b.start]
+                # Dollar qualifiers do not inherit across physical lines.
+                # Multiword currency names retain their existing wrapping.
+                and (b.kind == "word" or not any(
+                    newline in source[a.end:b.start] for newline in ("\n", "\r")
+                ))
             ):
                 self.currency_units.append(
                     Token(a.start, b.end, source[a.start : b.end], "word")

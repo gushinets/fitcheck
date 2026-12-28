@@ -475,3 +475,24 @@ def compact_currency_suffix_cases():
                     expected_attempts=1 if mode == 'correct' else 2,
                     prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def qualified_dollar_range_cases(*, cropped=False):
+    """Existing supported literal dollar aliases must have one range index."""
+    rows = []
+    for unit in ('us$', 'US$', 'usd$', 'USD$', 'us $', 'USD $'):
+        for layout in ('prefix', 'parenthesized'):
+            for connector in ('to', '–'):
+                left = unit + '500' if layout == 'prefix' else f'500 ({unit})'
+                right = unit + '800' if layout == 'prefix' else f'800 ({unit})'
+                expression = f'{left} {connector} {right}'
+                source = 'Fixed project budget: ' + expression + '.'
+                payment = proof_payment(source, left if cropped else expression,
+                    ['500'] if cropped else ['500', '800'], maximum=None if cropped else 800,
+                    currency_tokens=(unit,) if cropped else (unit, unit))
+                rows.append(dict(id=f'qualified-dollar-{unit}-{layout}-{connector}-{cropped}',
+                    source=source, expected={} if cropped else dict(
+                        fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD'),
+                    expected_attempts=2 if cropped else 1,
+                    prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

@@ -187,3 +187,12 @@ def test_compact_currency_binding(profile_http, monkeypatch, ai_extraction, mode
 ], ids=lambda c: c['id'])
 def test_currency_range_and_suffix_review(profile_http, monkeypatch, ai_extraction, mode, case):
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').qualified_dollar_range_cases(),
+    *__import__('payment_final_cases').qualified_dollar_range_cases(cropped=True),
+], ids=lambda c: c['id'])
+def test_qualified_dollar_range_review(profile_http, monkeypatch, ai_extraction, mode, case):
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
