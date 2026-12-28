@@ -77,9 +77,8 @@ class JobAdmission:
                 if mode == 'account':
                     # Match returning sign-in and account writes: user before policy floor.
                     user = s.scalar(select(User).where(User.owner_id == owner_id).with_for_update())
-                now = self.clock()
                 if identity is not None:
-                    require_identity(s, identity, now)
+                    require_identity(s, identity, self.clock)
                 if mode == 'account':
                     if user is None:
                         raise JobError('forbidden')
@@ -92,7 +91,8 @@ class JobAdmission:
                                 raise JobError('forbidden')
                     if principal is not None:
                         if user.id != principal.user_id:raise JobError('forbidden')
-                        active_session(AuthRepository(s), principal, clock())
+                        active_session(AuthRepository(s), principal, clock)
+                now = self.clock()
                 existing = s.scalar(select(Job).where(Job.owner_id == owner_id,
                     Job.type == kind, Job.idempotency_key == key))
                 if existing is not None:

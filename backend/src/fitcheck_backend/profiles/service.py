@@ -32,7 +32,7 @@ class ProfileService:
                     raise AuthError('unauthenticated')
                 if user.email_verified_at is None and principal.portal_revision is None:
                     raise AuthError('email_not_verified')
-                active_session(repo, principal, self.clock())
+                active_session(repo, principal, self.clock)
                 yield session
         except ProfileRevisionConflict:
             raise ProfileError('profile_revision_conflict') from None

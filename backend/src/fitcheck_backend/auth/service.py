@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from .crypto import TOKEN_PATTERN
 from .errors import AuthError
-from .types import Principal, IssuedSession, MailMessage
+from .types import Clock, Principal, IssuedSession, MailMessage
 from .mail import MailDeliveryError
 from ..contracts.resources import normalize_email
 from ..storage.database import unit_of_work
@@ -28,15 +28,21 @@ def principal_for(user, session) -> Principal:
     return Principal(user.id, user.owner_id, session.id, session.kind, user.normalized_email, user.email_verified_at is not None)
 
 
-def active_session(repo, principal, now):
+def active_session(repo, principal, clock: Clock):
     from ..storage.portal_identity import require_portal_revision
 
     require_portal_revision(repo.session, principal)
-    value = repo.session.scalar(select(AuthSession).where(AuthSession.id == principal.session_id,
-        AuthSession.user_id == principal.user_id, AuthSession.kind == principal.kind,
-        AuthSession.revoked_at.is_(None), AuthSession.expires_at > now).with_for_update().execution_options(populate_existing=True))
+    value = repo.session.scalar(select(AuthSession).where(
+        AuthSession.id == principal.session_id,
+        AuthSession.user_id == principal.user_id,
+        AuthSession.kind == principal.kind,
+        AuthSession.revoked_at.is_(None),
+    ).with_for_update().execution_options(populate_existing=True))
     if value is None:
         raise AuthError('unauthenticated')
+    # Both the policy floor and the session row can block on another transaction.
+    if value.expires_at <= clock():
+        raise AuthError('portal_expired' if principal.portal_revision is not None else 'unauthenticated')
     return value
 
 
@@ -147,5 +153,5 @@ class AuthService:
             user = repo.lock_user(principal.user_id)
             if user is None or user.owner_id != principal.owner_id or principal.kind != 'web':
                 raise AuthError('unauthenticated')
-            active_session(repo, principal, self.clock())
+            active_session(repo, principal, self.clock)
             repo.revoke_sessions(user.id, self.clock(), session_id=principal.session_id)

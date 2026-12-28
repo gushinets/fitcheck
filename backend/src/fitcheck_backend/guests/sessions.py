@@ -30,7 +30,7 @@ class GuestSessions:
                 row=s.scalar(select(GuestSessionRow).where(GuestSessionRow.token_digest==self.crypto.digest(raw_cookie)))
                 if row is None: raise AuthError('unauthenticated')
                 identity=AccessIdentity('guest',row.owner_id,row.id,row.expires_at)
-                require_identity(s,identity,self.clock(),allow_claim_receipt=allow_claim_receipt)
+                require_identity(s,identity,self.clock,allow_claim_receipt=allow_claim_receipt)
                 return identity
         except SQLAlchemyError:
             raise AuthError('service_unavailable') from None

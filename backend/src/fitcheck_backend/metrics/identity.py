@@ -111,7 +111,7 @@ class IdentityRecorder:
         user=session.get(User,principal.user_id)
         if owner is None or owner.kind!='user' or user is None or user.owner_id!=principal.owner_id:
             return None
-        auth=active_session(AuthRepository(session),principal,self.clock())
+        auth=active_session(AuthRepository(session),principal,self.clock)
         return user,auth
 
     def _write_auth(self,context,issued,kind):
@@ -156,7 +156,7 @@ class IdentityRecorder:
                 .order_by(Owner.id).with_for_update(read=True,key_share=True)).all()
             prepared=self._prepare(s,context,account)
             if prepared is None or (prepared[0].email_verified_at is None and account.portal_revision is None):return
-            original=require_identity(s,guest,self.clock(),allow_claim_receipt=True)
+            original=require_identity(s,guest,self.clock,allow_claim_receipt=True)
             receipt=s.scalar(select(GuestClaimReceipt).where(GuestClaimReceipt.account_owner_id==account.owner_id,
                 GuestClaimReceipt.guest_owner_id==guest.owner_id,GuestClaimReceipt.idempotency_key==key))
             if (receipt is None or original.claimed_by_user_id!=account.user_id

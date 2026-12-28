@@ -63,7 +63,7 @@ class AccountDeletionService:
                     user = session.scalar(select(User).where(User.id == principal.user_id).with_for_update().execution_options(populate_existing=True))
                     if user is None or user.owner_id != principal.owner_id:
                         raise AuthError('unauthenticated')
-                    active_session(repo, principal, self.clock())
+                    active_session(repo, principal, self.clock)
                     if encoded is not None and user.password_hash != encoded:
                         raise AuthError('invalid_credentials')
                     current = set(session.scalars(select(Guest.owner_id).where(Guest.claimed_by_user_id == principal.user_id)))

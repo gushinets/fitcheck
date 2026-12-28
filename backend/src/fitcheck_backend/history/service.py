@@ -29,7 +29,7 @@ class HistoryService:
         try:
             with job_transaction(self.engine) as session:
                 if isinstance(principal,AccessIdentity):
-                    require_identity(session,principal,self.clock())
+                    require_identity(session,principal,self.clock)
                     yield session
                     return
                 if mutation:
@@ -40,7 +40,7 @@ class HistoryService:
                     raise AuthError('unauthenticated')
                 if user.email_verified_at is None and principal.portal_revision is None:
                     raise AuthError('email_not_verified')
-                active_session(repo, principal, self.clock())
+                active_session(repo, principal, self.clock)
                 yield session
         except (SQLAlchemyError, ValidationError, ValueError):
             raise JobError('service_unavailable') from None

@@ -129,7 +129,7 @@ def test_account_operations_wait_for_user_before_locking_policy_floor(sessions, 
                 assert monotonic() < deadline, "Account operation did not wait for the user lock"
                 db.execute(text("SELECT pg_stat_clear_snapshot()"))
                 sleep(0.02)
-            assert active_session(repo, issued.principal, utcnow()).id == issued.principal.session_id
+            assert active_session(repo, issued.principal, utcnow).id == issued.principal.session_id
         pending.result(timeout=5)
 
 
@@ -182,3 +182,46 @@ def test_install_keeps_current_session_when_deadline_passes_under_lock(sessions,
     with pytest.raises(AuthError, match="invalid_token" if expired == "attempt" else "portal_expired"):
         sessions.install(second, SCOPE, portal_user, "U" * 43, deadline)
     assert sessions.select_cookie(browser, {current.principal.session_id: current.token}) == current.token
+
+
+@pytest.mark.parametrize("operation", ["profile_session", "account_job"])
+@pytest.mark.parametrize("lock_table", ["portal_policy_floors", "auth_sessions"])
+def test_account_session_expiring_during_lock_is_denied(sessions, monkeypatch, operation, lock_table):
+    from datetime import timedelta
+    from unittest.mock import Mock
+
+    from fitcheck_backend.auth.service import active_session
+    from fitcheck_backend.contracts.resources import SkillSuggestionStart
+    from fitcheck_backend.guests.types import AccessIdentity
+    from fitcheck_backend.jobs.admission import JobAdmission
+    from sqlalchemy import event
+    from fitcheck_backend.storage.auth_repository import AuthRepository
+    from fitcheck_backend.storage.database import unit_of_work
+
+    now = [utcnow()]
+    clock = lambda: now[0]
+    monkeypatch.setattr(sessions, "clock", clock)
+    browser, portal_user = AuthCrypto.new_token(), uuid4()
+    assert sessions.observe_revision(SCOPE, portal_user, 1)
+    attempt = sessions.consume(browser, sessions.begin(browser, "/").state)
+    issued = sessions.install(attempt, SCOPE, portal_user, "T" * 43, now[0] + timedelta(seconds=1), revision=1)
+    principal = issued.principal
+    def advance_clock_after_lock(_conn, _cursor, statement, _params, _context, _executemany):
+        if f"FROM {lock_table}" in statement and "FOR UPDATE" in statement:
+            now[0] += timedelta(seconds=2)
+
+    event.listen(sessions.engine, "after_cursor_execute", advance_clock_after_lock)
+    try:
+        with pytest.raises(AuthError, match="portal_expired"):
+            if operation == "profile_session":
+                with unit_of_work(sessions.engine) as db:
+                    active_session(AuthRepository(db), principal, clock)
+            else:
+                identity = AccessIdentity("account", principal.owner_id, principal.session_id,
+                                          issued.expires_at, principal.user_id, principal.portal_revision)
+                JobAdmission(sessions.engine, Mock(), clock=clock).start_suggestions(
+                    identity=identity, request=SkillSuggestionStart(specialization="Python", locale="en"),
+                    idempotency_key="after-expiry", client_ip="127.0.0.1",
+                )
+    finally:
+        event.remove(sessions.engine, "after_cursor_execute", advance_clock_after_lock)

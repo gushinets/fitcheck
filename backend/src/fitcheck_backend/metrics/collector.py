@@ -82,7 +82,7 @@ class MetricsCollector:
                         )))
                     if inserted and batch.source == 'website_client':
                         from .demo import demo_link
-                        link = demo_link(session, event, guest_identity, self.settings.metrics_environment, received)
+                        link = demo_link(session, event, guest_identity, self.settings.metrics_environment, self.clock)
                         if link is not None:
                             session.add(link)
                             session.flush()
