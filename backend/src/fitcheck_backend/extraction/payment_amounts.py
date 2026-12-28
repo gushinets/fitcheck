@@ -214,6 +214,7 @@ class SourceNumbers:
         # word + symbol aliases (US$). Their parts cannot interrupt a range.
         self.currency_units = []
         self.currency_words = set()
+        self.explicit_currency_units = set()
         for a, b in zip(self.tokens, self.tokens[1:]):
             if (
                 a.kind == "word" and b.kind in {"word", "symbol"}
@@ -231,6 +232,10 @@ class SourceNumbers:
                     Token(a.start, b.end, source[a.start : b.end], "word")
                 )
                 self.currency_words.update(((a.start, a.end), (b.start, b.end)))
+                if b.text == "$" and not self.dollar_qualifier(a, b):
+                    # Ambiguous spaced compounds aid range indexing, but only
+                    # the selected amount can make their complete quote mandatory.
+                    self.explicit_currency_units.add((a.start, b.end))
         # ATX heading prefixes use 1–6 hashes, at most three leading spaces,
         # and horizontal whitespace before their numeric content. They are
         # formatting syntax, unlike an attached #1 or an inline task marker.
@@ -646,6 +651,17 @@ class SourceNumbers:
             return preceding
         return attached
 
+    def dollar_qualifier(self, before, dollar):
+        """Existing literal qualification rule, shared by proof and unit checks."""
+        word = before.text.rstrip(".")
+        gap = self.source[before.end:dollar.start]
+        return "\n" not in gap and "\r" not in gap and (
+            word.upper() in RESERVED_DOLLAR_CODES
+            or (not gap and word.isascii() and len(word) <= 3)
+            or (word.isupper() and word != "A"
+                and (word in ISO_CURRENCY_CODES or word in QUALIFIERS))
+        )
+
     def currency_token(self, start, end, selected, *, amount_span=None):
         whole_words(
             self.source,
@@ -667,20 +683,7 @@ class SourceNumbers:
                     index = self.positions.get((number.start, number.end))
                     if index in selected and self.attachment_ends[index] == before.end:
                         continue
-                word = before.text.rstrip(".")
-                gap = self.source[before.end : t.start]
-                # A literal qualifier cannot inherit ownership from a prior
-                # line or paragraph. Explicit cross-line evidence is separate.
-                qualified = "\n" not in gap and "\r" not in gap and (
-                    word.upper() in RESERVED_DOLLAR_CODES
-                    or (not gap and word.isascii() and len(word) <= 3)
-                    or (
-                        word.isupper()
-                        and word != "A"
-                        and (word in ISO_CURRENCY_CODES or word in QUALIFIERS)
-                    )
-                )
-                if qualified and start > before.start:
+                if self.dollar_qualifier(before, t) and start > before.start:
                     raise ValueError(
                         "Cite the complete qualified currency unit, not its dollar fragment"
                     )
@@ -756,6 +759,8 @@ class SourceNumbers:
             if not currency_unit and not multiplier:
                 continue
             inside = start <= token.start and token.end <= end
+            if not inside and (token.start, token.end) in self.explicit_currency_units:
+                continue  # Raw dollar evidence is still required below.
             # A currency unit on another line may be a requirement/label; only
             # explicit model evidence assigns its ownership across that line.
             if currency_unit:

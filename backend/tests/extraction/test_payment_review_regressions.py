@@ -1153,3 +1153,39 @@ def test_dollar_unit_index_does_not_inherit_a_qualifier_from_another_line(newlin
     source = prefix + newline + newline + '$500 to $800 fixed budget for implementing the project.'
     check(source, proof_payment(source, '$500 to $800', ['500', '800'], maximum=800,
         currency_tokens=('$', '$')))
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').spaced_dollar_evidence_cases(), ids=lambda c: c['id'])
+def test_spaced_dollar_evidence_follows_existing_qualifier_rules(case):
+    if case['expected']:
+        check(case['source'], case['prepared']['payment'])
+    else:
+        with pytest.raises(ValueError):
+            check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert {key: result[key] for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency')
+        if key in result} == case['expected']
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == case['expected_attempts']
+    assert all(row['state'] == ('succeeded' if case['expected'] else 'failed')
+        for row in ledger.rows.values())
+
+
+def test_spaced_bare_dollar_range_accepts_a_corrected_second_reply():
+    from copy import deepcopy
+    case = next(c for c in __import__('payment_final_cases').spaced_dollar_evidence_cases()
+        if c['id'] == 'spaced-dollar-us-space-True-False')
+    wrong = deepcopy(case['prepared'])
+    wrong['payment']['maximum'] = 900
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None)
+        for value in (wrong, case['prepared'])]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['fixedBudget'] == 500 and result['fixedBudgetMax'] == 800
+    assert result['budgetCurrency'] == 'USD' and result['description'] == case['source']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']

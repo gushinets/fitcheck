@@ -496,3 +496,29 @@ def qualified_dollar_range_cases(*, cropped=False):
                     expected_attempts=2 if cropped else 1,
                     prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def spaced_dollar_evidence_cases():
+    """The selected quote resolves ambiguous spacing; hard qualifiers remain required."""
+    rows = []
+    for word in ('us', 'Us', 'US', 'usd', 'USD'):
+        for label, gap in (('space', ' '), ('tab', '\t')):
+            unit = word + gap + '$'
+            for ranged in (False, True):
+                numeric = '$500 to $800' if ranged else '$500'
+                source = 'This project can cost ' + word + gap + numeric + ' in total. Build a website for the team.'
+                for full in (False, True):
+                    payment = proof_payment(source, word + gap + numeric if full else numeric,
+                        ['500', '800'] if ranged else ['500'], maximum=800 if ranged else None,
+                        currency_tokens=((unit, '$') if ranged else (unit,)) if full
+                            else (('$', '$') if ranged else ('$',)))
+                    if full and ranged:
+                        payment['proof']['currencies'][1]['occurrence'] = 1
+                    accepted = full or word in ('us', 'Us')
+                    expected = dict(fixedBudget=500, budgetCurrency='USD') if accepted else {}
+                    if accepted and ranged:
+                        expected['fixedBudgetMax'] = 800
+                    rows.append(dict(id=f'spaced-dollar-{word}-{label}-{ranged}-{full}', source=source,
+                        expected=expected, expected_attempts=1 if accepted else 2,
+                        prepared=dict(title='Build website', skills=[], payment=payment)))
+    return rows
