@@ -602,7 +602,13 @@ class SourceNumbers:
         unit_start, unit_end = self.currency_attachment_span(start, end)
         # A same-line neighbor takes precedence over unrelated values across
         # a line break. Cross-line evidence is considered only without one.
-        attached = self.adjacent_numbers(unit_start, unit_end, same_line=True) - excluded_numbers
+        attached = self.adjacent_numbers(unit_start, unit_end, same_line=True)
+        # Literal adjacency is monetary syntax, not a model-overridable role:
+        # a quantity declaration cannot detach the currency in €900 or 900€.
+        compact_owners = {i for i in attached if self.numbers[i].start == unit_end
+                          or self.attachment_ends[i] == unit_start}
+        excluded_numbers = excluded_numbers - compact_owners
+        attached -= excluded_numbers
         if not attached and not same_line:
             attached = self.adjacent_numbers(unit_start, unit_end) - excluded_numbers
         preceding = {i for i in attached if self.numbers[i].end <= unit_start}

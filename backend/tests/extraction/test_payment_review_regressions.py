@@ -1008,3 +1008,39 @@ def test_currency_literal_boundary_is_idempotent_and_does_not_absorb_other_punct
     assert span == (0, canonical_end)
     assert indexed.currency_unit_span(*span) == span
     assert indexed.currency_attachment_span(0, quoted_end) == span
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').compact_currency_donor_cases(), ids=lambda c: c['id'])
+def test_compact_currency_binding_survives_independent_quantity_declarations(case):
+    if case['expected']:
+        check(case['source'], case['prepared']['payment'])
+    else:
+        with pytest.raises(ValueError):
+            check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert {key: result[key] for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency')
+        if key in result} == case['expected']
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == case.get('expected_attempts', 1)
+    expected_state = 'succeeded' if case['expected'] else 'failed'
+    assert all(row['state'] == expected_state for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', [c for c in __import__('payment_final_cases').compact_currency_donor_cases()
+    if '-LF-True' in c['id']], ids=lambda c: c['id'])
+def test_compact_currency_borrowing_is_corrected_on_the_second_reply(case):
+    corrected = {**case['prepared'], 'payment': proof_payment(
+        case['source'], '500', ['500'], currency=None, currency_tokens=())}
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(prepared), 100, 40, None, None)
+        for prepared in (case['prepared'], corrected)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['fixedBudget'] == 500
+    assert 'budgetCurrency' not in result
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']

@@ -419,3 +419,23 @@ def currency_ownership_rejection_cases():
     payment['proof']['independentQuantities'] = [dict(text='900 words', occurrence=0)]
     add('owner-no-invented-attachment-after-exclusion', source, payment)
     return rows
+
+
+def compact_currency_donor_cases():
+    """Independent quantities cannot detach a literal monetary prefix."""
+    rows = []
+    for code, symbol in (('EUR', '€'), ('USD', '$'), ('RUB', '₽')):
+        for layout, newline in (('LF', '\n'), ('CRLF', '\r\n'), ('CR', '\r')):
+            source = 'Fixed budget: 500' + newline + symbol + '900 spent on the prototype.'
+            for declared in (False, True):
+                payment = proof_payment(source, '500', ['500'], currency=code, currency_tokens=(symbol,))
+                if declared:
+                    payment['proof']['independentQuantities'] = [dict(text='900 spent', occurrence=0)]
+                rows.append(dict(id=f'compact-currency-donor-{code}-{layout}-{declared}', source=source,
+                    expected={}, expected_attempts=2,
+                    prepared=dict(title='Implement project', skills=[], payment=payment)))
+            payment = proof_payment(source, '500', ['500'], currency=None, currency_tokens=())
+            rows.append(dict(id=f'compact-currency-donor-{code}-{layout}-correct', source=source,
+                expected=dict(fixedBudget=500),
+                prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

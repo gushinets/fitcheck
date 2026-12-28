@@ -171,3 +171,9 @@ def test_structured_currency_ownership_gate(profile_http, monkeypatch, ai_extrac
     if len(case['source']) < 30:
         case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').compact_currency_donor_cases(), ids=lambda c: c['id'])
+def test_compact_currency_binding(profile_http, monkeypatch, ai_extraction, mode, case):
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
