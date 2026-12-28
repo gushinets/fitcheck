@@ -727,3 +727,47 @@ def test_reserved_dollar_denomination_is_required_regardless_of_following_prose(
     payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
     with pytest.raises(ValueError):
         check(source, payment)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').parenthesized_cad_cases(), ids=lambda c: c['id'])
+def test_parenthesized_cad_cannot_publish_usd(case):
+    with pytest.raises(ValueError):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['title'] == case['prepared']['title']
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').parenthesized_cad_cases(), ids=lambda c: c['id'])
+def test_parenthesized_cad_retries_and_accepts_corrected_no_payment(case):
+    corrected = {**case['prepared'], 'payment': None}
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (
+        case['prepared'], corrected)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize(('expression', 'numbers', 'maximum'), [
+    ('$500', ['500'], None), ('$500–800', ['500', '800'], 800),
+])
+def test_parenthesized_supported_currency_keeps_a_complete_correct_proof(expression, numbers, maximum):
+    source = 'Fixed budget: ' + expression + ' (USD)'
+    payment = proof_payment(source, expression, numbers, maximum=maximum, currency_tokens=('$', 'USD'))
+    check(source, payment)
+
+
+def test_parenthesized_currency_cannot_be_borrowed_from_another_amount():
+    source = 'Client spend: 900 (USD). Fixed budget: 500.'
+    payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
+    with pytest.raises(ValueError):
+        check(source, payment)

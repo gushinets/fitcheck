@@ -234,3 +234,17 @@ def forged_cad_non_currency_cases():
             expected={}, expected_attempts=2,
             prepared=dict(title='Implement project', skills=[], payment=payment)))
     return rows
+
+
+def parenthesized_cad_cases():
+    """The two reported currency-code enclosures, quoted incorrectly as USD."""
+    rows = []
+    for expression, numbers, maximum in (
+        ('$500', ['500'], None), ('$500–800', ['500', '800'], 800),
+    ):
+        source = 'Fixed budget: ' + expression + ' (CAD)'
+        payment = proof_payment(source, expression, numbers, maximum=maximum)
+        rows.append(dict(id='review-parenthesized-cad-' + str(maximum), source=source,
+            expected={}, expected_attempts=2,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

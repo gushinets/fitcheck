@@ -567,6 +567,19 @@ class SourceNumbers:
                 result.add(before)
         return result
 
+    def currency_attachment_span(self, start, end):
+        """Use a complete parenthesized denomination for literal ownership."""
+        left, right = start, end
+        while left and self.source[left - 1].isspace():
+            left -= 1
+        if self.source[right:right + 1] == "." and not self.source[right + 1:right + 2].isdigit():
+            right += 1  # A quoted word may omit its terminal period.
+        while right < len(self.source) and self.source[right].isspace():
+            right += 1
+        if left and self.source[left - 1] == "(" and self.source[right:right + 1] == ")":
+            return left - 1, right + 1
+        return start, end
+
     def currency_token(self, start, end, selected):
         whole_words(
             self.source,
@@ -605,7 +618,8 @@ class SourceNumbers:
                         "Cite the complete qualified currency unit, not its dollar fragment"
                     )
         # Do not borrow the currency attached to another independent number.
-        attached = self.adjacent_numbers(start, end)
+        unit_start, unit_end = self.currency_attachment_span(start, end)
+        attached = self.adjacent_numbers(unit_start, unit_end)
         if attached and not attached.intersection(selected):
             raise ValueError(
                 "Currency evidence belongs to a different numeric expression"
@@ -666,9 +680,13 @@ class SourceNumbers:
             inside = start <= token.start and token.end <= end
             # A currency unit on another line may be a requirement/label; only
             # explicit model evidence assigns its ownership across that line.
+            unit_start, unit_end = (
+                self.currency_attachment_span(token.start, token.end)
+                if currency_unit else (token.start, token.end)
+            )
             attached = self.adjacent_numbers(
-                token.start,
-                token.end,
+                unit_start,
+                unit_end,
                 same_line=currency_unit and not inside,
             )
             if multiplier:

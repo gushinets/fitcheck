@@ -124,3 +124,10 @@ def test_technology_list_non_currency_role(profile_http, monkeypatch, ai_extract
 def test_forged_cad_role_cannot_publish_usd(profile_http, monkeypatch, ai_extraction, mode, case):
     case = {**case, 'source': 'Implement the project. ' + case['source']}
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').parenthesized_cad_cases(), ids=lambda c: c['id'])
+def test_parenthesized_cad_cannot_publish_usd(profile_http, monkeypatch, ai_extraction, mode, case):
+    case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
