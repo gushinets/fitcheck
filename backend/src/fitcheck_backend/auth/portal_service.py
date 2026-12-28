@@ -291,17 +291,17 @@ class PortalSessions:
             self._end(session.id, revoked=True)
             raise AuthError("portal_revoked", revoked_account_id=user.id) from None
         except PortalUnavailable as error:
-            raise AuthError("service_unavailable", retry_after=error.retry_after) from None
+            raise AuthError("service_unavailable", retry_after=error.retry_after, logout_account_id=user.id) from None
         if verified.scope != scope or verified.user_id != mapping.portal_user_id:
-            raise AuthError("service_unavailable")
+            raise AuthError("service_unavailable", logout_account_id=user.id)
         revision = verified.consumer_policy_revision
         if not self.observe_revision(scope, mapping.portal_user_id, revision):
-            raise AuthError("service_unavailable")
+            raise AuthError("service_unavailable", logout_account_id=user.id)
         with unit_of_work(self.engine) as db:
             floor = db.get(PortalPolicyFloor, _scope_key(scope, mapping.portal_user_id), with_for_update=True)
             current = db.get(AuthSession, session.id, with_for_update=True)
             if floor.revision > revision:
-                raise AuthError("service_unavailable")
+                raise AuthError("service_unavailable", logout_account_id=user.id)
             if current is None or current.revoked_at is not None:
                 raise AuthError("portal_revoked", revoked_account_id=user.id)
             deadline = min(current.expires_at, verified.valid_until, credential.hard_deadline)

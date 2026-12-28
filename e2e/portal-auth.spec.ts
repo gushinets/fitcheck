@@ -166,10 +166,16 @@ test("initial Portal outage still allows local sign-out", async ({ page }) => {
   await page.goto("/")
   await portalSignIn(page, "initial-outage-logout")
   const session = await page.request.get("/api/backend/v1/auth/session")
-  const { csrfToken } = await session.json()
+  const { csrfToken, user } = await session.json()
+  const accountKey = "fitcheck.pending-analysis." + user.id
+  const guestKey = "fitcheck.pending-analysis.guest"
+  await page.evaluate(({ accountKey, guestKey }) => {
+    localStorage.setItem(accountKey, "account receipt")
+    localStorage.setItem(guestKey, "guest receipt")
+  }, { accountKey, guestKey })
   const digest = createHash("sha256").update(csrfToken).digest("hex")
   await page.route("**/api/backend/v1/auth/session", route => route.fulfill({
-    status: 503, json: { error: { code: "service_unavailable", message: "Unavailable", details: [{ code: "logout_session_digest", location: [digest] }] } },
+    status: 503, json: { error: { code: "service_unavailable", message: "Unavailable", details: [{ code: "logout_session_digest", location: [digest, user.id] }] } },
   }))
   await page.reload()
   const signOut = page.getByRole("button", { name: "Sign out", exact: true })
@@ -178,6 +184,9 @@ test("initial Portal outage still allows local sign-out", async ({ page }) => {
   await expect.poll(async () => (await page.request.get("/api/backend/v1/auth/session")).status()).toBe(401)
   await expect(signOut).toHaveCount(0)
   await expect(page.getByRole("button", { name: "Try without an account" })).toBeVisible()
+  const receipts = await page.evaluate(({ accountKey, guestKey }) =>
+    [localStorage.getItem(accountKey), localStorage.getItem(guestKey)], { accountKey, guestKey })
+  expect(receipts).toEqual([null, "guest receipt"])
 })
 
 

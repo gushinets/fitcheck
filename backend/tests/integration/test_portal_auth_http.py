@@ -208,6 +208,7 @@ def test_late_first_start_does_not_invalidate_newer_exchange(website):
 def test_logout_proof_is_local_during_portal_cooldown(website):
     client, portal = website
     assert exchange(client, start(client)).status_code == 200
+    owner = client.get("/v1/auth/session").json()["user"]["id"]
     portal.failure = lambda: PortalUnavailable(retry_after=12)
     from hashlib import sha256
 
@@ -215,7 +216,7 @@ def test_logout_proof_is_local_during_portal_cooldown(website):
     protected = client.get("/v1/auth/session")
     assert protected.status_code == 503
     assert protected.json()["error"]["details"] == [{
-        "code": "logout_session_digest", "location": [sha256(csrf.encode()).hexdigest()],
+        "code": "logout_session_digest", "location": [sha256(csrf.encode()).hexdigest(), owner],
     }]
     assert protected.headers["retry-after"] == "12"
     inspections = portal.inspections

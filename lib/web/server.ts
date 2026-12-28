@@ -40,8 +40,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   let locale: Locale = "en"
   let generation = 0
   let pendingGeneration = 0
-  let outageLogoutDigest: string | undefined
-  let pendingLogout: { key: string; proof: string | null; digest?: string } | null = null
+  let outageLogout: { key?: string; digest?: string } | undefined
+  let pendingLogout: { key?: string; proof: string | null; digest?: string } | null = null
   const delay = config.delay ?? (() => new Promise<void>(resolve => setTimeout(resolve, 1500)))
   async function request<T>(path: string, schema: z.ZodType<T>, method = "GET", body?: unknown, extra?: Record<string, string>) {
     const started = generation
@@ -64,13 +64,13 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     try { return Boolean(pendingLogout || guestStorage()?.getItem(LOGOUT_PENDING)) }
     catch { return Boolean(pendingLogout) }
   }
-  function markLogout(attempt: { key: string; digest?: string } | null) {
+  function markLogout(attempt: { key?: string; digest?: string } | null) {
     try {
       if (attempt === null) guestStorage()?.removeItem(LOGOUT_PENDING)
       else guestStorage()?.setItem(LOGOUT_PENDING, JSON.stringify({ key: attempt.key, digest: attempt.digest }))
     } catch { /* The in-memory retry remains active. */ }
   }
-  const logoutMarker = z.object({ key: z.string(), digest: z.string().optional() })
+  const logoutMarker = z.object({ key: z.string().optional(), digest: z.string().optional() })
   const localLogoutProof = () => request("v1/auth/csrf?logout=true", s.csrfSchema)
   async function logoutDigest(proof: string) {
     if (!crypto.subtle) return undefined
@@ -213,17 +213,22 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
             const owner = z.uuid().safeParse(sessionDetail(error, "revoked_account"))
             if (owner.success) write(`${PENDING_ANALYSIS}${owner.data}`, null)
           }
-          outageLogoutDigest = undefined
+          outageLogout = undefined
           reset()
           return empty()
         }
         if (error instanceof BackendApiError && error.status === 503) {
-          const digest = z.string().regex(/^[0-9a-f]{64}$/).safeParse(sessionDetail(error, "logout_session_digest"))
-          outageLogoutDigest = digest.success ? digest.data : undefined
+          const [fingerprint, accountId] = error.details.find(detail => detail.code === "logout_session_digest")?.location ?? []
+          const digest = z.string().regex(/^[0-9a-f]{64}$/).safeParse(fingerprint)
+          const account = z.uuid().safeParse(accountId)
+          outageLogout = {
+            key: account.success ? PENDING_ANALYSIS + account.data : undefined,
+            digest: digest.success ? digest.data : undefined,
+          }
         }
         throw error
       }
-      outageLogoutDigest = undefined
+      outageLogout = undefined
       if (started !== generation) throw new WebsiteServerError("session_changed")
       setSession(session)
       started = generation
@@ -253,7 +258,8 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
         try {
           marker = logoutMarker.parse(JSON.parse(guestStorage()?.getItem(LOGOUT_PENDING) ?? "null"))
         } catch { /* No recoverable marker from this tab. */ }
-        pendingLogout = { key: marker?.key ?? pendingKey(), proof: csrf, digest: marker ? marker.digest : outageLogoutDigest }
+        const context = marker ?? (user || !outageLogout ? { key: pendingKey() } : outageLogout)
+        pendingLogout = { ...context, proof: csrf }
         const attempt = pendingLogout
         reset()
         if (!marker && attempt.proof) attempt.digest = await logoutDigest(attempt.proof)
@@ -272,13 +278,15 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
         const { csrfToken } = await localLogoutProof()
         if (await logoutDigest(csrfToken) === attempt.digest) await logout(csrfToken)
       }
-      outageLogoutDigest = undefined
-      write(attempt.key, null)
+      outageLogout = undefined
+      if (attempt.key) write(attempt.key, null)
       pendingLogout = null
       markLogout(null)
-      demoReceipt(null)
-      guestStorage()?.removeItem("fitcheck.guest-csrf")
-      guestStorage()?.removeItem("fitcheck.claim-key")
+      if (attempt.key === PENDING_ANALYSIS + "guest") {
+        demoReceipt(null)
+        guestStorage()?.removeItem("fitcheck.guest-csrf")
+        guestStorage()?.removeItem("fitcheck.claim-key")
+      }
       write("fitcheck.auth-change", crypto.randomUUID())
     },
     async saveLocale(_id, value) { await request("v1/preferences", s.preferencesSchema, "PUT", { locale: value }); locale = value },
@@ -316,7 +324,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     repository, api,
     startPortalSignIn,
     logoutNeedsRetry,
-    hasOutageLogoutTarget: () => Boolean(outageLogoutDigest || user && csrf),
+    hasOutageLogoutTarget: () => Boolean(outageLogout?.digest || user && csrf),
     invalidateSession() { reset() },
     authConfig: () => client.request("v1/auth/config", {
       validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),

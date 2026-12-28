@@ -56,7 +56,7 @@ def account_session(request: Request):
         try:
             issued = runtime.portal_sessions.resolve(cookie, runtime.portal)
         except AuthError as error:
-            if error.code == "service_unavailable" and request.url.path == "/v1/auth/session":
+            if error.logout_account_id is not None and request.url.path == "/v1/auth/session":
                 error.logout_digest = runtime.crypto.digest(runtime.crypto.session_csrf(cookie))
             raise
         request.state.portal_session = issued
@@ -115,6 +115,15 @@ from ..guests.sessions import guest_cookie_name
 
 
 def resolve_identity(request: Request, mode: Literal['account','guest'] | None = None):
+    return _resolve_identity(request, mode)
+
+
+def resolve_job_reader(request: Request, mode: Literal['account','guest'] | None = None):
+    # Polling an admitted job is independent of whether new guests are allowed.
+    return _resolve_identity(request, mode, allow_existing_guest=True)
+
+
+def _resolve_identity(request: Request, mode: Literal['account','guest'] | None, *, allow_existing_guest=False):
     runtime=required_runtime(request)
     if mode is None:
         mode = 'account' if (
@@ -124,7 +133,7 @@ def resolve_identity(request: Request, mode: Literal['account','guest'] | None =
     if request.headers.getlist('authorization'):
         raise AuthError('forbidden' if request.cookies else 'unauthenticated')
     if mode=='guest':
-        if not runtime.settings.guest_enabled:
+        if not runtime.settings.guest_enabled and not allow_existing_guest:
             raise AuthError('forbidden')
         identity = runtime.guests.resolve(request.cookies.get(guest_cookie_name(runtime.settings)))
         request.state.owner_ref = runtime.crypto.subject_digest('log-owner', str(identity.owner_id))[:24]

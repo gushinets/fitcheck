@@ -446,3 +446,31 @@ it.each([false, true])("outage logout retry checks the original session (replace
   expect(h.calls.filter(call => call.path === "v1/auth/logout").map(call => call.headers.get("x-csrf-token")))
     .toEqual(replacement ? [] : ["csrf-a"])
 })
+
+
+it.each([false, true])("startup outage logout clears only the identified account's pending analysis (retry=%s)", async retry => {
+  const h = harness()
+  const server = h.server()
+  const owner = "42000000-0000-4000-8000-000000000001"
+  const accountKey = "fitcheck.pending-analysis." + owner
+  const guestKey = "fitcheck.pending-analysis.guest"
+  localStorage.setItem(accountKey, "account receipt")
+  localStorage.setItem(guestKey, "guest receipt")
+  sessionStorage.setItem("fitcheck.demo-result", JSON.stringify({ jobId: "demo" }))
+  const digest = createHash("sha256").update("csrf-a").digest("hex")
+  h.overrides.set("v1/auth/session", () => error(503, "service_unavailable", [
+    { code: "logout_session_digest", location: [digest, owner] },
+  ]))
+  h.overrides.set("v1/auth/csrf?logout=true", () => Response.json({ csrfToken: "csrf-a" }))
+  await expect(server.repository.loadSnapshot()).rejects.toMatchObject({ status: 503 })
+  if (retry) {
+    h.overrides.set("v1/auth/logout", () => error(503, "service_unavailable"))
+    await expect(server.repository.signOut()).rejects.toMatchObject({ status: 503 })
+    expect(localStorage.getItem(accountKey)).toBe("account receipt")
+    h.overrides.delete("v1/auth/logout")
+  }
+  await (retry ? h.server() : server).repository.signOut()
+  expect(localStorage.getItem(accountKey)).toBeNull()
+  expect(localStorage.getItem(guestKey)).toBe("guest receipt")
+  expect(sessionStorage.getItem("fitcheck.demo-result")).toBe(JSON.stringify({ jobId: "demo" }))
+})

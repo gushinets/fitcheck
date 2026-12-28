@@ -76,8 +76,9 @@ def install_error_handlers(app: FastAPI) -> None:
         if request.url.path == '/v1/auth/session':
             if exc.revoked_account_id is not None:
                 details.append(ErrorDetail(location=[str(exc.revoked_account_id)], code='revoked_account'))
-            if exc.logout_digest is not None:
-                details.append(ErrorDetail(location=[exc.logout_digest], code='logout_session_digest'))
+            if exc.logout_digest is not None and exc.logout_account_id is not None:
+                details.append(ErrorDetail(location=[exc.logout_digest, str(exc.logout_account_id)],
+                                           code='logout_session_digest'))
         return error_response(exc.status, exc.code, exc.code.replace('_', ' ').capitalize(),
                               request.state.request_id, details=details, headers=headers)
 

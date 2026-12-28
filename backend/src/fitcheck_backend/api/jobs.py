@@ -8,7 +8,7 @@ from ..contracts.openapi import ERRORS,SECURITY
 from ..jobs.errors import JobError
 from ..metrics.identity import record_visitor_milestone, visitor_context
 from .errors import ErrorEnvelope
-from .dependencies import required_runtime,verified_principal,validate_account_mutation,client_ip,resolve_identity,validate_identity_mutation
+from .dependencies import required_runtime,verified_principal,validate_account_mutation,client_ip,resolve_identity,resolve_job_reader,validate_identity_mutation
 
 router = APIRouter(dependencies=[Depends(required_runtime)],
     responses={status:{'model':ErrorEnvelope,'description':code} for status,code in ERRORS.items()})
@@ -72,5 +72,5 @@ def start_suggestions(request: Request,body: SkillSuggestionStart,principal=Depe
 
 
 @router.get('/v1/jobs/{jobId}',response_model=JobState,operation_id='getJob',openapi_extra=metadata(access='identity'))
-def get_job(request: Request,job_id: Annotated[UUID,Path(alias='jobId')],principal=Depends(resolve_identity)):
+def get_job(request: Request,job_id: Annotated[UUID,Path(alias='jobId')],principal=Depends(resolve_job_reader)):
     return required_runtime(request).job_status.get(owner_id=principal.owner_id,job_id=job_id,identity=principal)
