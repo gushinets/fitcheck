@@ -21,7 +21,8 @@ from ..storage.calibration_repository import get_calibration
 from .envelope import AnalysisEnvelopeV2, SuggestionsEnvelopeV2, FrozenLimits, execution_versions
 from .types import AdmissionResult
 from .errors import JobError
-from ..metrics.lifecycle import append_domain_event, job_key
+from ..metrics.identity_proof import VisitorContext
+from ..metrics.lifecycle import append_domain_event, append_guest_analysis_admitted, job_key
 from ..extraction.competition import with_competition
 
 
@@ -35,8 +36,9 @@ class JobAdmission:
         self.clock=clock
 
     def start_analysis(self, *, owner_id: UUID | None = None, identity=None, request: AccountAnalysisStart | GuestAnalysisStart,
-            idempotency_key: str, client_ip: str) -> AdmissionResult:
-        return self._start(identity.owner_id if identity else owner_id, 'analysis', request, idempotency_key, client_ip,identity=identity)
+            idempotency_key: str, client_ip: str, visitor: VisitorContext | None = None) -> AdmissionResult:
+        return self._start(identity.owner_id if identity else owner_id, 'analysis', request, idempotency_key, client_ip,
+                           identity=identity, visitor=visitor)
 
     def start_suggestions(self, *, owner_id: UUID | None = None, identity=None, request: SkillSuggestionStart,
             idempotency_key: str, client_ip: str) -> AdmissionResult:
@@ -47,10 +49,12 @@ class JobAdmission:
         return self._start(principal.owner_id, 'analysis', None, idempotency_key, client_ip,
             analysis_id=analysis_id, principal=principal, clock=clock)
 
-    def _start(self, owner_id, kind, request, key, ip, *, analysis_id=None, principal=None, clock=None, identity=None):
+    def _start(self, owner_id, kind, request, key, ip, *, analysis_id=None, principal=None, clock=None, identity=None, visitor=None):
         if not isinstance(key, str) or not 1 <= len(key) <= 200:
             raise JobError('invalid_request')
         mode=identity.mode if identity else 'account'
+        if mode != 'guest' or self.metrics_environment is None:
+            visitor = None
         if kind=='analysis' and request is not None and request.mode!=mode:raise JobError('forbidden')
         dto = (GuestAnalysisStart if mode=='guest' else AccountAnalysisStart) if kind == 'analysis' else SkillSuggestionStart
         try:
@@ -62,6 +66,10 @@ class JobAdmission:
             with unit_of_work(self.engine) as s:
                 s.execute(text("SET LOCAL statement_timeout='5s'"))
                 s.execute(text("SET LOCAL lock_timeout='3s'"))
+                if visitor is not None:
+                    # Match the metrics collector's visitor-before-owner lock order.
+                    from ..metrics.identity import lock_visitor
+                    lock_visitor(s, self.metrics_environment, visitor.visitor_id)
                 owner = s.scalar(select(Owner).where(Owner.id == owner_id).with_for_update())
                 if owner is None or owner.kind != ('guest' if mode=='guest' else 'user'):
                     raise JobError('forbidden')
@@ -151,6 +159,8 @@ class JobAdmission:
                 append_domain_event(s, name="job_admitted", owner_id=job.owner_id,
                     domain_key=job_key(job.id,"admitted"), occurred_at=job.created_at,
                     properties={"jobType":job.type}, environment=self.metrics_environment)
+                if visitor is not None:
+                    append_guest_analysis_admitted(s, job, visitor, self.metrics_environment)
                 return AdmissionResult(job.id, job.type, job.status)
         except (SQLAlchemyError, ValidationError, ValueError):
             raise JobError('service_unavailable') from None

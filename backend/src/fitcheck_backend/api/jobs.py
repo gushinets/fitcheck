@@ -51,11 +51,12 @@ def admitted(value):
 def start_analysis(request: Request,body: AnalysisStart,key=Depends(idempotency)):
     principal=resolve_identity(request,mode=body.root.mode)
     mutation(request,principal)
+    visitor = visitor_context(request) if principal.mode == 'guest' else None
     value = required_runtime(request).jobs.start_analysis(identity=principal,
-        request=body.root,idempotency_key=key,client_ip=client_ip(request))
+        request=body.root,idempotency_key=key,client_ip=client_ip(request),visitor=visitor)
     log_admission(request,value.job_id)
     if principal.mode == 'guest':
-        record_visitor_milestone(request, visitor_context(request), 'guest_started', body.root.locale)
+        record_visitor_milestone(request, visitor, 'guest_started', body.root.locale)
     return admitted(value)
 
 

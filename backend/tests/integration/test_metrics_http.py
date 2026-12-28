@@ -282,6 +282,14 @@ def test_first_entry_variant_survives_older_rows_without_a_variant(metrics, engi
     assert second['entryVariant'] == third['entryVariant'] == 'guest_first'
 
 
+def test_guest_analysis_admission_cannot_be_submitted_via_metrics_bridge(metrics, engine):
+    client, _, _ = metrics
+    payload = event(name="guest_analysis_admitted", operationId=str(uuid4()))
+    for source in ("website_client", "website_server"):
+        assert send(client, [payload], source).status_code == 400
+    assert count(engine) == 0
+
+
 @pytest.mark.parametrize("name", ["guest_started", "registration_handoff"])
 def test_accepted_milestones_require_the_backend_operation_path(metrics, engine, name):
     from sqlalchemy import update

@@ -19,4 +19,6 @@ The entry cohort follows the earliest submitted page view carrying a variant. Re
 
 The API records Portal handoff after a successful authorization start and guest start after accepting a skill-suggestion or analysis job or completing a vacancy extraction. Both observations require an accepted server operation and signed website visitor proof. Browser telemetry cannot submit these milestones. Each counts once per visitor per environment.
 
-The entry screen offers local sign-out when the initial Portal check or startup account data is unavailable. A failed logout retry uses the original session fingerprint. A definitive revocation on reload discards analysis intents for the revoked account only. Expiry preserves them for reauthentication.
+The entry screen offers local sign-out when the initial Portal check or startup account data is unavailable. A failed logout retry uses the original session fingerprint. A definitive revocation on reload discards analysis intents for the revoked account only. FitCheck clears revoked delegated credentials immediately and retains the local browser binding until expiry or replacement so a reload can still recognize the revoked account. Expiry preserves them for reauthentication.
+
+The demo funnel counts the first usable result from guest analyses linked at original admission using signed visitor proof. Admission and the association commit together. The report uses server publication evidence and keeps this step separate from browser-observed result views. Replaying a job does not change its visitor.

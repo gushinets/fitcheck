@@ -464,3 +464,60 @@ def test_guest_analysis_and_extraction_record_admission_without_browser_delivery
     with unit_of_work(a.engine) as db:
         fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'guest_started')).one()
         assert (fact.subject_id, fact.properties, fact.source) == (visitor, properties, 'website_server')
+
+
+def test_published_guest_result_counts_without_browser_analysis_events(identity_http):
+    from test_profile_http import DATA
+    from test_guest_sessions_http import guest
+    from fitcheck_backend.analysis.service import AnalysisResult
+    from fitcheck_backend.contracts.domain import FitAnalysis
+    from fitcheck_backend.contracts.resources import AnalysisSnapshot
+    from fitcheck_backend.jobs.envelope import decode_envelope
+    from fitcheck_backend.metrics.report import MetricReportService
+    from fitcheck_backend.metrics.report_types import ReportOptions
+    from fitcheck_backend.storage.job_publication import JobPublication
+    from fitcheck_backend.storage.job_queue import JobQueue
+    from fitcheck_backend.storage.metrics import MetricDemoLink
+
+    a, client, runtime = identity_http
+    runtime.settings.jobs_enabled = True
+    visitor = uuid4()
+    entered = a.clock()
+    response = client.post('/internal/metrics/events', headers={'X-FitCheck-Metrics-Key': KEY}, json={
+        'source': 'website_client',
+        'events': [{'eventId': str(uuid4()), 'name': 'page_viewed', 'subjectId': str(visitor),
+                    'occurredAt': entered.isoformat(), 'properties': {'entryVariant': 'guest_first'}}],
+    })
+    assert response.status_code == 200
+    value, _ = guest(client)
+    path = '/v1/analysis-jobs'
+    body = {'mode': 'guest', 'profile': DATA['profile'], 'vacancy': DATA['vacancy'], 'locale': 'en'}
+    headers = {'Origin': WEB, 'X-CSRF-Token': value['csrfToken'], 'Idempotency-Key': 'first-demo'}
+    for submitting_visitor in (visitor, uuid4()):
+        admitted = client.post(path, json=body, headers=headers | {
+            'X-FitCheck-Visitor-Proof': assertion(a, submitting_visitor, path),
+        })
+        assert admitted.status_code == 202
+
+    with unit_of_work(a.engine) as db:
+        link = db.scalars(select(MetricDemoLink)).one()
+        assert (link.visitor_id, str(link.job_id), link.result_id) == (visitor, admitted.json()['jobId'], None)
+
+    end = entered + timedelta(days=8)
+    options = ReportOptions(start=entered, end=end, environment='test', population='visitor')
+    reports = MetricReportService(a.engine, backend_database_environment='test', clock=lambda: end)
+
+    def usable_results():
+        row, = [row for row in reports.build(options).rows
+                if row.metric == 'funnel' and row.dimensions.get('step') == 'first_usable_result']
+        return row.numerator, row.denominator
+
+    assert usable_results() == (0, 1)
+    lease = JobQueue(a.engine).claim()
+    envelope = decode_envelope('analysis', lease.input)
+    snapshot = AnalysisSnapshot(profileRevision=envelope.profile_revision, profile=envelope.profile,
+        vacancy=envelope.vacancy, locale=envelope.locale, promptVersion=envelope.versions.prompt_version,
+        schemaVersion=envelope.versions.schema_version, policyVersion=envelope.versions.policy_version)
+    assert JobPublication(a.engine).succeed_analysis(
+        lease, AnalysisResult(FitAnalysis.model_validate(DATA['analysis']), snapshot))
+    assert usable_results() == (1, 1)
