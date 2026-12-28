@@ -44,6 +44,7 @@ export class WebApiError extends Error {
 
 export interface WebsiteApi {
   extractVacancy(url: string): Promise<VacancyDraft>
+  extractVacancyText(text: string): Promise<VacancyDraft>
   analyzeVacancy(request: AnalysisRequest): Promise<FitAnalysis>
   analyzeVacancyWithContext?(request: AnalysisRequest): Promise<{ analysis: FitAnalysis; operationId?: string; entry?: import("./types").WebHistoryEntry }>
   suggestSkills(request: SkillSuggestionRequest): Promise<string[]>
@@ -117,6 +118,8 @@ export async function suggestSkills(
 
 export const websiteApi: WebsiteApi = {
   extractVacancy,
+  // Legacy local repositories have no authenticated provider access.
+  extractVacancyText: async () => { throw new WebApiError("server_not_configured") },
   analyzeVacancy,
   analyzeVacancyWithContext,
   suggestSkills,

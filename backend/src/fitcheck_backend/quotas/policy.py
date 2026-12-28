@@ -23,6 +23,9 @@ class QuotaPolicy:
     suggestions_tokens: int
     analysis_usd: Decimal
     suggestions_usd: Decimal
+    extraction_calls: int
+    extraction_tokens: int
+    extraction_usd: Decimal
     guest_usd: Decimal
     account_daily_usd: Decimal | None
     deployment_daily_usd: Decimal | None
@@ -33,7 +36,8 @@ class QuotaPolicy:
             OperationLimits(s.account_analysis_daily_limit,s.account_suggestions_daily_limit,s.account_extraction_daily_limit,s.account_max_active_jobs),
             s.guest_ttl_seconds,s.guest_create_hourly_limit,s.guest_create_daily_limit,
             s.budget_analysis_calls,s.budget_suggestions_calls,s.budget_analysis_tokens,s.budget_suggestions_tokens,
-            s.budget_analysis_usd,s.budget_suggestions_usd,s.budget_guest_usd,s.budget_account_daily_usd,s.budget_deployment_daily_usd)
+            s.budget_analysis_usd,s.budget_suggestions_usd,
+            s.budget_extraction_calls,s.budget_extraction_tokens,s.budget_extraction_usd,s.budget_guest_usd,s.budget_account_daily_usd,s.budget_deployment_daily_usd)
 
     def limits(self, mode):
         if mode not in {'guest','account'}:

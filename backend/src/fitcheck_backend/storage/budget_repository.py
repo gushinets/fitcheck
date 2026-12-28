@@ -1,9 +1,21 @@
-from datetime import UTC,timedelta
+from datetime import UTC, timedelta
 from decimal import Decimal
-from sqlalchemy import select,func
+
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
-from .models import Owner,Guest,Job,ProviderCall,BudgetWindow,CallReservation,GuestSessionRow,AuthSession,User
+
 from ..quotas.errors import QuotaError
+from .models import (
+    AuthSession,
+    BudgetWindow,
+    CallReservation,
+    Guest,
+    GuestSessionRow,
+    Job,
+    Owner,
+    ProviderCall,
+    User,
+)
 
 
 class BudgetWindowChanged(Exception):
@@ -45,21 +57,33 @@ class BudgetRepository:
             if attempt.execution_token is not None and (job.status!='running' or job.lease_token!=attempt.execution_token or job.lease_expires_at is None or job.lease_expires_at<=now):
                 raise ValueError('Invalid execution lease')
         start=now.astimezone(UTC).replace(hour=0,minute=0,second=0,microsecond=0);end=start+timedelta(days=1)
-        kind='suggestions' if attempt.operation=='skill_suggestions' else 'analysis'
+        kind = {'skill_suggestions': 'suggestions', 'extraction.text': 'extraction'}.get(attempt.operation, 'analysis')
         limits=(job.input or {}).get('limits',{}) if job else {}
         # v1 jobs have no frozen limits: safe defaults are snapshotted on first send.
         calls=limits.get('calls',getattr(policy,kind+'_calls'))
         tokens=limits.get('tokens',getattr(policy,kind+'_tokens'))
         usd=Decimal(str(limits.get('usd',getattr(policy,kind+'_usd'))))
+        extraction_operation=job is None and attempt.operation=='extraction.text'
+        operation_start=start
+        if extraction_operation:
+            # The owner lock serializes first admission and all retries. Read
+            # the existing operation identity without taking window locks out
+            # of order; deployment/account descriptors still use today's UTC.
+            existing_start=self.s.scalar(select(BudgetWindow.window_start).where(
+                BudgetWindow.scope=='job',BudgetWindow.scope_key==str(attempt.operation_id),
+                BudgetWindow.owner_id==owner.id).order_by(BudgetWindow.window_start).limit(1))
+            if existing_start is not None:operation_start=existing_start
         descriptors=[('deployment','daily',start,end,None,2147483647,2147483647,policy.deployment_daily_usd),
             ('owner',str(owner.id),guest.created_at if guest else start,guest.expires_at if guest else end,owner.id,2147483647,2147483647,policy.guest_usd if guest else policy.account_daily_usd),
-            ('job',str(job.id if job else attempt.operation_id),job.created_at if job else start,
+            ('job',str(job.id if job else attempt.operation_id),job.created_at if job else operation_start,
              job.created_at+timedelta(days=36500) if job else end,owner.id,calls,tokens,usd)]
         windows=[]
         daily_limits={}
         for scope,key,begin,expiry,oid,lc,lt,lu in sorted(descriptors,key=lambda x:(x[0],x[1],x[2])):
             self.s.execute(insert(BudgetWindow).values(scope=scope,scope_key=key,window_start=begin,expires_at=expiry,owner_id=oid,limit_calls=lc,limit_tokens=lt,limit_usd=lu,calls=0,exposure_tokens=0,exposure_usd=0).on_conflict_do_nothing(index_elements=['scope','scope_key','window_start']))
             window=self.s.scalar(select(BudgetWindow).where(BudgetWindow.scope==scope,BudgetWindow.scope_key==key,BudgetWindow.window_start==begin).with_for_update().execution_options(populate_existing=True))
+            if scope=='job' and extraction_operation:
+                window.expires_at=max(window.expires_at,expiry)
             if scope=='deployment' or scope=='owner' and guest is None:
                 daily_limits[window.id]=lu
                 window.limit_usd=None if lu is None else max(lu,window.exposure_usd)
@@ -84,10 +108,14 @@ class BudgetRepository:
         self.s.flush();return row.id
 
     def settle(self,call_id,*,reply,outcome,now):
-        # Caller locks owner/job first, then these windows, then provider row.
+        # Caller locks owner/job first. Unknown outcomes never refund exposure,
+        # so they need only reservation locks, not shared budget-window locks.
+        # Known settlements retain the same window order as admission.
         rows=self.s.scalars(select(CallReservation).where(CallReservation.provider_call_id==call_id)).all()
         ids=[r.window_id for r in rows]
-        windows={w.id:w for w in self.s.scalars(select(BudgetWindow).where(BudgetWindow.id.in_(ids)).order_by(BudgetWindow.scope,BudgetWindow.scope_key,BudgetWindow.window_start).with_for_update().execution_options(populate_existing=True))}
+        windows={}
+        if outcome!='unknown':
+            windows={w.id:w for w in self.s.scalars(select(BudgetWindow).where(BudgetWindow.id.in_(ids)).order_by(BudgetWindow.scope,BudgetWindow.scope_key,BudgetWindow.window_start).with_for_update().execution_options(populate_existing=True))}
         rows=self.s.scalars(select(CallReservation).where(CallReservation.provider_call_id==call_id).with_for_update().execution_options(populate_existing=True)).all()
         for row in rows:
             if row.status!='reserved':continue
