@@ -221,3 +221,16 @@ def non_currency_code_case():
     return dict(id='review-non-currency-php-list', source=source,
         expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency='USD'),
         prepared=dict(title='Build integration', skills=['PHP', 'React', 'TypeScript'], payment=payment))
+
+
+def forged_cad_non_currency_cases():
+    """The two confirmed CAD-to-USD bypasses through a false role declaration."""
+    rows = []
+    for suffix in ('CAD', 'CAD, negotiable.'):
+        source = 'Fixed budget: $500–800 ' + suffix
+        payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+        payment['proof']['nonCurrencyCodes'] = [dict(text='CAD', occurrence=0)]
+        rows.append(dict(id='review-forged-cad-role-' + suffix, source=source,
+            expected={}, expected_attempts=2,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows

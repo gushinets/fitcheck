@@ -253,12 +253,3 @@ def test_ambiguous_quantity_association_is_scored_semantically():
     payment = Payment.model_validate(bad)
     validate_payment(payment, source)
     assert not score(case, public_payment(payment))
-
-
-def test_false_non_currency_role_is_a_semantic_model_error():
-    source = 'Fixed budget: $500–800 CAD, negotiable.'
-    wrong = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
-    wrong['proof']['nonCurrencyCodes'] = [dict(text='CAD', occurrence=0)]
-    payment = Payment.model_validate(wrong)
-    validate_payment(payment, source)
-    assert not score(dict(expected={}), public_payment(payment))

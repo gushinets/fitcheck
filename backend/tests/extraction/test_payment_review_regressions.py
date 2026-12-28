@@ -682,3 +682,48 @@ def test_non_currency_code_links_to_the_complete_monetary_expression(expression,
     payment = proof_payment(source, expression, ['500', '800'], maximum=800, currency_tokens=units)
     payment['proof']['nonCurrencyCodes'] = [dict(text='PHP', occurrence=0)]
     check(source, payment)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').forged_cad_non_currency_cases(), ids=lambda c: c['id'])
+def test_false_cad_role_cannot_publish_usd(case):
+    with pytest.raises(ValueError):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['title'] == case['prepared']['title']
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').forged_cad_non_currency_cases(), ids=lambda c: c['id'])
+def test_false_cad_role_is_corrected_to_no_payment(case):
+    corrected = {**case['prepared'], 'payment': None}
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(value), 100, 40, None, None) for value in (
+        case['prepared'], corrected)]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize('code', ['CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'BRL', 'MXN', 'ARS'])
+def test_reserved_dollar_denomination_cannot_be_waived_by_the_model(code):
+    source = f'Fixed budget: $500–800 {code}, negotiable.'
+    payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+    payment['proof']['nonCurrencyCodes'] = [dict(text=code, occurrence=0)]
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+@pytest.mark.parametrize('code', ['CAD', 'cad', 'Cad'])
+def test_reserved_dollar_denomination_is_required_regardless_of_following_prose(code):
+    source = f'Fixed budget: $500–800 {code} for implementation.'
+    payment = proof_payment(source, '$500–800', ['500', '800'], maximum=800)
+    with pytest.raises(ValueError):
+        check(source, payment)

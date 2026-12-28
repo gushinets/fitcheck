@@ -117,3 +117,10 @@ def test_unscaled_fraction_regression(profile_http, monkeypatch, ai_extraction, 
 def test_technology_list_non_currency_role(profile_http, monkeypatch, ai_extraction, mode):
     from payment_final_cases import non_currency_code_case
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, non_currency_code_case())
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', __import__('payment_final_cases').forged_cad_non_currency_cases(), ids=lambda c: c['id'])
+def test_forged_cad_role_cannot_publish_usd(profile_http, monkeypatch, ai_extraction, mode, case):
+    case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

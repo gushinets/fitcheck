@@ -47,7 +47,11 @@ QUALIFIERS = {
     "SGD",
     "R",
     "BRL",
+    "MXN",
+    "ARS",
 }
+# Reserved denomination codes are data, not a model-overridable word role.
+RESERVED_DOLLAR_CODES = frozenset(QUALIFIERS & ISO_CURRENCY_CODES)
 CONNECTOR = re.compile(r"(?:[-–—]|to|до)", re.I)
 
 
@@ -622,6 +626,8 @@ class SourceNumbers:
             if (token.kind != "word" or code not in ISO_CURRENCY_CODES
                     or normalized_currency(token.text) is not None):
                 raise ValueError("Only unsupported ISO word codes can have a non-currency role")
+            if code in RESERVED_DOLLAR_CODES:
+                raise ValueError("A reserved dollar denomination cannot have a non-currency role")
             gap = self.source[end:a]
             if (a < end or self.nonspace[end] != self.nonspace[a]
                     or "\n" in gap or "\r" in gap):
@@ -640,7 +646,9 @@ class SourceNumbers:
             # do not classify that meaning or inherit a code across lines.
             terminal_code = False
             word = token.text.rstrip(".")
-            if dollar_amount and token.kind == "word" and word.isupper() and word in ISO_CURRENCY_CODES:
+            if dollar_amount and token.kind == "word" and word.upper() in RESERVED_DOLLAR_CODES:
+                terminal_code = True
+            elif dollar_amount and token.kind == "word" and word.isupper() and word in ISO_CURRENCY_CODES:
                 following = self.token_positions[(token.start, token.end)] + 1
                 terminal_code = (
                     token.text.endswith(".")
