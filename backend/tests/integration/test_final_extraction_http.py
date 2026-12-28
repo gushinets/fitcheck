@@ -160,3 +160,14 @@ def test_currency_suffix_before_quantity(profile_http, monkeypatch, ai_extractio
 @pytest.mark.parametrize('case', __import__('payment_final_cases').same_line_currency_prefix_cases(), ids=lambda c: c['id'])
 def test_currency_uses_its_own_line(profile_http, monkeypatch, ai_extraction, mode, case):
     test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)
+
+
+@pytest.mark.parametrize('mode', ['account', 'guest'])
+@pytest.mark.parametrize('case', [
+    *__import__('payment_final_cases').currency_ownership_matrix(),
+    *__import__('payment_final_cases').currency_ownership_rejection_cases(),
+], ids=lambda c: c['id'])
+def test_structured_currency_ownership_gate(profile_http, monkeypatch, ai_extraction, mode, case):
+    if len(case['source']) < 30:
+        case = {**case, 'source': 'Implement the project. ' + case['source']}
+    test_final_draft(profile_http, monkeypatch, ai_extraction, mode, case)

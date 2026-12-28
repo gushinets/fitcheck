@@ -917,3 +917,94 @@ def test_closed_same_line_currency_cannot_be_borrowed_by_the_next_line(newline, 
     payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
     with pytest.raises(ValueError):
         check(source, payment)
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').currency_ownership_matrix(), ids=lambda c: c['id'])
+def test_currency_ownership_matrix_admits_exact_proof_in_one_call(case):
+    check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency'):
+        assert result.get(key) == case['expected'].get(key)
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == 1
+    assert all(row['state'] == 'succeeded' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', __import__('payment_final_cases').currency_ownership_rejection_cases(), ids=lambda c: c['id'])
+def test_currency_ownership_guards_reject_twice_and_preserve_unpaid_draft(case):
+    with pytest.raises(ValueError):
+        check(case['source'], case['prepared']['payment'])
+    policy = extraction_policy()
+    reply = ProviderReply(json.dumps(case['prepared']), 100, 40, None, None)
+    gateway, _, ledger, adapter = components([reply, reply], policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    assert result['description'] == case['source']
+    assert not {'fixedBudget', 'fixedBudgetMax', 'budgetCurrency'} & result.keys()
+    assert len(adapter.calls) == 2
+    assert all(row['state'] == 'failed' for row in ledger.rows.values())
+
+
+@pytest.mark.parametrize('case', [c for c in __import__('payment_final_cases').currency_ownership_matrix()
+    if '-suffix-' in c['id']], ids=lambda c: c['id'])
+def test_cross_line_currency_does_not_ignore_a_count_without_valid_independent_evidence(case):
+    from copy import deepcopy
+    payment = deepcopy(case['prepared']['payment'])
+    payment['proof']['independentQuantities'] = []
+    with pytest.raises(ValueError):
+        check(case['source'], payment)
+
+
+@pytest.mark.parametrize('quote', ['800 EUR', '800k', '800', '800 units', '3 CAD', '3 USD', '3 thousand'])
+def test_independent_declarations_cannot_hide_money_or_scale(quote):
+    source = 'Fixed budget: 500–800 EUR. 3 CAD; 3 USD; 3 thousand; 800k; 800 units.'
+    if quote == '800 units':
+        source = 'Fixed budget: 500–800 units EUR. 3 milestones.'
+    payment = proof_payment(source, '500–800', ['500', '800'], maximum=800,
+        currency='EUR', currency_tokens=('EUR',))
+    payment['proof']['independentQuantities'] = [dict(text=quote, occurrence=0)]
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+def test_independent_quantity_must_not_overlap_cited_period():
+    source = 'Rate: 500–800 USD. 2 hours for the project.'
+    payment = proof_payment(source, '500–800', ['500', '800'], maximum=800,
+        kind='hourly', currency_tokens=('USD',), period_quote='hours')
+    payment['proof']['independentQuantities'] = [dict(text='2 hours', occurrence=0)]
+    with pytest.raises(ValueError):
+        check(source, payment)
+
+
+@pytest.mark.parametrize('case', [c for c in __import__('payment_final_cases').currency_ownership_matrix()
+    if '-suffix-LF-True-True' in c['id']], ids=lambda c: c['id'])
+def test_currency_ownership_accepts_second_reply_with_the_exact_supported_currency(case):
+    from copy import deepcopy
+    wrong = deepcopy(case['prepared'])
+    wrong['payment']['currency'] = None
+    wrong['payment']['proof']['currencies'] = []
+    policy = extraction_policy()
+    replies = [ProviderReply(json.dumps(prepared), 100, 40, None, None)
+        for prepared in (wrong, case['prepared'])]
+    gateway, _, ledger, adapter = components(replies, policy=policy)
+    result = asyncio.run(TextExtractor(gateway, policy).extract(uuid4(), case['source']))
+    for key in ('fixedBudget', 'fixedBudgetMax', 'budgetCurrency'):
+        assert result.get(key) == case['expected'].get(key)
+    assert result['description'] == case['source']
+    assert len(adapter.calls) == 2
+    assert sorted(row['state'] for row in ledger.rows.values()) == ['failed', 'succeeded']
+
+
+@pytest.mark.parametrize(('source', 'quoted_end', 'canonical_end'), [
+    ('USD. 500', 3, 4), ('USD., 500', 3, 4), ('USD.. 500', 3, 4),
+    ('USD.003', 3, 3), ('руб. 500', 3, 4),
+])
+def test_currency_literal_boundary_is_idempotent_and_does_not_absorb_other_punctuation(source, quoted_end, canonical_end):
+    from fitcheck_backend.extraction.payment_amounts import SourceNumbers
+    indexed = SourceNumbers(source)
+    span = indexed.currency_unit_span(0, quoted_end)
+    assert span == (0, canonical_end)
+    assert indexed.currency_unit_span(*span) == span
+    assert indexed.currency_attachment_span(0, quoted_end) == span

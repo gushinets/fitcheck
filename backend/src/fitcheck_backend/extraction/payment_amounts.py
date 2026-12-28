@@ -265,6 +265,13 @@ class SourceNumbers:
                     end = unit.end
             self.attachment_ends.append(end)
         independent_starts = self._independent_quantity_starts(independent_quantities)
+        # Retain only fully validated quantity numbers for explicit currency
+        # evidence. Mandatory-unit discovery must never exclude these owners.
+        self.independent_numbers = {
+            i for i, number in enumerate(self.numbers)
+            if any(start <= number.start and number.end <= end
+                   for start, end in independent_quantities)
+        }
         self.groups = list(range(len(self.numbers)))
         self.range_dash_positions = set()
         for i in range(1, len(self.numbers)):
@@ -567,36 +574,42 @@ class SourceNumbers:
                 result.add(before)
         return result
 
+    def currency_unit_span(self, start, end):
+        """Canonical literal unit bounds, without quote padding or a lost dot."""
+        literal = self.source[start:end]
+        start += len(literal) - len(literal.lstrip())
+        end -= len(literal) - len(literal.rstrip())
+        if (self.source[end - 1:end] != "." and self.source[end:end + 1] == "."
+                and not self.source[end + 1:end + 2].isdigit()):
+            end += 1
+        return start, end
+
     def currency_attachment_span(self, start, end):
         """Use a complete parenthesized denomination for literal ownership."""
+        start, end = self.currency_unit_span(start, end)
         left, right = start, end
         while left and self.source[left - 1].isspace():
             left -= 1
-        if self.source[right:right + 1] == "." and not self.source[right + 1:right + 2].isdigit():
-            right += 1  # A quoted word may omit its terminal period.
         while right < len(self.source) and self.source[right].isspace():
             right += 1
         if left and self.source[left - 1] == "(" and self.source[right:right + 1] == ")":
             return left - 1, right + 1
         return start, end
 
-    def currency_number_owners(self, start, end, *, same_line=False, prefix_owner=None):
-        # Quote padding must not turn a spaced unit into a compact prefix.
-        literal = self.source[start:end]
-        start += len(literal) - len(literal.lstrip())
-        end -= len(literal) - len(literal.rstrip())
+    def currency_number_owners(self, start, end, *, same_line=False, prefix_owner=None,
+                               excluded_numbers=frozenset()):
+        start, end = self.currency_unit_span(start, end)
         unit_start, unit_end = self.currency_attachment_span(start, end)
         # A same-line neighbor takes precedence over unrelated values across
         # a line break. Cross-line evidence is considered only without one.
-        attached = self.adjacent_numbers(unit_start, unit_end, same_line=True)
+        attached = self.adjacent_numbers(unit_start, unit_end, same_line=True) - excluded_numbers
         if not attached and not same_line:
-            attached = self.adjacent_numbers(unit_start, unit_end)
+            attached = self.adjacent_numbers(unit_start, unit_end) - excluded_numbers
         preceding = {i for i in attached if self.numbers[i].end <= unit_start}
         if preceding:
             closed = (
                 (unit_start, unit_end) != (start, end)
                 or self.source[end - 1:end] == "."
-                or (self.source[end:end + 1] == "." and not self.source[end + 1:end + 2].isdigit())
             )
             if not closed:
                 # The complete amount quote can explicitly select a prefix.
@@ -655,7 +668,13 @@ class SourceNumbers:
             and amount_span[0] <= start
             and end <= min(amount_span[1], self.numbers[first].start)
         ) else None
-        attached = self.currency_number_owners(start, end, prefix_owner=prefix_owner)
+        attached = self.currency_number_owners(
+            start, end, prefix_owner=prefix_owner, excluded_numbers=self.independent_numbers,
+        )
+        if not attached:
+            # Removing every candidate cannot invent a link to distant money.
+            # Retain the original owner for the foreign-currency rejection.
+            attached = self.currency_number_owners(start, end, prefix_owner=prefix_owner)
         if attached and not attached.intersection(selected):
             raise ValueError(
                 "Currency evidence belongs to a different numeric expression"

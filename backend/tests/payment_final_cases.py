@@ -331,3 +331,91 @@ def same_line_currency_prefix_cases():
                 expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=code),
                 prepared=dict(title='Разработать проект', skills=[], payment=payment)))
     return rows
+
+
+def currency_ownership_matrix():
+    """Fixed symmetric ownership gate: geometry varies, payment meaning does not."""
+    rows = []
+    for code, unit, quantity in (
+        ('RUB', 'руб.', '2 этапа'), ('EUR', 'EUR.', '3 milestones'),
+        ('USD', 'USD.', '3 milestones'),
+    ):
+        for order in ('prefix', 'suffix', 'inline'):
+            layouts = (('inline', ' '),) if order == 'inline' else (
+                ('LF', '\n'), ('CRLF', '\r\n'), ('CR', '\r'))
+            for layout, newline in layouts:
+                for quoted_dot in (True, False):
+                    for full_amount in (True, False):
+                        if order == 'prefix':
+                            header = 'Этапов: 3' if code == 'RUB' else 'Deliverables: 3'
+                            expression = unit + ' 500–800'
+                            source = header + newline + expression + ' — fixed project budget.'
+                        else:
+                            expression = '500–800' + newline + unit
+                            header = 'Фиксированный бюджет: ' if code == 'RUB' else 'Fixed budget: '
+                            source = header + expression + ' ' + quantity + ' for the project.'
+                        payment = proof_payment(source, expression if full_amount else '500–800',
+                            ['500', '800'], maximum=800, currency=code,
+                            currency_tokens=(unit if quoted_dot else unit.rstrip('.'),))
+                        if order != 'prefix':
+                            payment['proof']['independentQuantities'] = [dict(text=quantity, occurrence=0)]
+                        rows.append(dict(id=f'currency-owner-{code}-{order}-{layout}-{quoted_dot}-{full_amount}',
+                            source=source, expected=dict(fixedBudget=500, fixedBudgetMax=800, budgetCurrency=code),
+                            prepared=dict(title='Implement project', skills=[], payment=payment)))
+    return rows
+
+
+def currency_ownership_rejection_cases():
+    """Mandatory denominations, foreign owners and fabricated role declarations."""
+    from copy import deepcopy
+    rows = []
+
+    def add(case_id, source, payment):
+        rows.append(dict(id=case_id, source=source, expected={}, expected_attempts=2,
+            prepared=dict(title='Implement project', skills=[], payment=payment)))
+
+    for n, source in enumerate((
+        '$500–800 CAD. 3 milestones.', '$500–800 CAD 3 milestones.',
+        '$500 (CAD) 3 milestones.', '$500–800 (CAD) 3 milestones.',
+        'cad $500–800', 'Cad $500–800', '$500–800 CAD, negotiable.',
+    )):
+        expression = '$500' if source.startswith('$500 (') else '$500–800'
+        numbers = ['500'] if expression == '$500' else ['500', '800']
+        payment = proof_payment(source, expression, numbers,
+            maximum=None if len(numbers) == 1 else 800)
+        add(f'owner-foreign-{n}', source, payment)
+        if '3 milestones' in source:
+            declared = deepcopy(payment)
+            declared['proof']['independentQuantities'] = [dict(text='3 milestones', occurrence=0)]
+            add(f'owner-foreign-with-quantity-{n}', source, declared)
+        forged = deepcopy(payment)
+        code = 'CAD' if 'CAD' in source else source[:3]
+        forged['proof']['nonCurrencyCodes'] = [dict(text=code, occurrence=0)]
+        add(f'owner-forged-non-currency-{n}', source, forged)
+        forged = deepcopy(payment)
+        end = source.find(' 3 milestones')
+        evidence = source[source.index('500'):end if end >= 0 else len(source)]
+        forged['proof']['independentQuantities'] = [dict(text=evidence, occurrence=0)]
+        add(f'owner-forged-independent-{n}', source, forged)
+
+    for code, unit, quantity in (('EUR', 'EUR.', '3 milestones'),
+        ('RUB', 'руб.', '2 этапа'), ('USD', 'USD.', '3 milestones')):
+        source = '500–800 ' + unit + ' ' + quantity + ' for the project.'
+        payment = proof_payment(source, '500–800', ['500', '800'], maximum=800,
+            currency=None, currency_tokens=())
+        payment['proof']['independentQuantities'] = [dict(text=quantity, occurrence=0)]
+        add('owner-omitted-' + code, source, payment)
+
+    for unit in ('USD.', '(USD)', '(USD.)'):
+        source = 'Client spend: 900 ' + unit + '\n500 fixed budget for the project.'
+        payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
+        add('owner-borrowed-' + unit, source, payment)
+        forged = deepcopy(payment)
+        forged['proof']['independentQuantities'] = [dict(text='900 ' + unit, occurrence=0)]
+        add('owner-borrowed-forged-' + unit, source, forged)
+
+    source = 'Fixed budget: 500 for the project; USD 900 words.'
+    payment = proof_payment(source, '500', ['500'], currency_tokens=('USD',))
+    payment['proof']['independentQuantities'] = [dict(text='900 words', occurrence=0)]
+    add('owner-no-invented-attachment-after-exclusion', source, payment)
+    return rows

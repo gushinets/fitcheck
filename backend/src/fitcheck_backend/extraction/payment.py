@@ -204,19 +204,14 @@ def validate_payment(payment, source):
             raise ValueError("Currency must match its supported literal designation")
         # A denomination's terminal dot is orthographic punctuation: its
         # presence in either exact quote must not change currency coverage.
-        unit_end = a + len(quote.text.rstrip("."))
-        # A dot followed by digits starts a number, not currency punctuation.
-        terminal_dot = (
-            source[unit_end : unit_end + 1] == "."
-            and not source[unit_end + 1 : unit_end + 2].isdigit()
-        )
-        coverage_end = max(b, unit_end + terminal_dot)
-        currency_spans.append((a, coverage_end))
-        if amount_start <= a and unit_end <= amount_end:
+        unit_start, coverage_end = indexed.currency_unit_span(a, b)
+        unit_end = coverage_end - (source[coverage_end - 1:coverage_end] == ".")
+        currency_spans.append((unit_start, coverage_end))
+        if amount_start <= unit_start and unit_end <= amount_end:
             covered.append(
-                (a - amount_start, min(coverage_end, amount_end) - amount_start)
+                (unit_start - amount_start, min(coverage_end, amount_end) - amount_start)
             )
-            enclosed_start, enclosed_end = indexed.currency_attachment_span(a, coverage_end)
+            enclosed_start, enclosed_end = indexed.currency_attachment_span(unit_start, coverage_end)
             if amount_start <= enclosed_start and enclosed_end <= amount_end:
                 covered.append((enclosed_start - amount_start, enclosed_end - amount_start))
     if bool(p.currencies) != (payment.currency is not None):
