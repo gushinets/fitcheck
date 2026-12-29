@@ -1,5 +1,8 @@
 # Payment Portal sign-in cutover
 
+For DEV-1022 preparation, see the [registration handoff](portal-registration-matrix.md).
+It distinguishes existing login support from pending manifest and paid integration.
+
 Register the fixed website URL `https://<fitcheck-origin>/auth/portal/callback` with Payment Portal under DEV-1022. Use the same HTTPS origin for `FITCHECK_AUTH_WEB_BASE_URL` and the website relay. Configure the registered consumer, tenant, region, API origin, and localized authorization URL with the backend settings below.
 
 - `FITCHECK_PORTAL_CONSUMER_ID`, `FITCHECK_PORTAL_TENANT_ID`, `FITCHECK_PORTAL_REGION`
