@@ -20,3 +20,5 @@ from .metric_identity import MetricIdentityTransition, MetricVisitorBoundary
 from .analysis_operation import AnalysisOperationProof
 
 from .metric_collection_gap import MetricCollectionGap
+
+from .portal_identity import PortalAttempt, PortalBrowser, PortalCredential, PortalPolicyFloor, PortalUser

@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import re
 import secrets
+from uuid import UUID
 
 from .types import Clock
 
@@ -55,9 +56,35 @@ class AuthCrypto:
                 and hmac.compare_digest(csrf, self._mac('bootstrap-csrf', cookie)))
 
 
-def cookie_name(settings, *, bootstrap: bool = False) -> str:
+def cookie_name(settings, *, bootstrap: bool = False, session_id: UUID | None = None) -> str:
     suffix = 'auth_csrf' if bootstrap else 'session'
+    if session_id is not None:
+        suffix += '_' + session_id.hex
     return ('__Host-' if settings.env == 'production' else '') + 'fitcheck_' + suffix
+
+
+def browser_cookie(settings) -> str:
+    return ('__Host-' if settings.env == 'production' else '') + 'fitcheck_portal_browser'
+
+
+def renewed_browser_cookie(settings, attempt_state: str) -> str:
+    return browser_cookie(settings) + '_' + AuthCrypto.digest(attempt_state)[:32]
+
+
+def renewed_browser_cookies(settings, cookies):
+    prefix = browser_cookie(settings) + '_'
+    return {
+        name: value for name, value in cookies.items()
+        if name.startswith(prefix) and re.fullmatch(r'[0-9a-f]{32}', name[len(prefix):])
+    }
+
+
+def scoped_session_cookies(settings, cookies):
+    prefix = cookie_name(settings) + '_'
+    return {
+        UUID(hex=name[len(prefix):]): value for name, value in cookies.items()
+        if name.startswith(prefix) and re.fullmatch(r'[0-9a-f]{32}', name[len(prefix):])
+    }
 
 
 def cookie_options(settings) -> dict:

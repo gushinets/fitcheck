@@ -43,7 +43,7 @@ const requestId = uuidSchema.nullable().optional()
 const input = z.strictObject({ locale, flow, requestId, inputMode: z.enum(['url', 'text']).nullable().optional(), platform: z.enum(['freelancer', 'upwork', 'other', 'text']).nullable().optional() })
 const result = input.extend({ resultId: uuidSchema, predictedScore: score.nullable().optional() })
 export const clientPropertySchemas = {
-  page_viewed: z.strictObject({ locale, campaign: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/).nullable().optional() }),
+  page_viewed: z.strictObject({ locale, entryVariant: z.enum(["guest_first", "login_first"]).nullable().optional(), campaign: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/).nullable().optional() }),
   session_started: empty,
   visible_activity: z.strictObject({ activeMs: z.number().int().min(0).max(30000) }),
   local_registration_completed: localized, local_login_completed: localized, profile_saved: localized,

@@ -1,2 +1,3 @@
-import { PasswordReset } from "@/components/web/password-reset"
-export default function Page() { return <PasswordReset /> }
+import { redirect } from "next/navigation"
+
+export default function Page() { redirect("/") }

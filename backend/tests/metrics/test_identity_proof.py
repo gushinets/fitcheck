@@ -12,7 +12,7 @@ from fitcheck_backend.metrics.identity_proof import verify_visitor_proof
 NOW = datetime(2026,10,23,tzinfo=UTC)
 MS = int(NOW.timestamp()*1000)
 SETTINGS = SimpleNamespace(metrics_configured=True,metrics_environment='test',metrics_ingest_key=SecretStr('bridge-secret'))
-PATH = '/v1/auth/register'
+PATH = '/v1/auth/portal/exchange'
 
 
 def proof(**changes):
@@ -29,7 +29,7 @@ def test_valid_context_and_purpose_binding():
     context=verify_visitor_proof(token,SETTINGS,method='POST',path=PATH,now=NOW)
     assert str(context.visitor_id)==data['visitorId'] and context.received_at==NOW
     assert verify_visitor_proof(token,SETTINGS,method='GET',path=PATH,now=NOW) is None
-    assert verify_visitor_proof(token,SETTINGS,method='POST',path='/v1/auth/login',now=NOW) is None
+    assert verify_visitor_proof(token,SETTINGS,method='POST',path='/v1/guest-claims',now=NOW) is None
 
 
 @pytest.mark.parametrize('changes',[{'environment':'production'},{'issuedAt':MS+1},{'expiresAt':MS},

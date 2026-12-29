@@ -17,7 +17,7 @@ class JobStatusReader:
     def get(self, *, owner_id, job_id, identity=None):
         try:
             with job_transaction(self.engine) as s:
-                if identity is not None: require_identity(s,identity,self.clock())
+                if identity is not None: require_identity(s,identity,self.clock)
                 row = s.execute(select(Job,AnalysisRecord,AnalysisAnnotation,Profile.current_revision)
                     .outerjoin(AnalysisRecord,and_(AnalysisRecord.job_id == Job.id,
                         AnalysisRecord.owner_id == Job.owner_id))

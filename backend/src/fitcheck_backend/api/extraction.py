@@ -5,6 +5,7 @@ from ..contracts.openapi import ERRORS, SECURITY
 from .dependencies import required_runtime, verified_principal, validate_account_mutation, client_ip, resolve_identity, validate_identity_mutation
 from .errors import ErrorEnvelope
 from ..auth.errors import AuthError
+from ..metrics.identity import record_visitor_milestone, visitor_context
 
 router = APIRouter(dependencies=[Depends(required_runtime)],
     responses={status: {'model': ErrorEnvelope, 'description': code} for status, code in ERRORS.items()})
@@ -25,4 +26,7 @@ def extraction_principal(request: Request, principal=Depends(resolve_identity)):
             {'name':'Origin', 'in':'header', 'required':True, 'schema':{'type':'string'}},
             {'name':'X-CSRF-Token', 'in':'header', 'required':True, 'schema':{'type':'string'}}]})
 def extract_vacancy(body: ExtractionRequest, request: Request, principal=Depends(extraction_principal)):
-    return required_runtime(request).extraction.extract(principal, body, client_ip(request))
+    result = required_runtime(request).extraction.extract(principal, body, client_ip(request))
+    if principal.mode == 'guest':
+        record_visitor_milestone(request, visitor_context(request), 'guest_started', None)
+    return result

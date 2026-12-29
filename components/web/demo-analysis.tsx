@@ -46,7 +46,14 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
     setError(""); setBusy(true)
     try {
       await server.createGuest(); setReady(true)
-      if (server.hasPendingAnalysis()) { const resumed = await server.resumeAnalysis(); if (resumed) { inputMode.current = resumed.entry.job.url ? "url" : "text"; setJobId(resumed.jobId); setResult(resumed.entry) } }
+      if (server.hasPendingAnalysis()) {
+        const resumed = await server.resumeAnalysis()
+        if (resumed) {
+          inputMode.current = resumed.entry.job.url ? "url" : "text"
+          setJobId(resumed.jobId)
+          setResult(resumed.entry)
+        }
+      }
     } catch (e) { setError(serverErrorMessage(e, locale)) } finally { setBusy(false) }
   }
   // A guest session is issued once on entry; the backend reuses an existing cookie.
@@ -67,7 +74,7 @@ export function DemoAnalysis({ server, locale, onAccount, observe }: { server: S
   }
   return <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-semibold">{ru ? "Демо без регистрации" : "Try a demo"}</h1><Button variant="outline" disabled={busy} onClick={onAccount}>{ru ? "Создать аккаунт / войти" : "Create account / sign in"}</Button></div>
-    <p className="glass-panel rounded-2xl p-4 text-sm text-muted-foreground">{ru ? "Лимит демо — один анализ. После подтверждения email результат можно сохранить в аккаунт." : "The demo allows one analysis. Verify your email to save the result to your account."}</p>
+    <p className="glass-panel rounded-2xl p-4 text-sm text-muted-foreground">{ru ? "Лимит демо — один анализ. После входа через Payment Portal результат можно сохранить в аккаунт." : "The demo allows one analysis. Sign in with Payment Portal to save the result to your account."}</p>
     {error ? <div role="alert" className="error-notice space-y-3 text-sm">{error}{!ready ? <Button disabled={busy} onClick={initialize}>{copy.retry}</Button> : null}</div> : null}
     {busy ? <LoadingState label={copy.analyzingVacancy} /> : result ? <AnalysisResult entry={result} copy={copy} onBack={onAccount} onAnalyzeAnother={onAccount} onSaveFeedback={async () => { setError(ru ? "Сохраните демо в аккаунт, чтобы оставить исправление." : "Save the demo to an account to add feedback.") }} />
       : !ready ? null : !profile ? <ProfileEditor profile={null} locale={locale} copy={copy} onSave={async value => { setProfile(value) }} onSuggestSkills={async input => { try { return await server.api.suggestSkills(input) } catch (error) { throw new Error(serverErrorMessage(error, locale)) } }} />

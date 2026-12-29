@@ -13,8 +13,9 @@ class Principal:
     owner_id: UUID
     session_id: UUID
     kind: Literal['web']
-    email: str = field(repr=False)
+    email: str | None = field(repr=False)
     email_verified: bool
+    portal_revision: int | None = None
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class IssuedSession:
     token: str = field(repr=False)
     csrf_token: str | None = field(repr=False)
     expires_at: datetime
+    new_account: bool = False
 
 
 @dataclass(frozen=True)

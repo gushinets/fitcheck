@@ -1,11 +1,13 @@
+import hmac
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 from ..contracts import resources as r
 from ..contracts.openapi import ERRORS, SECURITY
 from .errors import ErrorEnvelope
-from .dependencies import required_runtime, account_principal, web_principal, client_ip, validate_web_origin, validate_bootstrap, validate_account_mutation
-from ..auth.crypto import cookie_name, cookie_options
-from ..metrics.identity import visitor_context
+from .dependencies import required_runtime, account_principal, account_session, web_principal, client_ip, validate_web_origin, validate_bootstrap, validate_account_mutation, request_browser
+from ..auth.crypto import TOKEN_PATTERN, cookie_name, cookie_options, scoped_session_cookies
+from ..auth.errors import AuthError
 
 router = APIRouter(dependencies=[Depends(required_runtime)], responses={status: {'model': ErrorEnvelope, 'description': code} for status, code in ERRORS.items()})
 
@@ -24,49 +26,28 @@ def user_resource(principal):
     return r.UserResource(id=str(principal.user_id), email=principal.email, emailVerified=principal.email_verified)
 
 
-def web_session_response(request, issued, status):
-    response = JSONResponse(r.SessionResource(user=user_resource(issued.principal), csrfToken=issued.csrf_token).model_dump(by_alias=True), status_code=status)
-    settings = request.app.state.settings
-    response.set_cookie(cookie_name(settings), issued.token, max_age=604800, **cookie_options(settings))
-    response.delete_cookie(cookie_name(settings, bootstrap=True), **cookie_options(settings))
-    return response
-
-
 @router.get('/v1/auth/csrf', response_model=r.CsrfResource, operation_id='getAuthCsrf', openapi_extra=metadata('public', origin=True))
-def bootstrap(request: Request):
+def bootstrap(request: Request, logout: bool = False):
     validate_web_origin(request)
     runtime = required_runtime(request)
-    runtime.limiter.enforce('bootstrap', {'ip': client_ip(request)})
+    runtime.limiter.enforce('logout_proof' if logout else 'bootstrap', {'ip': client_ip(request)})
+    if logout:
+        scoped = scoped_session_cookies(runtime.settings, request.cookies)
+        binding = request_browser(request, runtime)
+        current = runtime.portal_sessions.select_cookie(binding, scoped) if scoped and runtime.portal_sessions else None
+        raw = current or next(iter(scoped.values()), request.cookies.get(cookie_name(runtime.settings), ''))
+        if TOKEN_PATTERN.fullmatch(raw):
+            return r.CsrfResource(csrfToken=runtime.crypto.session_csrf(raw))
+
     cookie, csrf = runtime.crypto.issue_bootstrap()
     response = JSONResponse(r.CsrfResource(csrfToken=csrf).model_dump(by_alias=True))
     response.set_cookie(cookie_name(runtime.settings, bootstrap=True), cookie, max_age=900, **cookie_options(runtime.settings))
     return response
 
 
-@router.post('/v1/auth/register', response_model=r.SessionResource, status_code=201, operation_id='register', openapi_extra=metadata('public', csrf=True, origin=True))
-def register(body: r.RegistrationCredentials, request: Request):
-    validate_bootstrap(request)
-    runtime = required_runtime(request)
-    context = visitor_context(request)
-    issued = runtime.auth.register(body.email, body.password, client_ip(request), old_session_token=request.cookies.get(cookie_name(runtime.settings)))
-    runtime.identity.auth(context,issued,"registered")
-    return web_session_response(request, issued, 201)
-
-
-@router.post('/v1/auth/login', response_model=r.SessionResource, operation_id='login', openapi_extra=metadata('public', csrf=True, origin=True))
-def login(body: r.LoginCredentials, request: Request):
-    validate_bootstrap(request)
-    runtime = required_runtime(request)
-    context = visitor_context(request)
-    issued = runtime.auth.login(body.email, body.password, client_ip(request), old_session_token=request.cookies.get(cookie_name(runtime.settings)))
-    runtime.identity.auth(context,issued,"login")
-    return web_session_response(request, issued, 200)
-
-
 @router.get('/v1/auth/session', response_model=r.SessionResource, operation_id='getAuthSession', openapi_extra=metadata('web'))
 def session(request: Request, principal=Depends(web_principal)):
-    runtime = required_runtime(request)
-    issued = runtime.auth.session(request.cookies[cookie_name(runtime.settings)])
+    issued = account_session(request)
     return r.SessionResource(user=user_resource(issued.principal), csrfToken=issued.csrf_token)
 
 
@@ -76,47 +57,34 @@ def me(principal=Depends(account_principal)):
 
 
 @router.post('/v1/auth/logout', status_code=204, operation_id='logout', openapi_extra=metadata('web', csrf=True, origin=True))
-def logout(request: Request, principal=Depends(web_principal)):
-    validate_account_mutation(request, principal)
-    required_runtime(request).auth.logout(principal)
-    response = Response(status_code=204)
-    response.delete_cookie(cookie_name(request.app.state.settings), **cookie_options(request.app.state.settings))
-    return response
-
-
-@router.post('/v1/auth/verify-email/request', status_code=204, operation_id='requestEmailVerification', openapi_extra=metadata('public', origin=True))
-def request_verification(body: r.EmailRequest, request: Request):
+def logout(request: Request):
     validate_web_origin(request)
-    required_runtime(request).email.request_verification(body.email, client_ip(request))
-    return Response(status_code=204)
-
-
-@router.post('/v1/auth/verify-email', status_code=204, operation_id='verifyEmail', openapi_extra=metadata('web', csrf=True, origin=True))
-def verify_email(body: r.TokenRequest, request: Request, principal=Depends(web_principal)):
-    validate_account_mutation(request, principal)
-    required_runtime(request).email.verify(principal, body.token, client_ip(request))
-    return Response(status_code=204)
-
-
-@router.post('/v1/auth/password-reset/request', status_code=204, operation_id='requestPasswordReset', openapi_extra=metadata('public', origin=True))
-def request_reset(body: r.EmailRequest, request: Request):
-    validate_web_origin(request)
-    required_runtime(request).email.request_reset(body.email, client_ip(request))
-    return Response(status_code=204)
-
-
-@router.post('/v1/auth/password-reset/confirm', status_code=204, operation_id='confirmPasswordReset', openapi_extra=metadata('public', origin=True))
-def confirm_reset(body: r.PasswordResetConfirm, request: Request):
-    validate_web_origin(request)
-    required_runtime(request).email.confirm_reset(body.token, body.password, client_ip(request))
+    runtime = required_runtime(request)
+    settings = runtime.settings
+    browser = request_browser(request, runtime)
+    scoped = scoped_session_cookies(settings, request.cookies)
+    legacy = request.cookies.get(cookie_name(settings), '')
+    candidates = [raw for raw in (*scoped.values(), legacy) if TOKEN_PATTERN.fullmatch(raw)]
+    raw = ''
+    if candidates:
+        tokens = request.headers.getlist('x-csrf-token')
+        if len(tokens) == 1 and TOKEN_PATTERN.fullmatch(tokens[0]):
+            raw = next((value for value in candidates
+                        if hmac.compare_digest(runtime.crypto.session_csrf(value), tokens[0])), '')
+        if not raw:
+            raise AuthError('forbidden')
+    else:
+        validate_bootstrap(request)
+    if runtime.portal_sessions is not None:
+        runtime.portal_sessions.logout(browser, raw)
+    # A delayed response must never delete a cookie installed by a newer login.
     return Response(status_code=204)
 
 
 @router.delete('/v1/me', status_code=204, operation_id='deleteMe', openapi_extra=metadata('account', csrf=True, origin=True))
-def delete_me(body: r.PasswordConfirmation, request: Request, principal=Depends(account_principal)):
+def delete_me(body: r.PortalDeletionConfirmation, request: Request, principal=Depends(account_principal)):
     validate_account_mutation(request, principal)
-    required_runtime(request).deletion.delete(principal, body.password)
-    response = Response(status_code=204)
-    if principal.kind == 'web':
-        response.delete_cookie(cookie_name(request.app.state.settings), **cookie_options(request.app.state.settings))
-    return response
+    runtime = required_runtime(request)
+    runtime.deletion.delete_portal(principal)
+    runtime.portal_sessions.logout(request_browser(request, runtime))
+    return Response(status_code=204)

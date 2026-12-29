@@ -3,7 +3,10 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, UTC, timedelta
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID, uuid4
+from portal_http_fixtures import SETTINGS, SeededPortal
+from fitcheck_backend.integrations.anytoolai.client import PortalUnavailable
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, func
@@ -14,6 +17,7 @@ from fitcheck_backend.metrics.collector import MetricsCollector
 from fitcheck_backend.storage.database import unit_of_work
 from fitcheck_backend.storage.models import User, Job, AnalysisRecord, VacancyRecord
 from fitcheck_backend.storage.metric_identity import MetricIdentityTransition as Link
+from fitcheck_backend.storage.metrics import MetricJournal
 
 pytestmark=pytest.mark.integration
 WEB='https://web.example.com'
@@ -35,20 +39,32 @@ def identity_http(auth_components):
     a=auth_components; a.now[0]=datetime.now(UTC)
     settings=Settings(env='production',auth_enabled=True,auth_secret='78'*32,auth_web_base_url=WEB,
         database_url=a.engine.url.render_as_string(hide_password=False),allowed_origins=[WEB],
-        guest_enabled=True,metrics_enabled=True,metrics_environment='test',metrics_ingest_key=KEY)
+        guest_enabled=True,metrics_enabled=True,metrics_environment='test',metrics_ingest_key=KEY, **SETTINGS)
     runtime=AuthRuntime(settings,engine=a.engine,mailer=a.mailer,clock=a.clock)
+    runtime.portal=SeededPortal(runtime)
     collector=MetricsCollector(a.engine,settings,a.clock)
     with TestClient(create_app(settings,auth_runtime=runtime,metrics_collector=collector),base_url='https://api.example.com') as c:
         yield a,c,runtime
 
 
 def authenticate(fixture,visitor,*,kind='register',email='one@example.com',proof=True,password=PASSWORD):
-    a,c,_=fixture; a.now[0]+=timedelta(seconds=1)
+    a,c,runtime=fixture
+    a.now[0]+=timedelta(seconds=1)
     csrf=c.get('/v1/auth/csrf',headers={'Origin':WEB}).json()['csrfToken']
-    path='/v1/auth/'+kind
+    start=c.post('/v1/auth/portal/start',headers={'Origin':WEB,'X-CSRF-Token':csrf},json={'returnPath':'/'})
+    assert start.is_success,start.text
+    state=parse_qs(urlsplit(start.json()['authorizeUrl']).query)['state'][0]
+    path='/v1/auth/portal/exchange'
     headers={'Origin':WEB,'X-CSRF-Token':csrf}
     if proof:headers['X-FitCheck-Visitor-Proof']=assertion(a,visitor,path) if proof is True else proof
-    return c.post(path,headers=headers,json={'email':email,'password':password})
+    code=runtime.portal.stage(email) if password==PASSWORD else 'C'*43
+    outcome=c.post(path,headers=headers,json={'code':code,'state':state})
+    return c.get('/v1/auth/session') if outcome.is_success else outcome
+
+
+def session_cookie_name(client):
+    name, = (name for name in client.cookies if name.startswith('__Host-fitcheck_session_'))
+    return name
 
 
 def links(a):
@@ -62,33 +78,33 @@ def verify(a,response):
 def test_registration_is_confirmed_once_without_rewriting_visitor(identity_http):
     a,c,r=identity_http; visitor=uuid4()
     response=authenticate(identity_http,visitor)
-    assert response.status_code==201,response.text
+    assert response.status_code==200,response.text
     rows=links(a); assert len(rows)==1 and rows[0].kind=='registered'
     assert rows[0].visitor_id==visitor and rows[0].guest_owner_id is None
-    issued=r.auth.session(c.cookies.get('__Host-fitcheck_session'))
+    issued=r.portal_sessions.resolve(c.cookies[session_cookie_name(c)], r.portal)
     from fitcheck_backend.metrics.identity_proof import VisitorContext
     context=VisitorContext(visitor,a.clock()-timedelta(minutes=1),a.clock(),uuid4())
     r.identity.auth(context,issued,'registered')
     assert len(links(a))==1
     r.identity.auth(VisitorContext(uuid4(),context.cookie_issued_at,a.clock(),uuid4()),issued,'registered')
     assert len(links(a))==1 and links(a)[0].visitor_id==visitor
-    assert authenticate(identity_http,visitor).status_code==409
-    assert len(links(a))==1
+    assert authenticate(identity_http,visitor).status_code==200
+    assert [row.kind for row in links(a)] == ['registered', 'login']
 
 
 @pytest.mark.parametrize('proof',[False,'forged'])
 def test_missing_or_forged_context_keeps_registration_unattributed(identity_http,proof):
     a,_,_=identity_http
-    assert authenticate(identity_http,uuid4(),proof=proof).status_code==201
+    assert authenticate(identity_http,uuid4(),proof=proof).status_code==200
     assert links(a)==[]
 
 
 def test_mail_or_credentials_failure_never_creates_successful_link(identity_http):
-    a,_,_=identity_http; a.mailer.fail=True
+    a,_,r=identity_http; r.portal.failure=PortalUnavailable
     assert authenticate(identity_http,uuid4()).status_code==503
     assert links(a)==[]
-    a.mailer.fail=False
-    assert authenticate(identity_http,uuid4(),kind='login',password='wrong password').status_code==401
+    r.portal.failure=None
+    assert authenticate(identity_http,uuid4(),kind='login',password='wrong password').status_code==400
     assert links(a)==[]
 
 
@@ -97,7 +113,7 @@ def test_analytics_failure_cannot_fail_successful_auth(identity_http,monkeypatch
     a,_,r=identity_http
     def fail(*args,**kwargs):raise SQLAlchemyError('private database detail')
     monkeypatch.setattr(r.identity,'_write_auth',fail)
-    assert authenticate(identity_http,uuid4()).status_code==201
+    assert authenticate(identity_http,uuid4()).status_code==200
     assert links(a)==[]
     assert 'private database detail' not in caplog.text and PASSWORD not in caplog.text
 
@@ -147,7 +163,7 @@ def test_logout_and_existing_account_login_have_half_open_windows(identity_http)
     first=authenticate(identity_http,visitor); first_row=links(a)[0]
     a.now[0]+=timedelta(seconds=2); logout_at=a.clock()
     assert c.post('/v1/auth/logout',headers={'Origin':WEB,'X-CSRF-Token':first.json()['csrfToken']}).status_code==204
-    assert authenticate(identity_http,visitor,email='two@example.com',proof=False).status_code==201
+    assert authenticate(identity_http,visitor,email='two@example.com',proof=False).status_code==200
     assert authenticate(identity_http,visitor,kind='login',email='two@example.com').status_code==200
     rows=links(a); assert [row.kind for row in rows]==['registered','login']
     with unit_of_work(a.engine) as s:
@@ -162,8 +178,8 @@ def test_logout_and_existing_account_login_have_half_open_windows(identity_http)
 def test_visitor_erasure_and_late_auth_cannot_restore_link(identity_http):
     from fitcheck_backend.metrics.identity_proof import VisitorContext
     a,c,r=identity_http; visitor=uuid4()
-    assert authenticate(identity_http,visitor).status_code==201
-    issued=r.auth.session(c.cookies.get('__Host-fitcheck_session'))
+    assert authenticate(identity_http,visitor).status_code==200
+    issued=r.portal_sessions.resolve(c.cookies[session_cookie_name(c)], r.portal)
     context=VisitorContext(visitor,a.clock()-timedelta(minutes=1),a.clock(),uuid4())
     c.app.state.metrics_collector.delete_visitor(visitor)
     r.identity.auth(context,issued,'registered')
@@ -207,7 +223,10 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
     a,c,_=identity_http; visitor=uuid4()
     authenticate(identity_http,visitor)
     first=links(a)[0]
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
+    for name in list(c.cookies):
+        if name.startswith('__Host-fitcheck_portal_browser'):
+            c.cookies.delete(name)
     authenticate(identity_http,visitor,email='two@example.com')
     second=links(a)[1]
     with unit_of_work(a.engine) as s:
@@ -218,7 +237,10 @@ def test_switch_without_old_cookie_and_overlapping_logins_are_conservative(ident
     with unit_of_work(a.engine) as s:
         result=account_at(identity_snapshot(s,'test',visitor,a.clock()),second.occurred_at)
         assert result.account_owner_id is None and result.reason=='ambiguous_sessions'
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
+    for name in list(c.cookies):
+        if name.startswith('__Host-fitcheck_portal_browser'):
+            c.cookies.delete(name)
     authenticate(identity_http,visitor,email='three@example.com')
     third=links(a)[2]
     with unit_of_work(a.engine) as s:
@@ -230,7 +252,7 @@ def test_account_erasure_preserves_other_account_and_anonymous_floor(identity_ht
     from fitcheck_backend.storage.metric_identity import MetricVisitorBoundary
     a,c,_=identity_http; visitor=uuid4()
     authenticate(identity_http,visitor); first=links(a)[0]
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='two@example.com'); second=links(a)[1]
     a.now[0]+=timedelta(seconds=2); erased_at=a.clock()
     with unit_of_work(a.engine) as s:delete_owner(s,first.account_owner_id,now=erased_at)
@@ -240,7 +262,7 @@ def test_account_erasure_preserves_other_account_and_anonymous_floor(identity_ht
     with unit_of_work(a.engine) as s:
         assert s.get(MetricVisitorBoundary,('test',visitor)).anonymous_floor>=erased_at
     # A later registration cannot inherit the deleted account's browser history.
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='three@example.com')
     assert links(a)[-1].anonymous_from>=erased_at
 
@@ -298,7 +320,7 @@ def test_erasing_switch_target_cannot_reassign_its_history(identity_http,overlap
     from fitcheck_backend.metrics.identity_queries import identity_snapshot, account_at
     a,c,_=identity_http; visitor=uuid4()
     authenticate(identity_http,visitor); first=links(a)[0]
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='two@example.com'); second=links(a)[1]
     if overlap:
         with unit_of_work(a.engine) as s:
@@ -311,7 +333,7 @@ def test_erasing_switch_target_cannot_reassign_its_history(identity_http,overlap
         assert account_at(snapshot,second.occurred_at).account_owner_id is None
         assert account_at(snapshot,a.clock()).account_owner_id is None
         assert all(row.account_owner_id!=second.account_owner_id for row in snapshot.transitions)
-    c.cookies.delete('__Host-fitcheck_session')
+    c.cookies.delete(session_cookie_name(c))
     authenticate(identity_http,visitor,email='three@example.com'); third=links(a)[-1]
     with unit_of_work(a.engine) as s:
         assert account_at(identity_snapshot(s,'test',visitor,a.clock()),third.occurred_at).account_owner_id==third.account_owner_id
@@ -354,3 +376,148 @@ def test_rearchiving_cannot_restore_concurrently_erased_visitor(identity_http,mo
         archive_sessions(s,[original.auth_session_id],a.clock())
     with unit_of_work(a.engine) as s:
         assert s.get(MetricVisitorBoundary,('test',visitor)) is None
+
+
+def test_handoff_binds_original_visitor_without_callback_cookie(identity_http):
+    a, c, runtime = identity_http
+    visitor = uuid4()
+    csrf = c.get('/v1/auth/csrf', headers={'Origin': WEB}).json()['csrfToken']
+    headers = {'Origin': WEB, 'X-CSRF-Token': csrf}
+    path = '/v1/auth/portal/start'
+    start = c.post(path, headers=headers | {'X-FitCheck-Visitor-Proof': assertion(a, visitor, path)},
+                   json={'returnPath': '/'})
+    assert start.is_success
+    state = parse_qs(urlsplit(start.json()['authorizeUrl']).query)['state'][0]
+    a.now[0] += timedelta(minutes=3)
+    response = c.post('/v1/auth/portal/exchange', headers=headers,
+                      json={'state': state, 'code': runtime.portal.stage('bound')})
+    assert response.is_success
+    [link] = links(a)
+    assert link.visitor_id == visitor
+
+
+def test_guest_suggestion_records_admission_without_client_telemetry(identity_http):
+    a, client, runtime = identity_http
+    runtime.settings.jobs_enabled = True
+    visitor = uuid4()
+    csrf = client.get('/v1/auth/csrf', headers={'Origin': WEB}).json()['csrfToken']
+    guest = client.post('/v1/guest-sessions', headers={'Origin': WEB, 'X-CSRF-Token': csrf})
+    assert guest.status_code == 201
+    path = '/v1/skill-suggestion-jobs'
+    body = {'specialization': 'React', 'locale': 'ru'}
+    def send(proof, key):
+        return client.post(path + '?mode=guest', json=body, headers={
+            'Origin': WEB, 'X-CSRF-Token': proof, 'Idempotency-Key': key,
+            'X-FitCheck-Visitor-Proof': assertion(a, visitor, path),
+        })
+
+    assert send('x' * 43, 'rejected').status_code == 403
+    with unit_of_work(a.engine) as db:
+        assert db.scalar(select(MetricJournal).where(MetricJournal.name == 'guest_started')) is None
+    for _ in range(2):
+        assert send(guest.json()['csrfToken'], 'accepted').status_code == 202
+    with unit_of_work(a.engine) as db:
+        fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'guest_started')).one()
+        assert (fact.subject_id, fact.properties, fact.source) == (visitor, {'locale': 'ru'}, 'website_server')
+
+
+def test_portal_start_records_handoff_without_client_telemetry(identity_http):
+    a, client, _ = identity_http
+    visitor = uuid4()
+    path = '/v1/auth/portal/start'
+    csrf = client.get('/v1/auth/csrf', headers={'Origin': WEB}).json()['csrfToken']
+    headers = {'Origin': WEB, 'X-CSRF-Token': csrf}
+    for path_value in ['//external.example', '/?entryLocale=ru', '/?entryLocale=en']:
+        response = client.post(path, headers=headers | {'X-FitCheck-Visitor-Proof': assertion(a, visitor, path)},
+                               json={'returnPath': path_value})
+        assert response.status_code == (400 if path_value.startswith('//') else 200)
+    with unit_of_work(a.engine) as db:
+        fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'registration_handoff')).one()
+        assert (fact.subject_id, fact.properties, fact.source) == (visitor, {'locale': 'ru'}, 'website_server')
+
+
+@pytest.mark.parametrize('path', ['/v1/analysis-jobs', '/v1/extractions'])
+def test_guest_analysis_and_extraction_record_admission_without_browser_delivery(identity_http, monkeypatch, path):
+    from test_profile_http import DATA
+    from test_guest_sessions_http import guest
+    from fitcheck_backend.contracts.resources import ExtractionResponse
+
+    a, client, runtime = identity_http
+    runtime.settings.jobs_enabled = True
+    visitor = uuid4()
+    value, _ = guest(client)
+    headers = {
+        'Origin': WEB, 'X-CSRF-Token': value['csrfToken'], 'Idempotency-Key': 'first',
+        'X-FitCheck-Visitor-Proof': assertion(a, visitor, path),
+    }
+    if path == '/v1/analysis-jobs':
+        body = {'mode': 'guest', 'profile': DATA['profile'], 'vacancy': DATA['vacancy'], 'locale': 'ru'}
+        properties = {'locale': 'ru'}
+    else:
+        body = {'type': 'url', 'url': 'https://example.com/vacancy'}
+        monkeypatch.setattr(runtime.extraction, 'extract', lambda *_: ExtractionResponse(vacancy=DATA['vacancy']))
+        properties = {}
+    assert client.post(path + '?mode=guest', json=body, headers=headers | {'X-CSRF-Token': 'x' * 43}).status_code == 403
+    with unit_of_work(a.engine) as db:
+        assert db.scalar(select(MetricJournal).where(MetricJournal.name == 'guest_started')) is None
+    assert client.post(path + '?mode=guest', json=body, headers=headers).is_success
+    with unit_of_work(a.engine) as db:
+        fact = db.scalars(select(MetricJournal).where(MetricJournal.name == 'guest_started')).one()
+        assert (fact.subject_id, fact.properties, fact.source) == (visitor, properties, 'website_server')
+
+
+def test_published_guest_result_counts_without_browser_analysis_events(identity_http):
+    from test_profile_http import DATA
+    from test_guest_sessions_http import guest
+    from fitcheck_backend.analysis.service import AnalysisResult
+    from fitcheck_backend.contracts.domain import FitAnalysis
+    from fitcheck_backend.contracts.resources import AnalysisSnapshot
+    from fitcheck_backend.jobs.envelope import decode_envelope
+    from fitcheck_backend.metrics.report import MetricReportService
+    from fitcheck_backend.metrics.report_types import ReportOptions
+    from fitcheck_backend.storage.job_publication import JobPublication
+    from fitcheck_backend.storage.job_queue import JobQueue
+    from fitcheck_backend.storage.metrics import MetricDemoLink
+
+    a, client, runtime = identity_http
+    runtime.settings.jobs_enabled = True
+    visitor = uuid4()
+    entered = a.clock()
+    response = client.post('/internal/metrics/events', headers={'X-FitCheck-Metrics-Key': KEY}, json={
+        'source': 'website_client',
+        'events': [{'eventId': str(uuid4()), 'name': 'page_viewed', 'subjectId': str(visitor),
+                    'occurredAt': entered.isoformat(), 'properties': {'entryVariant': 'guest_first'}}],
+    })
+    assert response.status_code == 200
+    value, _ = guest(client)
+    path = '/v1/analysis-jobs'
+    body = {'mode': 'guest', 'profile': DATA['profile'], 'vacancy': DATA['vacancy'], 'locale': 'en'}
+    headers = {'Origin': WEB, 'X-CSRF-Token': value['csrfToken'], 'Idempotency-Key': 'first-demo'}
+    for submitting_visitor in (visitor, uuid4()):
+        admitted = client.post(path, json=body, headers=headers | {
+            'X-FitCheck-Visitor-Proof': assertion(a, submitting_visitor, path),
+        })
+        assert admitted.status_code == 202
+
+    with unit_of_work(a.engine) as db:
+        link = db.scalars(select(MetricDemoLink)).one()
+        assert (link.visitor_id, str(link.job_id), link.result_id) == (visitor, admitted.json()['jobId'], None)
+
+    end = entered + timedelta(days=8)
+    options = ReportOptions(start=entered, end=end, environment='test', population='visitor')
+    reports = MetricReportService(a.engine, backend_database_environment='test', clock=lambda: end)
+
+    def usable_results():
+        row, = [row for row in reports.build(options).rows
+                if row.metric == 'funnel' and row.dimensions.get('step') == 'first_usable_result']
+        return row.numerator, row.denominator
+
+    assert usable_results() == (0, 1)
+    lease = JobQueue(a.engine).claim()
+    envelope = decode_envelope('analysis', lease.input)
+    snapshot = AnalysisSnapshot(profileRevision=envelope.profile_revision, profile=envelope.profile,
+        vacancy=envelope.vacancy, locale=envelope.locale, promptVersion=envelope.versions.prompt_version,
+        schemaVersion=envelope.versions.schema_version, policyVersion=envelope.versions.policy_version)
+    assert JobPublication(a.engine).succeed_analysis(
+        lease, AnalysisResult(FitAnalysis.model_validate(DATA['analysis']), snapshot))
+    assert usable_results() == (1, 1)

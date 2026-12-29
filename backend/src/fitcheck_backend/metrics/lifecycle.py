@@ -3,8 +3,9 @@ from uuid import uuid4
 from sqlalchemy import delete, select
 from ..storage.base import utcnow
 from ..storage.models import User, Guest
-from ..storage.metrics import MetricJournal
+from ..storage.metrics import MetricJournal, MetricDemoLink
 from .contracts import MetricEvent
+from .registry import GUEST_ANALYSIS_ADMITTED
 from .repository import MetricRepository
 
 
@@ -18,6 +19,15 @@ def append_domain_event(session, *, name, owner_id, domain_key, occurred_at,
     event = MetricEvent(eventId=uuid4(), name=name, subjectKind='account',
         subjectId=owner_id, domainKey=domain_key, occurredAt=occurred_at, properties=properties)
     MetricRepository(session).append(event, source=source, environment=environment, received_at=utcnow())
+
+
+def append_guest_analysis_admitted(session, job, visitor, environment):
+    event = MetricEvent(eventId=uuid4(), name=GUEST_ANALYSIS_ADMITTED, occurredAt=job.created_at,
+                        subjectId=visitor.visitor_id, operationId=job.id)
+    if MetricRepository(session).append(event, source='website_server',
+                                         environment=environment, received_at=utcnow()):
+        session.add(MetricDemoLink(event_id=event.event_id, guest_owner_id=job.owner_id,
+                                   environment=environment, visitor_id=visitor.visitor_id, job_id=job.id))
 
 
 def registration_key(owner_id):

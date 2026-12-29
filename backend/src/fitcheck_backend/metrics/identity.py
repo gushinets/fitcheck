@@ -11,6 +11,8 @@ from ..storage.models import Owner, User, AuthSession, GuestClaimReceipt
 from ..storage.metric_identity import MetricIdentityTransition as Link, MetricVisitorBoundary as Boundary
 from .repository import MetricRepository, fingerprint
 from .identity_proof import verify_visitor_proof
+from .contracts import MetricEvent, WebsiteBatch
+from .errors import MetricsError
 
 logger=logging.getLogger(__name__)
 
@@ -21,6 +23,18 @@ def visitor_context(request):
     if runtime is None or len(values)!=1:
         return None
     return verify_visitor_proof(values[0],runtime.settings,method=request.method,path=request.url.path,now=runtime.clock())
+
+
+def record_visitor_milestone(request, visitor, name, locale):
+    collector = request.app.state.metrics_collector
+    if visitor is None or collector is None:
+        return
+    event = MetricEvent(eventId=visitor.request_id, name=name, occurredAt=visitor.received_at,
+                        subjectId=visitor.visitor_id, properties={'locale': locale})
+    try:
+        collector.ingest(WebsiteBatch(source='website_server', events=[event]))
+    except MetricsError:
+        logger.warning('visitor_milestone_unavailable', extra={'event': 'visitor_milestone_unavailable'})
 
 
 def lock_visitor(session,environment,visitor):
@@ -97,7 +111,7 @@ class IdentityRecorder:
         user=session.get(User,principal.user_id)
         if owner is None or owner.kind!='user' or user is None or user.owner_id!=principal.owner_id:
             return None
-        auth=active_session(AuthRepository(session),principal,self.clock())
+        auth=active_session(AuthRepository(session),principal,self.clock)
         return user,auth
 
     def _write_auth(self,context,issued,kind):
@@ -141,8 +155,8 @@ class IdentityRecorder:
             s.scalars(select(Owner).where(Owner.id.in_([account.owner_id,guest.owner_id]))
                 .order_by(Owner.id).with_for_update(read=True,key_share=True)).all()
             prepared=self._prepare(s,context,account)
-            if prepared is None or prepared[0].email_verified_at is None:return
-            original=require_identity(s,guest,self.clock(),allow_claim_receipt=True)
+            if prepared is None or (prepared[0].email_verified_at is None and account.portal_revision is None):return
+            original=require_identity(s,guest,self.clock,allow_claim_receipt=True)
             receipt=s.scalar(select(GuestClaimReceipt).where(GuestClaimReceipt.account_owner_id==account.owner_id,
                 GuestClaimReceipt.guest_owner_id==guest.owner_id,GuestClaimReceipt.idempotency_key==key))
             if (receipt is None or original.claimed_by_user_id!=account.user_id

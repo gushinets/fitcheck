@@ -47,6 +47,13 @@ class AccountDeletionService:
             encoded = user.password_hash
         if not self.passwords.verify(encoded, password):
             raise AuthError('invalid_credentials')
+        self._delete(principal, encoded=encoded)
+
+    def delete_portal(self, principal):
+        self.limiter.enforce('delete', {'user': str(principal.user_id)})
+        self._delete(principal, encoded=None)
+
+    def _delete(self, principal, *, encoded):
         for _ in range(3):
             try:
                 with unit_of_work(self.engine) as session:
@@ -56,8 +63,8 @@ class AccountDeletionService:
                     user = session.scalar(select(User).where(User.id == principal.user_id).with_for_update().execution_options(populate_existing=True))
                     if user is None or user.owner_id != principal.owner_id:
                         raise AuthError('unauthenticated')
-                    active_session(repo, principal, self.clock())
-                    if user.password_hash != encoded:
+                    active_session(repo, principal, self.clock)
+                    if encoded is not None and user.password_hash != encoded:
                         raise AuthError('invalid_credentials')
                     current = set(session.scalars(select(Guest.owner_id).where(Guest.claimed_by_user_id == principal.user_id)))
                     if current != guest_ids:

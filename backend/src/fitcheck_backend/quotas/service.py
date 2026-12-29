@@ -19,7 +19,7 @@ class QuotaService:
             with job_transaction(self.engine) as s:
                 owner=s.scalar(select(Owner).where(Owner.id==identity.owner_id).with_for_update())
                 if owner is None:raise AuthError('unauthenticated')
-                if validate:require_identity(s,identity,self.clock())
+                if validate:require_identity(s,identity,self.clock)
                 yield s,QuotaRepository(s)
         except SQLAlchemyError:raise AuthError('service_unavailable') from None
 

@@ -25,4 +25,4 @@ def ready(request: Request) -> HealthResponse:
     from .dependencies import required_runtime
     runtime = required_runtime(request)
     runtime.check_database()
-    return HealthResponse(stage='auth_storage', dependencies={'database':'ready','email':'configured' if runtime.mailer.available() else 'unconfigured'})
+    return HealthResponse(stage='auth_storage', dependencies={'database':'ready','portal':'configured' if runtime.portal is not None else 'unconfigured'})
