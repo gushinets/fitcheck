@@ -240,7 +240,7 @@ def test_auth_csrf_input_and_clear_preserves_profile(profile_http):
     assert c.post(base + '/reanalyses', headers={**h, 'Idempotency-Key': 'one'}).status_code == 503
     for _ in range(2):
         assert c.delete('/v1/history', headers=h).status_code == 204
-        assert c.get('/v1/history').json() == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0}
+        assert c.get('/v1/history').json() == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0, 'currentVerdictThreshold': 70}
     assert c.get('/v1/profile').json()['revision'] == '1'
     with unit_of_work(a.engine) as s:
         assert s.scalar(select(func.count()).select_from(AnalysisAnnotation)) == 0

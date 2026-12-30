@@ -42,8 +42,12 @@ class Preferences(DTO):
         description="Personal selection threshold. Omission on update preserves the stored value.")
 
 
-class PreferencesUpdate(Preferences):
-    locale: Locale = 'en'
+class PreferencesUpdate(DTO):
+    model_config = {'json_schema_extra': {'minProperties': 1}}
+
+    # Factories supply insert defaults without declaring defaults for omitted API fields.
+    locale: Locale = Field(default_factory=lambda: 'en')
+    verdict_threshold: VerdictThreshold = Field(default_factory=lambda: 70)
 
     @model_validator(mode='after')
     def require_update(self):
@@ -130,6 +134,8 @@ class AnalysisResource(DTO):
 
 
 class HistoryPage(DTO):
+    current_verdict_threshold: VerdictThreshold = Field(
+        description="Personal threshold applied to this page, suitableCount and nextCursor.")
     suitable_count: int = Field(default=0, ge=0,
         description="Number of analyses meeting the current personal threshold across the entire history, independent of pagination and filters.")
     items: list[AnalysisResource]

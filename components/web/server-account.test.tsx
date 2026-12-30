@@ -21,7 +21,7 @@ describe("account data refresh", () => {
       } }, { status: 404 })
       if (path.endsWith("preferences")) return Response.json({ locale: copy.locale })
       if (path.endsWith("draft")) return Response.json(null)
-      if (path.includes("/history?")) return Response.json({ items: [], hasMore: false, nextCursor: null })
+      if (path.includes("/history?")) return Response.json({ items: [], currentVerdictThreshold: 70, hasMore: false, nextCursor: null })
       if (path.endsWith("guest-claims")) { claims++; return Response.json({ claimedCount: 1, profileImported: true }) }
       throw new Error(`Unexpected request: ${path}`)
     } })

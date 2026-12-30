@@ -964,6 +964,11 @@ export interface components {
         };
         /** HistoryPage */
         HistoryPage: {
+            /**
+             * Currentverdictthreshold
+             * @description Personal threshold applied to this page, suitableCount and nextCursor.
+             */
+            currentVerdictThreshold: number;
             /** Hasmore */
             hasMore: boolean;
             /** Items */
@@ -1401,16 +1406,11 @@ export interface components {
         PreferencesUpdate: {
             /**
              * Locale
-             * @default en
              * @enum {string}
              */
-            locale: "en" | "ru";
-            /**
-             * Verdictthreshold
-             * @description Personal selection threshold. Omission on update preserves the stored value.
-             * @default 70
-             */
-            verdictThreshold: number;
+            locale?: "en" | "ru";
+            /** Verdictthreshold */
+            verdictThreshold?: number;
         };
         /** ProfileComparison */
         ProfileComparison: {

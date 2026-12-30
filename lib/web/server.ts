@@ -196,7 +196,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     if (filters.applicationStatus) params.set("applicationStatus", filters.applicationStatus)
     if (filters.verdict) params.set("verdict", filters.verdict)
     const page = await request(`v1/history?${params}`, s.historyPageSchema)
-    return { history: page.items.map(entry), historyCursor: page.nextCursor, suitableCount: page.suitableCount, historyUnavailable: false }
+    return { history: page.items.map(entry), historyCursor: page.nextCursor, suitableCount: page.suitableCount, currentVerdictThreshold: page.currentVerdictThreshold, historyUnavailable: false }
   }
   const repository: WebsiteRepository = {
     exportLocalData: id => createWebsiteRepository().exportLocalData(id),

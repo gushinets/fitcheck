@@ -4,7 +4,7 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from ..contracts.resources import Preferences, DraftResource
+from ..contracts.resources import Preferences, PreferencesUpdate, DraftResource
 from .base import utcnow
 from .models import Preference, Draft
 from .payloads import encode_vacancy, decode_vacancy
@@ -16,7 +16,7 @@ def get_preferences(session: Session, owner_id: UUID) -> Preferences:
         verdictThreshold=value.verdict_threshold if value is not None else 70)
 
 
-def save_preferences(session: Session, owner_id: UUID, value: Preferences) -> Preferences:
+def save_preferences(session: Session, owner_id: UUID, value: Preferences | PreferencesUpdate) -> Preferences:
     changes = {'updated_at': utcnow()}
     if 'locale' in value.model_fields_set:
         changes['locale'] = value.locale

@@ -27,7 +27,7 @@ function harness() {
     if (path === "v1/profile") return Response.json({ profile: defaultProfile, revision: "2" })
     if (path === "v1/preferences") return Response.json({ locale: "ru" })
     if (path === "v1/draft") return Response.json(null)
-    if (path.startsWith("v1/history")) return Response.json({ items: account === "a" ? [resource] : [], hasMore: false, nextCursor: null })
+    if (path.startsWith("v1/history")) return Response.json({ items: account === "a" ? [resource] : [], currentVerdictThreshold: 70, hasMore: false, nextCursor: null })
     if (path === "v1/analysis-jobs") return Response.json({ jobId: "job-1" }, { status: 202 })
     if (path === "v1/jobs/job-1") return Response.json({ jobId: "job-1", type: "analysis", status: "succeeded", analysisId: "analysis-1", result: resource })
     if (path === "v1/auth/logout") return new Response(null, { status: 204 })
@@ -105,7 +105,7 @@ describe("server website", () => {
   it("keeps both history filters during snapshot refresh and pagination, and omits them on reset", async () => {
     const h = harness(); const server = h.server()
     const saved = { ...resource, analysisId: "filtered", analysis: { ...goAnalysis, score: 40, status: "NO_GO" }, applicationStatus: "applied" }
-    h.overrides.set("v1/history?limit=100&applicationStatus=applied&verdict=NO_GO", () => Response.json({ items: [saved], hasMore: true, nextCursor: "next+/=" }))
+    h.overrides.set("v1/history?limit=100&applicationStatus=applied&verdict=NO_GO", () => Response.json({ items: [saved], currentVerdictThreshold: 70, hasMore: true, nextCursor: "next+/=" }))
     const filters = { applicationStatus: "applied" as const, verdict: "NO_GO" as const }
     const snapshot = await server.repository.loadSnapshot(filters)
     expect(snapshot.history.map(entry => entry.id)).toEqual(["filtered"])
@@ -156,7 +156,7 @@ describe("server website", () => {
   it("retains the saved backend threshold for both history and completed jobs", async () => {
     const h = harness(); const server = h.server()
     const saved = { ...resource, analysis: { ...goAnalysis, status: "NO_GO", verdictThreshold: 90 } }
-    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [saved], hasMore: false, nextCursor: null }))
+    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [saved], currentVerdictThreshold: 70, hasMore: false, nextCursor: null }))
     h.overrides.set("v1/jobs/job-1", () => Response.json({ jobId: "job-1", type: "analysis", status: "succeeded", analysisId: saved.analysisId, result: saved }))
     expect((await server.repository.loadSnapshot()).history[0].analysis).toMatchObject({ score: 82, status: "NO_GO", verdictThreshold: 90 })
     const result = await server.api.analyzeVacancyWithContext!(input)
@@ -167,7 +167,7 @@ describe("server website", () => {
     const h = harness(); const server = h.server()
     const fitCondition = "Suitable if you can cover the client's US working hours"
     const saved = { ...resource, analysis: { ...goAnalysis, fitCondition } }
-    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [saved], hasMore: false, nextCursor: null }))
+    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [saved], currentVerdictThreshold: 70, hasMore: false, nextCursor: null }))
     h.overrides.set("v1/jobs/job-1", () => Response.json({ jobId: "job-1", type: "analysis", status: "succeeded", analysisId: saved.analysisId, result: saved }))
     expect((await server.repository.loadSnapshot()).history[0].analysis.fitCondition).toBe(fitCondition)
     expect((await server.api.analyzeVacancyWithContext!(input)).entry?.analysis.fitCondition).toBe(fitCondition)
@@ -176,7 +176,7 @@ describe("server website", () => {
   it.each([true, false, null])("preserves the server profile change state %s in history and completed jobs", async profileChanged => {
     const h = harness(); const server = h.server()
     const saved = { ...resource, profileChanged, currentProfileRevision: "3" }
-    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [saved], hasMore: false, nextCursor: null }))
+    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [saved], currentVerdictThreshold: 70, hasMore: false, nextCursor: null }))
     h.overrides.set("v1/jobs/job-1", () => Response.json({ jobId: "job-1", type: "analysis", status: "succeeded", analysisId: saved.analysisId, result: saved }))
     expect((await server.repository.loadSnapshot()).history[0]).toMatchObject({ profileRevision: "2", profileChanged })
     expect((await server.loadHistory()).history[0]).toMatchObject({ profileRevision: "2", profileChanged })
@@ -235,7 +235,7 @@ describe("server website", () => {
 
   it("does not invent a profile for imported analyses with an absent snapshot", async () => {
     const h = harness()
-    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [{ ...resource, snapshot: { ...resource.snapshot, profileRevision: null, profile: null } }], hasMore: false, nextCursor: null }))
+    h.overrides.set("v1/history?limit=100", () => Response.json({ items: [{ ...resource, snapshot: { ...resource.snapshot, profileRevision: null, profile: null } }], currentVerdictThreshold: 70, hasMore: false, nextCursor: null }))
     expect((await h.server().repository.loadSnapshot()).history[0].profile).toBeNull()
   })
 

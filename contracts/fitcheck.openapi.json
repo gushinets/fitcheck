@@ -1188,6 +1188,14 @@
       "HistoryPage": {
         "additionalProperties": false,
         "properties": {
+          "currentVerdictThreshold": {
+            "description": "Personal threshold applied to this page, suitableCount and nextCursor.",
+            "maximum": 90,
+            "minimum": 50,
+            "multipleOf": 5,
+            "title": "Currentverdictthreshold",
+            "type": "integer"
+          },
           "hasMore": {
             "title": "Hasmore",
             "type": "boolean"
@@ -1221,6 +1229,7 @@
           }
         },
         "required": [
+          "currentVerdictThreshold",
           "items",
           "nextCursor",
           "hasMore"
@@ -2328,9 +2337,9 @@
       },
       "PreferencesUpdate": {
         "additionalProperties": false,
+        "minProperties": 1,
         "properties": {
           "locale": {
-            "default": "en",
             "enum": [
               "en",
               "ru"
@@ -2339,8 +2348,6 @@
             "type": "string"
           },
           "verdictThreshold": {
-            "default": 70,
-            "description": "Personal selection threshold. Omission on update preserves the stored value.",
             "maximum": 90.0,
             "minimum": 50.0,
             "multipleOf": 5.0,

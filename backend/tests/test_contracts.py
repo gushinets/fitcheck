@@ -128,7 +128,7 @@ def test_default_serialization_omits_absent_but_preserves_nullable_fields():
     serialized = vacancy.model_dump(mode='json')
     assert 'url' not in serialized
     assert 'hourlyRateMax' not in serialized
-    assert HistoryPage(items=[], nextCursor=None, hasMore=False).model_dump(mode='json') == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0}
+    assert HistoryPage(items=[], nextCursor=None, hasMore=False, currentVerdictThreshold=70).model_dump(mode='json') == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0, 'currentVerdictThreshold': 70}
 
 
 def test_nested_http_response_omits_absent_optional_fields():

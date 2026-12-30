@@ -27,7 +27,7 @@ function setupServer({ text = false, extraction, analysis, profile = defaultProf
       if (init?.method === "PUT") draft = JSON.parse(String(init.body))
       return Response.json(draft)
     }
-    if (path === "v1/history?limit=100") return Response.json({ items: [original], hasMore: false, nextCursor: null })
+    if (path === "v1/history?limit=100") return Response.json({ items: [original], currentVerdictThreshold: 70, hasMore: false, nextCursor: null })
     if (path === "v1/extractions") {
       await extraction
       const body = JSON.parse(String(init?.body))

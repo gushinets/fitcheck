@@ -21,7 +21,7 @@ def test_threshold_persistence_full_history_filters_and_immutable_results(profil
     original = client.get(target).json()
     page = client.get('/v1/history', params={'limit': 1, 'verdict': 'GO'}).json()
     assert len(page['items']) == 1 and page['suitableCount'] == 4
-    assert page['nextCursor']
+    assert page['nextCursor'] and page['currentVerdictThreshold'] == 70
     def counts():
         with unit_of_work(a.engine) as session:
             return [session.scalar(select(func.count()).select_from(model)) for model in (Job, ProviderCall, QuotaReservation)]
@@ -30,6 +30,8 @@ def test_threshold_persistence_full_history_filters_and_immutable_results(profil
     assert client.put('/v1/preferences', json={'verdictThreshold': 90}, headers=headers).json() == {'locale': locale, 'verdictThreshold': 90}
     page90 = client.get('/v1/history', params={'verdict': 'GO'}).json()
     assert page90['items'] == [] and page90['suitableCount'] == 0
+    assert page90['currentVerdictThreshold'] == 90
+    assert client.get('/v1/history', params={'verdict': 'GO', 'cursor': page['nextCursor']}).status_code == 400
     assert client.get('/v1/history', params={'verdict': 'NO_GO', 'applicationStatus': 'applied'}).json()['items'] == [original]
     assert client.get(target).json() == original
     # An old language-only client must not reset the stored personal threshold.
@@ -41,6 +43,7 @@ def test_threshold_persistence_full_history_filters_and_immutable_results(profil
     assert client.put('/v1/preferences', json={'locale': locale, 'verdictThreshold': 70}, headers=second_headers).status_code == 200
     restored = client.get('/v1/history', params={'verdict': 'GO', 'applicationStatus': 'applied'}).json()
     assert restored['items'] == [original] and restored['suitableCount'] == 4
+    assert restored['currentVerdictThreshold'] == 70
     assert client.get(target).json() == original
     assert counts() == before
 

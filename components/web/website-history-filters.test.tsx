@@ -24,7 +24,7 @@ function historyServer(initialLocale: Locale) {
     { id: "n2", verdict: "NO_GO", status: "rejected" },
   ]
   const resource = (row: typeof records[number]) => ({ analysisId: row.id, createdAt: "2026-10-22T12:00:00Z",
-    analysis: { ...goAnalysis, score: row.id === "g1" ? 82 : row.verdict === "GO" ? 80 : 40, status: row.verdict, verdictThreshold: 70 },
+    analysis: { ...goAnalysis, score: row.id === "g1" ? 82 : row.verdict === "GO" ? 80 : row.id === "n1" ? 60 : 40, status: row.verdict, verdictThreshold: 70 },
     applicationStatus: row.status, snapshot: { profileRevision: "1", profile: defaultProfile, vacancy: { ...detectedJob, title: row.id } } })
   let published: ReturnType<typeof resource> | undefined
   const server = createServerWebsite({ fetch: async (url, init) => {
@@ -59,9 +59,9 @@ function historyServer(initialLocale: Locale) {
       const status = searchParams.get("applicationStatus") ?? ""
       const cursor = searchParams.get("cursor")
       const offset = cursor ? Number(cursor.split(":")[1]) : 0
-      if (cursor && cursor !== `next:${offset}:${verdict}:${status}`) throw new Error("Cursor reused with different filters")
+      if (cursor && cursor !== `next:${offset}:${verdict}:${status}:${threshold}`) return Response.json({ error: { code: "invalid_request", message: "Invalid cursor", details: [] } }, { status: 400 })
       const filtered = records.filter(row => (!verdict || (resource(row).analysis.score >= threshold ? "GO" : "NO_GO") === verdict) && (!status || row.status === status))
-      const page = { suitableCount: records.filter(row => resource(row).analysis.score >= threshold).length, items: filtered.slice(offset, offset + 2).map(resource), hasMore: filtered.length > offset + 2, nextCursor: filtered.length > offset + 2 ? `next:${offset + 2}:${verdict}:${status}` : null }
+      const page = { currentVerdictThreshold: threshold, suitableCount: records.filter(row => resource(row).analysis.score >= threshold).length, items: filtered.slice(offset, offset + 2).map(resource), hasMore: filtered.length > offset + 2, nextCursor: filtered.length > offset + 2 ? `next:${offset + 2}:${verdict}:${status}:${threshold}` : null }
       // Capture the old response before a later refresh/selection completes.
       if (hold) { hold = false; await new Promise<void>(resolve => { release = resolve }) }
       return Response.json(page)
@@ -74,7 +74,7 @@ function historyServer(initialLocale: Locale) {
     }
     throw new Error(`Unexpected request: ${path}`)
   } })
-  return { server, addNewest: () => { records.unshift({ id: "fresh", verdict: "GO", status: "not_applied" }) }, failNext: () => { fail = true }, holdNext: () => { hold = true }, holdNextStatus: () => { holdStatus = true }, holdNextJob: () => { holdJob = true }, releaseJob: () => { if (!releaseJob) throw new Error("No held job"); releaseJob() }, release: () => { const finish = release ?? releaseJob; if (!finish) throw new Error("No held response"); finish() } }
+  return { server, setThreshold: (value: number) => { threshold = value }, addNewest: () => { records.unshift({ id: "fresh", verdict: "GO", status: "not_applied" }) }, failNext: () => { fail = true }, holdNext: () => { hold = true }, holdNextStatus: () => { holdStatus = true }, holdNextJob: () => { holdJob = true }, releaseJob: () => { if (!releaseJob) throw new Error("No held job"); releaseJob() }, release: () => { const finish = release ?? releaseJob; if (!finish) throw new Error("No held response"); finish() } }
 }
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
@@ -85,6 +85,47 @@ const copies = [
 ]
 
 describe("history filters", () => {
+  it.each(copies)("renders rows and count with the server threshold in $locale", async copy => {
+    const user = userEvent.setup()
+    const h = historyServer(copy.locale)
+    const ru = copy.locale === "ru"
+    render(<WebsiteApp server={h.server} />)
+    await user.click((await screen.findAllByRole("button", { name: copy.history }))[0])
+    h.setThreshold(90)
+    await user.selectOptions(screen.getByRole("combobox", { name: copy.verdict }), "NO_GO")
+    await screen.findByText(ru ? "Подходит: 0 · Текущий порог: 90" : "Suitable: 0 · Current threshold: 90")
+    expect(screen.getByRole("button", { name: /^g1,/ })).toHaveTextContent(ru ? "Ниже текущего порога 90" : "Below current threshold 90")
+    expect(screen.getByRole("button", { name: /^g1,/ })).toHaveTextContent(ru ? "Вердикт на дату анализа (70)" : "Verdict at analysis time (70)")
+
+    h.setThreshold(70)
+    await user.selectOptions(screen.getByRole("combobox", { name: copy.verdict }), "GO")
+    await screen.findByText(ru ? "Подходит: 4 · Текущий порог: 70" : "Suitable: 4 · Current threshold: 70")
+    expect(screen.getByRole("button", { name: /^g1,/ })).not.toHaveTextContent(ru ? "Ниже текущего порога" : "Below current threshold")
+
+    h.setThreshold(50)
+    await user.selectOptions(screen.getByRole("combobox", { name: copy.verdict }), "")
+    await screen.findByText(ru ? "Подходит: 5 · Текущий порог: 50" : "Suitable: 5 · Current threshold: 50")
+    await user.click(screen.getByRole("button", { name: copy.more }))
+    await screen.findByRole("button", { name: /^g4,/ })
+    await user.click(screen.getByRole("button", { name: copy.more }))
+    expect(await screen.findByRole("button", { name: /^n1,/ })).toHaveTextContent(ru ? "Подходит по текущему порогу 50" : "Meets current threshold 50")
+  })
+
+  it("restarts history from the first page when a threshold change invalidates its cursor", async () => {
+    const user = userEvent.setup()
+    const h = historyServer("en")
+    render(<WebsiteApp server={h.server} />)
+    await user.click((await screen.findAllByRole("button", { name: "History" }))[0])
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by verdict" }), "GO")
+    await waitFor(() => expect(screen.getByRole("button", { name: "Load more" })).toBeEnabled())
+    h.setThreshold(90)
+    await user.click(screen.getByRole("button", { name: "Load more" }))
+    expect(await screen.findByText("Suitable: 0 · Current threshold: 90")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /^g1,/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
   it("hides stale history after a threshold save and restores it on retry", async () => {
     const user = userEvent.setup()
     const h = historyServer("en")

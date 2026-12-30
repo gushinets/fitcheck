@@ -7,7 +7,7 @@ from .errors import ProfileError
 from ..auth.errors import AuthError
 from ..auth.access import require_verified
 from ..auth.service import active_session
-from ..contracts.resources import ProfileComparison, ProfileUpdate, Preferences, DraftResource
+from ..contracts.resources import ProfileComparison, ProfileUpdate, PreferencesUpdate, DraftResource
 from ..extraction.competition import with_competition
 from ..storage.auth_repository import AuthRepository
 from ..storage.database import unit_of_work
@@ -69,7 +69,7 @@ class ProfileService:
         with self._transaction(principal) as session:
             return preferences.get_preferences(session, principal.owner_id)
 
-    def update_preferences(self, principal, value: Preferences):
+    def update_preferences(self, principal, value: PreferencesUpdate):
         with self._transaction(principal, mutation=True) as session:
             return preferences.save_preferences(session, principal.owner_id, value)
 

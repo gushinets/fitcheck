@@ -78,7 +78,8 @@ class HistoryService:
             rows = session.execute(query.limit(limit + 1)).all()
             more, rows = len(rows) > limit, rows[:limit]
             next_cursor = self.cursor.encode(scope, rows[-1][0].created_at, rows[-1][0].id) if more else None
-            return HistoryPage(suitableCount=suitable_count, items=[analysis_resource(*row) for row in rows], nextCursor=next_cursor, hasMore=more)
+            return HistoryPage(currentVerdictThreshold=threshold, suitableCount=suitable_count,
+                items=[analysis_resource(*row) for row in rows], nextCursor=next_cursor, hasMore=more)
 
     def annotate(self, principal, analysis_id, *, feedback=..., application_status=None):
         with self.transaction(principal, mutation=True) as session:
