@@ -127,6 +127,7 @@ export function WebsiteApp({
   const historyRequest = useRef(0)
   const historyRevision = useRef(0)
   const historyPending = useRef(false)
+  const deferredHistoryRefresh = useRef<number | null>(null)
   const copy = getWebMessages(locale)
 
   useEffect(() => {
@@ -192,11 +193,13 @@ export function WebsiteApp({
     document.documentElement.lang = locale
   }, [locale])
 
-  async function refresh() {
+  async function refresh(afterAnalysis = false) {
+    const generation = observationGeneration.current
     const sequence = historyRequest.current
     const revision = historyRevision.current
     const pending = historyPending.current
     const loaded = await store.loadSnapshot(historyFiltersRef.current)
+    if (afterAnalysis && generation !== observationGeneration.current) return
     if (snapshot.user && loaded.user?.id !== snapshot.user.id) {
       observationGeneration.current++
       resumed.current = false
@@ -206,11 +209,25 @@ export function WebsiteApp({
       if (server && loaded.user?.emailVerified) Object.assign(loaded, await server.loadHistory())
     }
     // A locale/profile refresh must not replace a newer history page or status update.
-    setSnapshot(current => (!pending && sequence === historyRequest.current && revision === historyRevision.current) || current.user?.id !== loaded.user?.id
+    const canReplaceHistory = () => !pending && sequence === historyRequest.current && revision === historyRevision.current
+    setSnapshot(current => canReplaceHistory() || current.user?.id !== loaded.user?.id
       ? loaded : { ...loaded, history: current.history, historyCursor: current.historyCursor, suitableCount: current.suitableCount, currentVerdictThreshold: current.currentVerdictThreshold, historyUnavailable: current.historyUnavailable,
           preferences: loaded.preferences && current.preferences ? { ...loaded.preferences, verdictThreshold: current.preferences.verdictThreshold } : loaded.preferences })
     setDraft(loaded.draft)
     if (loaded.preferences) setLocale(loaded.preferences.locale)
+    if (afterAnalysis && loaded.user?.emailVerified && !canReplaceHistory()) {
+      await refreshPublishedHistory(generation)
+    }
+  }
+
+  async function refreshPublishedHistory(generation: number): Promise<void> {
+    if (!server || generation !== observationGeneration.current) return
+    if (historyPending.current) {
+      deferredHistoryRefresh.current = generation
+      return
+    }
+    const filters = historyFiltersRef.current
+    await updateHistory(() => server.loadHistory(null, filters), filters)
   }
 
   async function updateHistory(load: () => Promise<Pick<WebsiteSnapshot, "history" | "historyCursor" | "suitableCount" | "currentVerdictThreshold" | "historyUnavailable">>, filters: HistoryFilters, append = false) {
@@ -237,7 +254,18 @@ export function WebsiteApp({
     } catch (error) {
       if (sequence === historyRequest.current && generation === observationGeneration.current) throw error
     } finally {
-      if (sequence === historyRequest.current) { historyPending.current = false; setHistoryBusy(false) }
+      if (sequence === historyRequest.current) {
+        historyPending.current = false
+        setHistoryBusy(false)
+        const deferred = deferredHistoryRefresh.current
+        deferredHistoryRefresh.current = null
+        // A completed analysis may have been published after this page was read.
+        if (deferred === generation && generation === observationGeneration.current) {
+          void refreshPublishedHistory(generation).catch(error => {
+            if (generation === observationGeneration.current) setGlobalError(serverErrorMessage(error, locale))
+          })
+        }
+      }
     }
   }
 
@@ -251,7 +279,7 @@ export function WebsiteApp({
     void server.resumeAnalysis().then(result => {
       if (!active || !result || task !== taskGeneration.current) return
       setActiveEntry(result.entry); setAnalysisStep("result"); setView("analyze")
-      void refresh().catch(error => setGlobalError(serverErrorMessage(error, locale)))
+      void refresh(true).catch(error => setGlobalError(serverErrorMessage(error, locale)))
     }).catch(error => { if (active && task === taskGeneration.current) { setGlobalError(serverErrorMessage(error, locale)); setAnalysisStep("source") } })
     return () => { active = false }
   }, [server, snapshot.user?.id, snapshot.user?.emailVerified]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -385,12 +413,12 @@ export function WebsiteApp({
       if (generation !== observationGeneration.current) return
       if (!server) setSnapshot((current) => ({ ...current, history: [entry, ...current.history].slice(0, 50) }))
       if (task !== taskGeneration.current) {
-        if (server) await guarded(refresh)
+        if (server) await guarded(() => refresh(true))
         return
       }
       setActiveEntry(entry)
       setAnalysisStep("result")
-      if (server) await guarded(refresh)
+      if (server) await guarded(() => refresh(true))
     } catch (error) {
       if (generation !== observationGeneration.current || task !== taskGeneration.current) return
       setAnalysisError(analysisErrorMessage(error))
@@ -478,7 +506,7 @@ export function WebsiteApp({
       if (generation !== observationGeneration.current) return
       if (navigation === navigationGeneration.current) setActiveEntry(result.entry)
       completed = true
-      await refresh()
+      await refresh(true)
     } finally {
       if (generation === observationGeneration.current && navigation === navigationGeneration.current) {
         setAnalysisStep(completed ? "result" : previousStep)

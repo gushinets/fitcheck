@@ -133,17 +133,23 @@ def worker():
             e = decode_envelope(lease.type, lease.input)
             snapshot = AnalysisSnapshot(profileRevision=e.profile_revision, profile=e.profile, vacancy=e.vacancy,
                 locale=e.locale, promptVersion=e.versions.prompt_version, schemaVersion=e.versions.schema_version,
-                policyVersion=e.versions.policy_version)
+                policyVersion=e.versions.policy_version, verdictThreshold=e.verdict_threshold)
             # Captured fixture outcomes exercise both history verdicts without a paid model.
-            analysis = {**domain['analysis'], 'score': 40, 'status': 'NO_GO'} if e.vacancy.title == 'Persisted React task' else domain['analysis']
+            analysis = dict(domain['analysis'])
+            if e.vacancy.title == 'Persisted React task':
+                analysis['score'] = 40
             if e.vacancy.title == 'English B2 profile check':
                 ru = e.locale == 'ru'
                 requirement = 'Английский B2 для звонков с клиентом' if ru else 'English B2 for client calls'
-                analysis = {**domain['analysis'], 'strengths': [], 'verdictThreshold': 70,
+                analysis.update({'strengths': [],
                     'risks': [requirement + (' — уровень не указан.' if ru else ' — level not specified.')],
                     'unverifiedRequirements': [{'field': 'englishLevel', 'requirement': requirement,
                         'taskQuote': 'English B2 is required for client calls.', 'important': True}],
-                    'fitCondition': 'Подходит, если вы подтвердите английский B2 для звонков с клиентом' if ru else 'Suitable if you confirm English B2 for client calls'}
+                    'fitCondition': 'Подходит, если вы подтвердите английский B2 для звонков с клиентом' if ru else 'Suitable if you confirm English B2 for client calls'})
+            analysis['verdictThreshold'] = e.verdict_threshold
+            analysis['status'] = 'GO' if analysis['score'] >= e.verdict_threshold else 'NO_GO'
+            if analysis['status'] == 'NO_GO':
+                analysis.pop('fitCondition', None)
             publication.succeed_analysis(lease, AnalysisResult(FitAnalysis.model_validate(analysis), snapshot))
         elif lease.type == 'skill_suggestions':
             publication.succeed_suggestions(lease, [

@@ -6,7 +6,8 @@ import type { Locale } from "@/lib/types"
 import { createServerWebsite } from "@/lib/web/server"
 import { WebsiteApp } from "./website-app"
 
-function historyServer(initialLocale: Locale) {
+function historyServer(initialLocale: Locale, singleResult = false) {
+  let admissions = 0
   let locale = initialLocale
   let threshold = 70
   let fail = false
@@ -23,6 +24,7 @@ function historyServer(initialLocale: Locale) {
     { id: "n1", verdict: "NO_GO", status: "applied" },
     { id: "n2", verdict: "NO_GO", status: "rejected" },
   ]
+  if (singleResult) records.splice(0, records.length, { id: "g1", verdict: "GO", status: "not_applied" })
   const resource = (row: typeof records[number]) => ({ analysisId: row.id, createdAt: "2026-10-22T12:00:00Z",
     analysis: { ...goAnalysis, score: row.id === "g1" ? 82 : row.verdict === "GO" ? 80 : row.id === "n1" ? 60 : 40, status: row.verdict, verdictThreshold: 70 },
     applicationStatus: row.status, snapshot: { profileRevision: "1", profile: defaultProfile, vacancy: { ...detectedJob, title: row.id } } })
@@ -44,14 +46,18 @@ function historyServer(initialLocale: Locale) {
     if (path === "v1/draft") return Response.json(null)
     if (path === "v1/analysis-jobs" && init?.method === "POST") {
       const row = { id: "new", verdict: "GO", status: "not_applied" }
-      records.unshift(row)
+      admissions++
       published = resource(row)
       published.snapshot.vacancy = JSON.parse(String(init.body)).vacancy
       return Response.json({ jobId: "new-job" }, { status: 202 })
     }
     if (path === "v1/jobs/new-job") {
       if (holdJob) { holdJob = false; await new Promise<void>(resolve => { releaseJob = resolve }) }
-      return Response.json({ jobId: "new-job", type: "analysis", status: "succeeded", analysisId: "new", result: published })
+      const result = published
+      if (result && !records.some(row => row.id === result.analysisId)) {
+        records.unshift({ id: result.analysisId, verdict: result.analysis.status, status: result.applicationStatus })
+      }
+      return Response.json({ jobId: "new-job", type: "analysis", status: "succeeded", analysisId: "new", result })
     }
     if (path === "v1/history") {
       if (fail) { fail = false; return Response.json({ error: { code: "service_unavailable", message: "Unavailable", details: [] } }, { status: 503 }) }
@@ -74,7 +80,7 @@ function historyServer(initialLocale: Locale) {
     }
     throw new Error(`Unexpected request: ${path}`)
   } })
-  return { server, setThreshold: (value: number) => { threshold = value }, addNewest: () => { records.unshift({ id: "fresh", verdict: "GO", status: "not_applied" }) }, failNext: () => { fail = true }, holdNext: () => { hold = true }, holdNextStatus: () => { holdStatus = true }, holdNextJob: () => { holdJob = true }, releaseJob: () => { if (!releaseJob) throw new Error("No held job"); releaseJob() }, release: () => { const finish = release ?? releaseJob; if (!finish) throw new Error("No held response"); finish() } }
+  return { server, admissions: () => admissions, setThreshold: (value: number) => { threshold = value }, addNewest: () => { records.unshift({ id: "fresh", verdict: "GO", status: "not_applied" }) }, failNext: () => { fail = true }, holdNext: () => { hold = true }, holdNextStatus: () => { holdStatus = true }, holdNextJob: () => { holdJob = true }, releaseJob: () => { if (!releaseJob) throw new Error("No held job"); releaseJob() }, release: () => { const finish = release ?? releaseJob; if (!finish) throw new Error("No held response"); finish() } }
 }
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
@@ -227,6 +233,36 @@ describe("history filters", () => {
       expect(screen.queryByRole("button", { name: /^new,/ })).not.toBeInTheDocument()
     } else expect(screen.getByRole("combobox", { name: "Application status: g1" })).toHaveValue("hired")
   })
+  it("refreshes a held threshold selection after a new analysis is published", async () => {
+    const user = userEvent.setup()
+    const h = historyServer("en", true)
+    h.holdNextJob()
+    render(<WebsiteApp server={h.server} />)
+    await user.click((await screen.findAllByRole("button", { name: "History" }))[0])
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by verdict" }), "GO")
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter application status" }), "not_applied")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Filter application status" })).toHaveValue("not_applied"))
+
+    await user.click(screen.getAllByRole("button", { name: "New analysis" })[0])
+    await user.click(screen.getByRole("button", { name: "Paste text" }))
+    await user.type(screen.getByLabelText("Task description"), "Build a production React application for customers.")
+    await user.click(screen.getByRole("button", { name: "Fill draft with AI" }))
+    await user.click(screen.getByRole("button", { name: "Analyze task" }))
+    await user.click(screen.getAllByRole("button", { name: "Profile" })[0])
+    h.holdNext()
+    await user.selectOptions(screen.getByRole("combobox", { name: "Personal suitability threshold" }), "75")
+    await act(async () => { h.releaseJob() })
+    await act(async () => { h.release() })
+
+    await user.click(screen.getAllByRole("button", { name: "History" })[0])
+    expect(await screen.findByText("Suitable: 2 · Current threshold: 75")).toBeVisible()
+    expect(screen.getByRole("button", { name: /^g1,/ })).toBeVisible()
+    expect(screen.getByRole("button", { name: /^new,/ })).toBeVisible()
+    expect(screen.getByRole("combobox", { name: "Filter by verdict" })).toHaveValue("GO")
+    expect(screen.getByRole("combobox", { name: "Filter application status" })).toHaveValue("not_applied")
+    expect(h.admissions()).toBe(1)
+  })
+
   it("uses the current filters when an analysis completes after navigation to history", async () => {
     const user = userEvent.setup(); const h = historyServer("en")
     h.holdNextJob()

@@ -574,6 +574,32 @@ test("legacy import retries preserve server records and do not duplicate history
   expect(history.items[0].snapshot.vacancy).not.toHaveProperty("url")
 })
 
+test("fixture worker publishes analyses using the admitted personal threshold", async ({ page }) => {
+  await register(page, `verdict-threshold-${Date.now()}@example.com`)
+  await profile(page)
+  for (const [threshold, status] of [[70, "GO"], [90, "NO_GO"], [85, "GO"]] as const) {
+    if (threshold !== 70) {
+      await page.getByRole("button", { name: "Profile", exact: true }).first().click()
+      const setting = page.getByLabel("Personal suitability threshold")
+      await setting.selectOption(String(threshold))
+      await expect(setting).toHaveValue(String(threshold))
+      await expect(setting).toBeEnabled()
+      await page.getByRole("button", { name: "New analysis", exact: true }).first().click()
+    }
+
+    const title = `React threshold ${threshold}`
+    const { jobId } = await task(page, title)
+    await expect.poll(async () => {
+      const job = await (await page.request.get(`/api/backend/v1/jobs/${jobId}`)).json()
+      return job.status
+    }, { timeout: 10_000 }).toBe("succeeded")
+    const job = await (await page.request.get(`/api/backend/v1/jobs/${jobId}`)).json()
+    expect(job.result.analysis).toMatchObject({ score: 85, verdictThreshold: threshold, status })
+    expect(job.result.snapshot.verdictThreshold).toBe(threshold)
+    await expect(page.getByText(title, { exact: true })).toBeVisible()
+  }
+})
+
 test("URL and manual analysis leave clipboard untouched; source survives publication and reload", async ({ page, context }) => {
   await watchClipboard(page)
   const errors: string[] = []
