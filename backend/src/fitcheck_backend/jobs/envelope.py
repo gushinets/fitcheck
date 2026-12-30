@@ -24,6 +24,10 @@ class ExecutionVersions(DTO):
 
 
 class AnalysisEnvelope(DTO):
+    @property
+    def verdict_threshold(self) -> int:
+        return 70
+
     envelope_version: Literal[1]
     request: AccountAnalysisStart
     profile: FreelancerProfile

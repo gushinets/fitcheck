@@ -75,6 +75,7 @@ export interface WebsiteSnapshot {
   history: WebHistoryEntry[]
   historyCursor?: string | null
   suitableCount?: number
+  historyUnavailable?: boolean
 }
 
 export interface HistoryFilters {

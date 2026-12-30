@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
-from pydantic import AfterValidator, Field, RootModel, StringConstraints, field_validator
+from pydantic import AfterValidator, Field, RootModel, StringConstraints, field_validator, model_validator
 from email_validator import validate_email, EmailNotValidError
 from fitcheck_backend.contracts.domain import DTO, FreelancerProfile, AnalysisReadyProfile, Vacancy, FitAnalysis, Identifier, Revision, Locale, Score, Skill, PublicUrl, text
 
@@ -40,6 +40,16 @@ class Preferences(DTO):
     locale: Locale
     verdict_threshold: VerdictThreshold = Field(default=70,
         description="Personal selection threshold. Omission on update preserves the stored value.")
+
+
+class PreferencesUpdate(Preferences):
+    locale: Locale = 'en'
+
+    @model_validator(mode='after')
+    def require_update(self):
+        if not self.model_fields_set:
+            raise ValueError('Provide a locale or verdict threshold')
+        return self
 
 
 class DraftResource(DTO):

@@ -38,11 +38,10 @@ ANALYSIS_INSTRUCTIONS = ' '.join([
     "A technology in the task description is a task requirement or client context, never proof of the freelancer's skill. A missing profile skill is unconfirmed, not proof that the freelancer cannot use it.",
     'Distinguish human language proficiency requirements from output-content language. AI-generated or translated EN/CZ product descriptions do not establish a requirement for the freelancer to speak Czech. Apply this distinction to every language.',
     'Return no more than three risks, grounded in actual task requirements and supplied profile data.',
-    'For a GO score (70 or higher), provide fitCondition only when a significant, explicitly grounded risk can be resolved by a concrete feasible prerequisite. Otherwise return null; always return null for a NO_GO score. A condition never changes the score or verdict.',
+    'For a GO score, provide fitCondition only when a significant, explicitly grounded risk can be resolved by a concrete feasible prerequisite. Otherwise return null; always return null for a NO_GO score. A condition never changes the score or verdict.',
     'fitCondition is an object with clause (at most 270 characters) and riskIndex (the zero-based index of its risk in your risks array). Keep that risk in the array. Return only the prerequisite clause in the report language, without a Suitable if / Подходит, если prefix; the server adds that prefix.',
     'The clause must directly resolve the linked risk and remain prospective, such as the client agreeing to a supported communication language. Never imply that an agreement already exists or that the freelancer has unlisted credentials. Unknown data alone is not a confirmed mismatch. An explicit task requirement with missing optional profile data can justify a prospective verification prerequisite. High competition alone, winning the task, generic diligence and minor caveats do not qualify as a significant remediable risk.',
     'Keep the report concise: label at most 80 characters, summary at most 800 characters (aim for 500), each risk at most 240 characters. Character limits include spaces.',
-    'A score of 70 or higher means GO; every lower score means NO_GO.',
     "Use memory only to calibrate this user's preferences; do not treat prior tasks as facts about the current task.",
 ])
 
@@ -83,5 +82,6 @@ def build_analysis_prompt(value: AnalysisInput, *, english_audit: bool = False) 
     language = 'Russian' if value.locale == 'ru' else 'English'
     english_admission = (' The English fact is provisional. Select it only with source-grounded CEFR evidence and a sufficient known profile: highest required minimum, else highest preference. Empty extraction establishes no match or penalty. Explain known comparisons and the controlling CEFR in summary/risks, even without the strength; a verified strength suffices for a match. Keep breakdown consistent without new weights or scoring rules.'
         if english_audit and any(fact.id == 'english' for fact in facts) else '')
-    return AnalysisPrompt(f'{ANALYSIS_INSTRUCTIONS}{english_admission} Write all user-visible fields in {language}.',
+    verdict_rule = f'A score of {value.verdict_threshold} or higher means GO; every lower score means NO_GO.'
+    return AnalysisPrompt(f'{ANALYSIS_INSTRUCTIONS}{english_admission} {verdict_rule} Write all user-visible fields in {language}.',
         f'BEGIN UNTRUSTED INPUT JSON\n{text}\nEND UNTRUSTED INPUT JSON\nRate comparison: {compare_hourly_rate(value.profile, value.vacancy)}', facts, competition)

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 from pydantic import ValidationError
 from ..contracts.domain import FitAnalysis, Vacancy, Locale, AnalysisReadyProfile
@@ -53,8 +53,5 @@ class AnalysisService:
     async def analyze_prepared(self, *, context, value: AnalysisInput, snapshot: AnalysisSnapshot) -> AnalysisResult:
         self.executor.gateway.ensure_available()
         context.budget.remaining()
-        analysis = await self.executor.run(context, value)
-        status = 'GO' if analysis.score >= snapshot.verdict_threshold else 'NO_GO'
-        analysis = analysis.model_copy(update={'status': status, 'verdict_threshold': snapshot.verdict_threshold,
-            **({'fit_condition': None} if status == 'NO_GO' else {})})
+        analysis = await self.executor.run(context, replace(value, verdict_threshold=snapshot.verdict_threshold))
         return AnalysisResult(analysis, snapshot)

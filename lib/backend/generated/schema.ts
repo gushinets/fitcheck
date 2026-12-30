@@ -1397,6 +1397,21 @@ export interface components {
              */
             verdictThreshold: number;
         };
+        /** PreferencesUpdate */
+        PreferencesUpdate: {
+            /**
+             * Locale
+             * @default en
+             * @enum {string}
+             */
+            locale: "en" | "ru";
+            /**
+             * Verdictthreshold
+             * @description Personal selection threshold. Omission on update preserves the stored value.
+             * @default 70
+             */
+            verdictThreshold: number;
+        };
         /** ProfileComparison */
         ProfileComparison: {
             /** Changedfields */
@@ -5568,7 +5583,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Preferences"];
+                "application/json": components["schemas"]["PreferencesUpdate"];
             };
         };
         responses: {

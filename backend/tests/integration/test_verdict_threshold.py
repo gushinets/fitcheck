@@ -26,7 +26,8 @@ def test_threshold_persistence_full_history_filters_and_immutable_results(profil
         with unit_of_work(a.engine) as session:
             return [session.scalar(select(func.count()).select_from(model)) for model in (Job, ProviderCall, QuotaReservation)]
     before = counts()
-    assert client.put('/v1/preferences', json={'locale': locale, 'verdictThreshold': 90}, headers=headers).json() == {'locale': locale, 'verdictThreshold': 90}
+    assert client.put('/v1/preferences', json={'locale': locale}, headers=headers).status_code == 200
+    assert client.put('/v1/preferences', json={'verdictThreshold': 90}, headers=headers).json() == {'locale': locale, 'verdictThreshold': 90}
     page90 = client.get('/v1/history', params={'verdict': 'GO'}).json()
     assert page90['items'] == [] and page90['suitableCount'] == 0
     assert client.get('/v1/history', params={'verdict': 'NO_GO', 'applicationStatus': 'applied'}).json()['items'] == [original]

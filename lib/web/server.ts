@@ -196,7 +196,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     if (filters.applicationStatus) params.set("applicationStatus", filters.applicationStatus)
     if (filters.verdict) params.set("verdict", filters.verdict)
     const page = await request(`v1/history?${params}`, s.historyPageSchema)
-    return { history: page.items.map(entry), historyCursor: page.nextCursor, suitableCount: page.suitableCount }
+    return { history: page.items.map(entry), historyCursor: page.nextCursor, suitableCount: page.suitableCount, historyUnavailable: false }
   }
   const repository: WebsiteRepository = {
     exportLocalData: id => createWebsiteRepository().exportLocalData(id),
@@ -345,7 +345,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
     forgetPendingAnalysis() { pendingGeneration++; write(pendingKey(), null); if (!user) demoReceipt(null) },
     loadHistory,
     async saveVerdictThreshold(verdictThreshold: number) {
-      await request("v1/preferences", s.preferencesSchema, "PUT", { locale, verdictThreshold })
+      await request("v1/preferences", s.preferencesSchema, "PUT", { verdictThreshold })
     },
     async setApplicationStatus(id: string, applicationStatus: NonNullable<WebHistoryEntry["applicationStatus"]>) {
       await request(`v1/analyses/${encodeURIComponent(id)}/application-status`, z.unknown(), "PUT", { applicationStatus })

@@ -10,6 +10,7 @@ export function HistoryView({
   entries,
   threshold = 70,
   suitableCount,
+  unavailable = false,
   locale,
   copy,
   onOpen,
@@ -24,6 +25,7 @@ export function HistoryView({
   entries: WebHistoryEntry[]
   threshold?: number
   suitableCount?: number
+  unavailable?: boolean
   locale: Locale
   copy: WebMessages
   onOpen: (entry: WebHistoryEntry) => void
@@ -51,7 +53,9 @@ export function HistoryView({
       {busy ? <p role="status" className="mt-3 text-sm text-muted-foreground">{copy.loading}</p> : null}
       {!entries.length ? (
         <div className="glass-panel mt-8 rounded-3xl p-8 text-center text-muted-foreground sm:p-12">
-          {filtered ? copy.historyNoMatches : copy.noHistory}
+          {unavailable
+            ? (busy ? copy.loading : locale === "ru" ? "Не удалось обновить историю." : "Could not refresh history.")
+            : filtered ? copy.historyNoMatches : copy.noHistory}
         </div>
       ) : (
         <div className="glass-panel mt-8 divide-y divide-border rounded-3xl p-2 sm:p-4">

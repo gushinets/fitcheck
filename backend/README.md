@@ -48,7 +48,7 @@ Mutations require trusted website Origin and X-CSRF-Token. Responses use Cache-C
 | `GET /v1/profile/revisions/{revision}` | An immutable historical profile owned by the account; 404 if absent |
 | `GET /v1/profile/revisions/{revision}/comparison` | `{saved, current, changedFields}`; field names are camelCase and sorted |
 | `GET /v1/preferences` | `{locale, verdictThreshold}`; defaults to "en" and 70 |
-| `PUT /v1/preferences` | Persist `{locale: "en" \| "ru", verdictThreshold?: 50..90}`; threshold uses increments of 5; omission preserves its stored value |
+| `PUT /v1/preferences` | Update `locale` and/or `verdictThreshold` (50–90 in increments of 5). Omitted fields keep their stored values. |
 | `GET /v1/draft` | `{vacancy, locale}` or null |
 | `PUT /v1/draft` | Persist a draft, or send JSON null to clear; a missing body is invalid |
 | `DELETE /v1/draft` | Idempotent clear, 204 |

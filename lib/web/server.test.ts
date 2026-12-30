@@ -42,6 +42,27 @@ function harness() {
 beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
 
 describe("server website", () => {
+  it("saves only the threshold while a locale update is pending", async () => {
+    const h = harness()
+    const server = h.server()
+    await server.repository.loadSnapshot()
+    let release!: () => void
+    const localeResponse = new Promise<Response>(resolve => {
+      release = () => resolve(Response.json({ locale: "en", verdictThreshold: 70 }))
+    })
+    h.overrides.set("v1/preferences", () => localeResponse)
+    const localeSave = server.repository.saveLocale("a", "en")
+    h.overrides.set("v1/preferences", () => Response.json({ locale: "en", verdictThreshold: 90 }))
+    try {
+      await server.saveVerdictThreshold(90)
+      expect(h.calls.filter(call => call.path === "v1/preferences" && call.method === "PUT").map(call => call.body))
+        .toEqual([{ locale: "en" }, { verdictThreshold: 90 }])
+    } finally {
+      release()
+      await localeSave
+    }
+  })
+
   it("does not attach a late reanalysis admission to a new task", async () => {
     const h = harness(); const server = h.server(); await server.repository.loadSnapshot()
     let release!: (response: Response) => void

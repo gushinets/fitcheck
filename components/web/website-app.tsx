@@ -206,13 +206,13 @@ export function WebsiteApp({
     }
     // A locale/profile refresh must not replace a newer history page or status update.
     setSnapshot(current => (!pending && sequence === historyRequest.current && revision === historyRevision.current) || current.user?.id !== loaded.user?.id
-      ? loaded : { ...loaded, history: current.history, historyCursor: current.historyCursor, suitableCount: current.suitableCount,
+      ? loaded : { ...loaded, history: current.history, historyCursor: current.historyCursor, suitableCount: current.suitableCount, historyUnavailable: current.historyUnavailable,
           preferences: loaded.preferences && current.preferences ? { ...loaded.preferences, verdictThreshold: current.preferences.verdictThreshold } : loaded.preferences })
     setDraft(loaded.draft)
     if (loaded.preferences) setLocale(loaded.preferences.locale)
   }
 
-  async function updateHistory(load: () => Promise<Pick<WebsiteSnapshot, "history" | "historyCursor" | "suitableCount">>, filters: HistoryFilters, append = false) {
+  async function updateHistory(load: () => Promise<Pick<WebsiteSnapshot, "history" | "historyCursor" | "suitableCount" | "historyUnavailable">>, filters: HistoryFilters, append = false) {
     const sequence = ++historyRequest.current
     const generation = observationGeneration.current
     historyPending.current = true
@@ -582,16 +582,25 @@ export function WebsiteApp({
         <p className="mt-2 text-sm text-muted-foreground">{locale === "ru" ? "Задача подходит, если балл равен порогу или выше. История отбирается по текущему порогу; исходные результаты сохраняются." : "A task is suitable when its score meets or exceeds this threshold. History uses your current threshold; original results are preserved."}</p>
         <select id="verdict-threshold" className="field-surface mt-4 p-2" disabled={historyBusy} value={snapshot.preferences?.verdictThreshold ?? 70} onChange={event => {
           const threshold = Number(event.target.value)
+          const generation = observationGeneration.current
           void guarded(() => updateHistory(async () => {
             await server.saveVerdictThreshold(threshold)
-            setSnapshot(current => ({ ...current, preferences: current.preferences ? { ...current.preferences, verdictThreshold: threshold } : null }))
+            if (generation !== observationGeneration.current) return { history: [] }
+            setSnapshot(current => ({
+              ...current,
+              preferences: current.preferences ? { ...current.preferences, verdictThreshold: threshold } : null,
+              history: [],
+              historyCursor: null,
+              suitableCount: undefined,
+              historyUnavailable: true,
+            }))
             return server.loadHistory(null, historyFiltersRef.current)
           }, historyFiltersRef.current))
         }}>{[50, 55, 60, 65, 70, 75, 80, 85, 90].map(value => <option key={value} value={value}>{value}</option>)}</select>
       </section> : null}{server ? <ServerAccountTools server={server} locale={locale} refresh={refresh} /> : null}<section className="mx-auto max-w-3xl glass-panel rounded-3xl border-danger/20 p-5 sm:p-8"><h2 className="text-lg font-semibold">{copy.localDataTitle}</h2><p className="mt-2 text-sm text-muted-foreground">{copy.localDataDescription}</p><p className="mt-3 text-sm font-medium">{snapshot.user?.email}</p><Button type="button" variant="destructive" className="mt-5" onClick={() => guarded(deleteAccount)}>{copy.deleteAccount}</Button></section></div>
     }
     if (view === "history") {
-      return <HistoryView threshold={snapshot.preferences?.verdictThreshold ?? 70} suitableCount={snapshot.suitableCount} entries={snapshot.history} locale={locale} copy={copy} filters={historyFilters} busy={historyBusy} onOpen={openHistory} onClear={() => guarded(clearHistory)}
+      return <HistoryView threshold={snapshot.preferences?.verdictThreshold ?? 70} suitableCount={snapshot.suitableCount} unavailable={snapshot.historyUnavailable} entries={snapshot.history} locale={locale} copy={copy} filters={historyFilters} busy={historyBusy} onOpen={openHistory} onClear={() => guarded(clearHistory)}
         onReanalyze={server ? entry => guarded(() => reanalyze(entry)) : undefined}
         onFilter={server ? filters => guarded(() => updateHistory(() => server.loadHistory(null, filters), filters)) : undefined}
         onMore={server && snapshot.historyCursor ? () => guarded(() => updateHistory(() => server.loadHistory(snapshot.historyCursor, historyFilters), historyFilters, true)) : undefined}

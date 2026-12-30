@@ -2326,6 +2326,31 @@
         "title": "Preferences",
         "type": "object"
       },
+      "PreferencesUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "locale": {
+            "default": "en",
+            "enum": [
+              "en",
+              "ru"
+            ],
+            "title": "Locale",
+            "type": "string"
+          },
+          "verdictThreshold": {
+            "default": 70,
+            "description": "Personal selection threshold. Omission on update preserves the stored value.",
+            "maximum": 90.0,
+            "minimum": 50.0,
+            "multipleOf": 5.0,
+            "title": "Verdictthreshold",
+            "type": "integer"
+          }
+        },
+        "title": "PreferencesUpdate",
+        "type": "object"
+      },
       "ProfileComparison": {
         "additionalProperties": false,
         "properties": {
@@ -8352,7 +8377,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Preferences"
+                "$ref": "#/components/schemas/PreferencesUpdate"
               }
             }
           },

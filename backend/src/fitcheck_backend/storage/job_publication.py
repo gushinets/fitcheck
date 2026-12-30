@@ -41,7 +41,8 @@ class JobPublication:
                 if job is None:
                     return None
                 envelope = decode_envelope(job.type, job.input)
-                expected = AnalysisSnapshot(profileRevision=envelope.request.profile_revision,
+                expected = AnalysisSnapshot(verdictThreshold=envelope.verdict_threshold,
+                    profileRevision=envelope.request.profile_revision,
                     profile=envelope.profile, vacancy=envelope.request.vacancy, locale=envelope.request.locale,
                     promptVersion=envelope.versions.prompt_version, schemaVersion=envelope.versions.schema_version,
                     policyVersion=envelope.versions.policy_version)

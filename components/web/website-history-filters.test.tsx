@@ -35,7 +35,7 @@ function historyServer(initialLocale: Locale) {
     if (path === "v1/preferences") {
       if (init?.method === "PUT") {
         const body = JSON.parse(String(init.body))
-        locale = body.locale
+        locale = body.locale ?? locale
         threshold = body.verdictThreshold ?? threshold
       }
       return Response.json({ locale, verdictThreshold: threshold })
@@ -85,6 +85,29 @@ const copies = [
 ]
 
 describe("history filters", () => {
+  it("hides stale history after a threshold save and restores it on retry", async () => {
+    const user = userEvent.setup()
+    const h = historyServer("en")
+    render(<WebsiteApp server={h.server} />)
+    await user.click((await screen.findAllByRole("button", { name: "History" }))[0])
+    await user.selectOptions(screen.getByRole("combobox", { name: "Filter by verdict" }), "GO")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Filter by verdict" })).toBeEnabled())
+    expect(screen.getByRole("button", { name: "Load more" })).toBeVisible()
+    await user.click(screen.getAllByRole("button", { name: "Profile" })[0])
+    h.failNext()
+    await user.selectOptions(screen.getByRole("combobox", { name: "Personal suitability threshold" }), "90")
+    await screen.findByRole("alert")
+    expect(screen.getByRole("combobox", { name: "Personal suitability threshold" })).toHaveValue("90")
+    await user.click(screen.getAllByRole("button", { name: "History" })[0])
+    expect(screen.getByText("Could not refresh history.")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /^g1,/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Suitable: /)).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    expect(await screen.findByText("Suitable: 0 · Current threshold: 90")).toBeVisible()
+    expect(screen.getByText("No analyses match these filters.")).toBeVisible()
+  })
+
   it.each(copies)("reselects the whole history at a personal threshold and retains original verdicts in $locale", async copy => {
     const user = userEvent.setup()
     render(<WebsiteApp server={historyServer(copy.locale).server} />)

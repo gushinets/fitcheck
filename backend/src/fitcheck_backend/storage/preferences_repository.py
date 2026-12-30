@@ -17,7 +17,9 @@ def get_preferences(session: Session, owner_id: UUID) -> Preferences:
 
 
 def save_preferences(session: Session, owner_id: UUID, value: Preferences) -> Preferences:
-    changes = {'locale': value.locale, 'updated_at': utcnow()}
+    changes = {'updated_at': utcnow()}
+    if 'locale' in value.model_fields_set:
+        changes['locale'] = value.locale
     if 'verdict_threshold' in value.model_fields_set:
         changes['verdict_threshold'] = value.verdict_threshold
     session.execute(insert(Preference).values(owner_id=owner_id, locale=value.locale, verdict_threshold=value.verdict_threshold)
