@@ -3,7 +3,7 @@
 Источник: публичный самостоятельный `gushinets/fitcheck`, ветка `main`.
 Окружение — отдельный FitCheck production в существующем Dokploy.
 Сайт — `https://fitcheck.dokploy.gcexp.ru`, новая PostgreSQL без переноса данных.
-Первый запуск применяет все миграции создания схемы, включая `0016`.
+Первый запуск применяет все миграции создания схемы, включая `0018`. [Переключение входа на Payment Portal](../docs/architecture/portal-auth-cutover.md).
 
 ## Анализы и расходы
 

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, func
 
+from portal_http_fixtures import SETTINGS, SeededPortal
 from fitcheck_backend.api.app import create_app
 from fitcheck_backend.api.runtime import AuthRuntime
 from fitcheck_backend.config import Settings
@@ -23,11 +24,10 @@ def profile_http(auth_components):
     a = auth_components
     settings = Settings(env='production', auth_enabled=True, auth_secret='78' * 32,
         auth_web_base_url=WEB, database_url=a.engine.url.render_as_string(hide_password=False),
-        allowed_origins=[WEB])
+        allowed_origins=[WEB], **SETTINGS)
     runtime = AuthRuntime(settings, engine=a.engine, mailer=a.mailer, clock=a.clock)
-    issued = a.service.register('profile@example.com', 'correct horse battery', '127.0.0.1')
-    with unit_of_work(a.engine) as session:
-        session.get(User, issued.principal.user_id).email_verified_at = a.clock()
+    runtime.portal = SeededPortal(runtime)
+    issued = runtime.portal.issue("profile")
     app = create_app(settings, auth_runtime=runtime)
     with TestClient(app, base_url='https://api.example.com') as client:
         client.cookies.set('__Host-fitcheck_session', issued.token)
@@ -85,7 +85,7 @@ def test_preferences_and_draft_survive_login_from_other_device(profile_http):
     draft = {'vacancy': vacancy, 'locale': 'ru'}
     assert client.put('/v1/draft', headers=headers, json=draft).json() == draft
     assert save(client, headers).status_code == 200
-    second = runtime.auth.login('profile@example.com', 'correct horse battery', '127.0.0.2')
+    second = runtime.portal.issue("profile")
     with TestClient(create_app(runtime.settings, auth_runtime=runtime), base_url='https://api.example.com') as other:
         other.cookies.set('__Host-fitcheck_session', second.token)
         assert other.get('/v1/profile').json() == {'revision': '1', 'profile': DATA['profile']}
@@ -107,7 +107,7 @@ def test_draft_can_be_cleared_idempotently(profile_http):
 def test_two_website_devices_concurrent_updates_conflict(profile_http):
     _, client, runtime, issued, headers = profile_http
     assert save(client, headers).status_code == 200
-    second = runtime.auth.login('profile@example.com', 'correct horse battery', '127.0.0.2')
+    second = runtime.portal.issue("profile")
     barrier = Barrier(2)
     def write(index):
         with TestClient(create_app(runtime.settings, auth_runtime=runtime), base_url='https://api.example.com') as device:
@@ -131,17 +131,16 @@ def test_two_website_devices_concurrent_updates_conflict(profile_http):
 @pytest.mark.parametrize('path', ['/v1/profile', '/v1/profile/revisions/1',
     '/v1/profile/revisions/1/comparison', '/v1/preferences', '/v1/draft'])
 def test_reads_require_verified_account(profile_http, path):
-    a, client, _, issued, _ = profile_http
+    _, client, runtime, issued, _ = profile_http
     client.cookies.clear()
     assert client.get(path).status_code == 401
     client.cookies.set('__Host-fitcheck_session', issued.token)
-    with unit_of_work(a.engine) as session:
-        session.get(User, issued.principal.user_id).email_verified_at = None
-    assert client.get(path).status_code == 403
+    runtime.portal.logout(issued)
+    assert client.get(path).status_code == 401
 
 
 def test_ownership_csrf_and_invalid_input(profile_http):
-    a, client, _, issued, headers = profile_http
+    a, client, runtime, issued, headers = profile_http
     assert save(client, {}).status_code == 403
     assert save(client, {**headers, 'Origin': 'https://evil.example.com'}).status_code == 403
     assert save(client, headers, desiredMonthlyIncome=1000).status_code == 400
@@ -155,9 +154,7 @@ def test_ownership_csrf_and_invalid_input(profile_http):
     assert client.put('/v1/preferences', headers=headers, json={'locale': 'ru'}).status_code == 200
     draft = {'vacancy': DATA['vacancy'], 'locale': 'ru'}
     assert client.put('/v1/draft', headers=headers, json=draft).status_code == 200
-    other = a.service.register('other@example.com', 'correct horse battery', '127.0.0.2')
-    with unit_of_work(a.engine) as session:
-        session.get(User, other.principal.user_id).email_verified_at = a.clock()
+    other = runtime.portal.issue("other")
     client.cookies.set('__Host-fitcheck_session', other.token)
     other_headers = {'Origin': WEB, 'X-CSRF-Token': other.csrf_token}
     assert client.get('/v1/profile').status_code == 404
@@ -212,8 +209,8 @@ def test_revocation_between_resolution_and_mutation_is_rechecked(profile_http):
     from fitcheck_backend.auth.errors import AuthError
     from fitcheck_backend.contracts.resources import ProfileUpdate
     _, client, runtime, issued, _ = profile_http
-    principal = runtime.auth.resolve(issued.token, 'web')
-    runtime.auth.logout(principal)
+    principal = runtime.portal_sessions.resolve(issued.token, runtime.portal).principal
+    runtime.portal.logout(issued)
     with pytest.raises(AuthError, match='unauthenticated'):
         runtime.profiles.update(principal, ProfileUpdate(expectedRevision=None, profile=DATA['profile']))
 

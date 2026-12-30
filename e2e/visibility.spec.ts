@@ -1,3 +1,4 @@
+import { portalSignIn } from "./portal"
 import { chromium, expect, test, type Page } from '@playwright/test'
 import { webMessages } from '../lib/i18n/web-messages'
 import type { ClientEvent } from '../lib/metrics/types'
@@ -39,14 +40,7 @@ async function realTabs() {
 
 const copy = webMessages.en
 async function register(page: Page) {
-  const email = `visibility-${Date.now()}@example.com`
-  await page.getByLabel(copy.email, { exact: true }).fill(email)
-  await page.getByLabel(copy.password, { exact: true }).fill('correct horse battery staple')
-  await page.getByRole('button', { name: copy.createAccount, exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
-  const mail = await page.request.get(`http://127.0.0.1:38154/testing/mail?email=${encodeURIComponent(email)}`)
-  await page.getByLabel('Verification code').fill((await mail.json()).token)
-  await page.getByRole('button', { name: 'Verify', exact: true }).click()
+  await portalSignIn(page, `visibility-${Date.now()}@example.com`)
 }
 async function profile(page: Page) {
   await page.getByLabel(copy.specialization, { exact: true }).fill('Frontend Developer')

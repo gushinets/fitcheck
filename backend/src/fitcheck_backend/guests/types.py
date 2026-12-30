@@ -11,6 +11,7 @@ class AccessIdentity:
     session_id: UUID
     expires_at: datetime
     user_id: UUID | None = None
+    portal_revision: int | None = None
 
 
 @dataclass(frozen=True)

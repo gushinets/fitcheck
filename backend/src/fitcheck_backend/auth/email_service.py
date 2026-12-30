@@ -58,7 +58,7 @@ class EmailAuthService:
             user = repo.lock_user(principal.user_id)
             if user is None or user.owner_id != principal.owner_id:
                 raise AuthError('unauthenticated')
-            active_session(repo, principal, self.clock())
+            active_session(repo, principal, self.clock)
             value = repo.lock_token(self.crypto.digest(token), 'verify_email')
             self._check_token(value, user.id)
             value.consumed_at = self.clock()

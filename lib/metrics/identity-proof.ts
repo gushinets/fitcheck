@@ -2,7 +2,7 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import { resolveVisitor, VISITOR_COOKIE } from './cookie'
 
-const paths = new Set(['/v1/auth/register', '/v1/auth/login', '/v1/guest-claims'])
+const paths = new Set(['/v1/auth/portal/start', '/v1/auth/portal/exchange', '/v1/guest-claims', '/v1/skill-suggestion-jobs','/v1/analysis-jobs','/v1/extractions'])
 export function visitorProof(request: Request, path: string, config: {
   cookieSecret?: string; bridgeKey?: string; environment?: string
 }, now = Date.now()): string | undefined {

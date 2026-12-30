@@ -33,7 +33,7 @@ def test_threshold_persistence_full_history_filters_and_immutable_results(profil
     assert client.get(target).json() == original
     # An old language-only client must not reset the stored personal threshold.
     assert client.put('/v1/preferences', json={'locale': locale}, headers=headers).json()['verdictThreshold'] == 90
-    second = runtime.auth.login('profile@example.com', 'correct horse battery', '127.0.0.2')
+    second = runtime.portal.issue("profile")
     client.cookies.set('__Host-fitcheck_session', second.token)
     second_headers = {'Origin': WEB, 'X-CSRF-Token': second.csrf_token}
     assert client.get('/v1/preferences').json()['verdictThreshold'] == 90

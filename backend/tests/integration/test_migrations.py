@@ -24,7 +24,7 @@ def test_bootstrap_reupgrade_and_drift(engine, storage_factory):
     check_schema(settings())
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM analyses")) == 1
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0020"
         assert conn.scalar(text("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'fitcheck_immutable_%' AND NOT tgisinternal")) == 4
 
 
@@ -117,8 +117,15 @@ def test_draft_source_migration_repairs_envelopes_and_preserves_old_read_shape(e
         conn.execute(text("INSERT INTO owners(id,kind,created_at) VALUES (:id,'user',now())"), {'id': owner})
         conn.execute(text("INSERT INTO drafts(owner_id,vacancy,locale,updated_at) VALUES (:id,CAST(:payload AS jsonb),'en',now())"),
             {'id': owner, 'payload': json.dumps({'vacancy': vacancy, 'rawSource': 'Original source before review edits.'})})
+    run_migrations(settings(), revision='0017')
+    assert 'portal_attempts' not in inspect(engine).get_table_names()
     run_migrations(settings())
+    schema = inspect(engine)
+    verifier = next(column for column in schema.get_columns('portal_attempts') if column['name'] == 'verifier')
+    assert str(verifier['type']) == 'TEXT'
+    assert 'portal_credentials' in schema.get_table_names()
     with engine.connect() as conn:
+        assert conn.scalar(text('SELECT version_num FROM alembic_version')) == '0020'
         row = conn.execute(text('SELECT vacancy,source FROM drafts WHERE owner_id=:id'), {'id': owner}).one()
         assert Vacancy.model_validate(row.vacancy).model_dump(mode='json', by_alias=True) == vacancy
         assert row.source == {'vacancyId': vacancy['id'], 'text': 'Original source before review edits.'}
@@ -129,7 +136,7 @@ def test_personal_threshold_migration_defaults_existing_preferences_and_rolls_ba
     from fitcheck_backend.storage.migrate import migration_config, run_migrations, check_schema
     owner = uuid4()
     with engine.begin() as conn:
-        command.downgrade(migration_config(conn), '0017')
+        command.downgrade(migration_config(conn), '0019')
         conn.execute(text("INSERT INTO owners(id,kind,created_at) VALUES (:id,'user',now())"), {'id': owner})
         conn.execute(text("INSERT INTO preferences(owner_id,locale,updated_at) VALUES (:id,'ru',now())"), {'id': owner})
     run_migrations(settings())
@@ -139,7 +146,7 @@ def test_personal_threshold_migration_defaults_existing_preferences_and_rolls_ba
         assert tuple(row) == ('ru', 70)
         conn.execute(text('UPDATE preferences SET verdict_threshold=90 WHERE owner_id=:id'), {'id': owner})
     with engine.begin() as conn:
-        command.downgrade(migration_config(conn), '0017')
+        command.downgrade(migration_config(conn), '0019')
         assert conn.scalar(text('SELECT locale FROM preferences WHERE owner_id=:id'), {'id': owner}) == 'ru'
     run_migrations(settings())
     check_schema(settings())

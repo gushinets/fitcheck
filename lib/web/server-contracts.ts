@@ -2,7 +2,7 @@ import { z } from "zod"
 import { fitAnalysisSchema, freelancerProfileSchema, jobSchema } from "@/lib/analysis/schema"
 
 export const sessionSchema = z.object({
-  user: z.object({ id: z.string().min(1), email: z.email(), emailVerified: z.boolean() }),
+  user: z.object({ id: z.string().min(1), email: z.email().nullable(), emailVerified: z.boolean() }),
   csrfToken: z.string().min(1),
 })
 export const csrfSchema = z.object({ csrfToken: z.string().min(1) })

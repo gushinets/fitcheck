@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { defaultProfile, detectedJob, goAnalysis } from "@/lib/mock-data"
 import { BackendApiError } from "@/lib/backend/client"
@@ -8,18 +9,20 @@ const resource = {
   snapshot: { profileRevision: "2", profile: defaultProfile, vacancy: detectedJob }, applicationStatus: "not_applied",
 }
 const input = { profile: defaultProfile, job: detectedJob, locale: "en" as const, memory: [] }
-const error = (status: number, code: string) => Response.json({ error: { code, message: code, details: [] } }, { status })
+const error = (status: number, code: string, details: BackendApiError["details"] = []) => Response.json({ error: { code, message: code, details } }, { status })
 
 function harness() {
   let account = "a"
   let verified = true
-  const calls: { path: string; method: string; headers: Headers; body: unknown }[] = []
+  const calls: { path: string; guest: boolean; method: string; headers: Headers; body: unknown }[] = []
   const overrides = new Map<string, () => Response | Promise<Response>>()
   const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const path = String(url).replace("/api/backend/", "")
-    calls.push({ path, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    const guest = String(url).endsWith("?mode=guest")
+    const path = String(url).replace("/api/backend/", "").replace(/\?mode=guest$/, "")
+    calls.push({ path, guest, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined })
     if (overrides.has(path)) return overrides.get(path)!()
-    if (path === "v1/auth/session" || path === "v1/auth/login" || path === "v1/auth/register") return Response.json({ user: { id: account, email: `${account}@example.com`, emailVerified: verified }, csrfToken: `csrf-${account}` })
+    if (path === "v1/auth/session") return Response.json({ user: { id: account, email: `${account}@example.com`, emailVerified: verified }, csrfToken: `csrf-${account}` })
+    if (path === "v1/auth/portal/start") return Response.json({ authorizeUrl: "https://portal.example/en/backend/authorize" })
     if (path === "v1/auth/csrf") return Response.json({ csrfToken: "bootstrap" })
     if (path === "v1/profile") return Response.json({ profile: defaultProfile, revision: "2" })
     if (path === "v1/preferences") return Response.json({ locale: "ru" })
@@ -92,12 +95,12 @@ describe("server website", () => {
     expect((await server.loadHistory(null, { applicationStatus: "", verdict: "" })).history.map(entry => entry.id)).toEqual(["analysis-1"])
     expect(h.calls.at(-1)!.path).toBe("v1/history?limit=100")
   })
-  it("authenticates with bootstrap CSRF and submits only credentials, never a client owner", async () => {
-    const h = harness(); const server = h.server()
-    await server.repository.createUser({ name: "Ignored local display name", email: "a@example.com", password: "long-password-123" })
-    const registration = h.calls.find(c => c.path === "v1/auth/register")!
-    expect(registration.headers.get("x-csrf-token")).toBe("bootstrap")
-    expect(registration.body).toEqual({ email: "a@example.com", password: "long-password-123" })
+  it("starts Portal sign-in using bootstrap CSRF and a local return path", async () => {
+    const h = harness()
+    expect(await h.server().startPortalSignIn()).toBe("https://portal.example/en/backend/authorize")
+    const start = h.calls.find(call => call.path === "v1/auth/portal/start")!
+    expect(start.headers.get("x-csrf-token")).toBe("bootstrap")
+    expect(start.body).toEqual({ returnPath: "/" })
   })
 
   it("restores server profile/history on a second browser and isolates the next account after logout", async () => {
@@ -196,12 +199,12 @@ describe("server website", () => {
     await expect(server.repository.saveProfile("a", defaultProfile)).rejects.toMatchObject({ code: "profile_revision_conflict" })
   })
 
-  it("preserves the guest proof across registration, and claims with both CSRF proofs", async () => {
+  it("preserves the guest proof after Portal sign-in, and claims with both CSRF proofs", async () => {
     const h = harness(); const server = h.server()
     await server.createGuest()
     const demo = await server.analyzeGuest(input)
     expect(demo.entry.userId).toBe("guest")
-    await server.repository.createUser({ name: "a", email: "a@example.com", password: "long-password-123" })
+    await server.repository.loadSnapshot()
     await server.claimGuest()
     const claim = h.calls.find(c => c.path === "v1/guest-claims")!
     expect(claim.headers.get("x-csrf-token")).toBe("csrf-a")
@@ -343,15 +346,151 @@ it.each(['resume', 'analyze'] as const)('does not erase a newer receipt when the
   expect(h.calls.filter(call => call.path === 'v1/analysis-jobs').at(-1)?.headers.get('idempotency-key')).toBe('new-key')
 })
 
+it("loads public guest configuration when the unauthenticated session resolves first", async () => {
+  const h = harness()
+  h.overrides.set("v1/auth/session", () => error(401, "unauthenticated"))
+  let resolve!: (response: Response) => void
+  h.overrides.set("v1/auth/config", () => new Promise<Response>(done => { resolve = done }))
+  const server = h.server()
+  const config = server.authConfig()
+  expect((await server.repository.loadSnapshot()).user).toBeNull()
+  resolve(Response.json({ guestEnabled: true }))
+  await expect(config).resolves.toEqual({ guestEnabled: true })
+})
+
+it("keeps logout retryable with the original session proof after a failed POST", async () => {
+  const h = harness()
+  const server = h.server()
+  await server.repository.loadSnapshot()
+  h.overrides.set("v1/auth/logout", () => { throw new Error("offline") })
+  await expect(server.repository.signOut()).rejects.toThrow()
+  expect(server.logoutNeedsRetry()).toBe(true)
+  expect((await server.repository.loadSnapshot()).user).toBeNull()
+  h.overrides.delete("v1/auth/logout")
+  await server.repository.signOut()
+  expect(h.calls.filter(call => call.path === "v1/auth/logout").map(call => call.headers.get("x-csrf-token"))).toEqual(["csrf-a", "csrf-a"])
+  expect(server.logoutNeedsRetry()).toBe(false)
+})
+
+it.each(["portal_revoked", "portal_expired", "unauthenticated"])("notifies other tabs after %s", async code => {
+  const h = harness()
+  const server = h.server()
+  await server.repository.loadSnapshot()
+  const key = "fitcheck.pending-analysis.a"
+  localStorage.setItem(key, "pending")
+  h.overrides.set("v1/profile", () => error(401, code))
+  await expect(server.repository.saveProfile("a", defaultProfile)).rejects.toMatchObject({ code })
+  expect(localStorage.getItem(key)).toBe(code === "portal_revoked" ? null : "pending")
+  const marker = localStorage.getItem("fitcheck.auth-change")
+  expect(marker).toBeTruthy()
+  h.overrides.set("v1/auth/session", () => error(401, code))
+  expect((await h.server().repository.loadSnapshot()).user).toBeNull()
+  expect(localStorage.getItem("fitcheck.auth-change")).toBe(marker)
+})
+
+it("polls only when guest skill suggestions were admitted", async () => {
+  const h = harness()
+  const server = h.server()
+  const input = { specialization: "Developer", locale: "en" as const }
+  await server.createGuest()
+  h.overrides.set("v1/skill-suggestion-jobs", () => error(429, "quota_exhausted"))
+  await expect(server.api.suggestSkills(input)).rejects.toMatchObject({ status: 429 })
+  expect(h.calls.some(call => call.path.startsWith("v1/jobs/"))).toBe(false)
+
+  h.overrides.set("v1/skill-suggestion-jobs", () => Response.json({ jobId: "suggestions" }, { status: 202 }))
+  h.overrides.set("v1/jobs/suggestions", () =>
+    Response.json({ jobId: "suggestions", type: "skill_suggestions", status: "succeeded", skills: ["TypeScript"] }))
+  await expect(server.api.suggestSkills(input)).resolves.toEqual(["TypeScript"])
+  expect(h.calls.filter(call => ["v1/skill-suggestion-jobs", "v1/jobs/suggestions"].includes(call.path)).every(call => call.guest)).toBe(true)
+})
+
+
+it.each(["portal_revoked", "portal_expired"])("scopes pending account cleanup after startup %s", async code => {
+  const h = harness()
+  const owner = "e1546255-0c15-4605-a004-dd23c1a8cd08"
+  const key = `fitcheck.pending-analysis.${owner}`
+  localStorage.setItem(key, "pending")
+  localStorage.setItem("fitcheck.pending-analysis.other-account", "other")
+  localStorage.setItem("fitcheck.pending-analysis.guest", "demo")
+  h.overrides.set("v1/auth/session", () => error(401, code, [{ code: "revoked_account", location: [owner] }]))
+  expect((await h.server().repository.loadSnapshot()).user).toBeNull()
+  expect(localStorage.getItem(key)).toBe(code === "portal_revoked" ? null : "pending")
+  expect(localStorage.getItem("fitcheck.pending-analysis.other-account")).toBe("other")
+  expect(localStorage.getItem("fitcheck.pending-analysis.guest")).toBe("demo")
+})
+
+it("keeps an admitted job receipt when the browser drops the session cookie", async () => {
+  const h = harness()
+  const server = h.server()
+  await server.repository.loadSnapshot()
+  h.overrides.set("v1/jobs/job-1", () => error(401, "unauthenticated"))
+  await expect(server.api.analyzeVacancy(input)).rejects.toMatchObject({ code: "unauthenticated" })
+  expect(JSON.parse(localStorage.getItem("fitcheck.pending-analysis.a")!)).toMatchObject({ jobId: "job-1" })
+  h.overrides.delete("v1/jobs/job-1")
+  await server.repository.loadSnapshot()
+  expect((await server.resumeAnalysis())?.jobId).toBe("job-1")
+  expect(h.calls.filter(call => call.path === "v1/analysis-jobs")).toHaveLength(1)
+})
+
+it.each([false, true])("outage logout retry checks the original session (replacement=%s)", async replacement => {
+  const h = harness()
+  const server = h.server()
+  const digest = createHash("sha256").update("csrf-a").digest("hex")
+  h.overrides.set("v1/auth/session", () => error(503, "service_unavailable", [{ code: "logout_session_digest", location: [digest] }]))
+  await expect(server.repository.loadSnapshot()).rejects.toMatchObject({ status: 503 })
+  h.overrides.set("v1/auth/csrf?logout=true", () => error(503, "service_unavailable"))
+  await expect(server.repository.signOut()).rejects.toMatchObject({ status: 503 })
+  expect(server.logoutNeedsRetry()).toBe(true)
+  h.overrides.set("v1/auth/csrf?logout=true", () => Response.json({ csrfToken: replacement ? "csrf-b" : "csrf-a" }))
+  await h.server().repository.signOut()
+  expect(h.calls.filter(call => call.path === "v1/auth/logout").map(call => call.headers.get("x-csrf-token")))
+    .toEqual(replacement ? [] : ["csrf-a"])
+})
+
+
+it.each([false, true])("startup outage logout clears only the identified account's pending analysis (retry=%s)", async retry => {
+  const h = harness()
+  const server = h.server()
+  const owner = "42000000-0000-4000-8000-000000000001"
+  const accountKey = "fitcheck.pending-analysis." + owner
+  const guestKey = "fitcheck.pending-analysis.guest"
+  localStorage.setItem(accountKey, "account receipt")
+  localStorage.setItem(guestKey, "guest receipt")
+  sessionStorage.setItem("fitcheck.demo-result", JSON.stringify({ jobId: "demo" }))
+  const digest = createHash("sha256").update("csrf-a").digest("hex")
+  h.overrides.set("v1/auth/session", () => error(503, "service_unavailable", [
+    { code: "logout_session_digest", location: [digest, owner] },
+  ]))
+  h.overrides.set("v1/auth/csrf?logout=true", () => Response.json({ csrfToken: "csrf-a" }))
+  await expect(server.repository.loadSnapshot()).rejects.toMatchObject({ status: 503 })
+  if (retry) {
+    h.overrides.set("v1/auth/logout", () => error(503, "service_unavailable"))
+    await expect(server.repository.signOut()).rejects.toMatchObject({ status: 503 })
+    expect(localStorage.getItem(accountKey)).toBe("account receipt")
+    h.overrides.delete("v1/auth/logout")
+  }
+  await (retry ? h.server() : server).repository.signOut()
+  expect(localStorage.getItem(accountKey)).toBeNull()
+  expect(localStorage.getItem(guestKey)).toBe("guest receipt")
+  expect(sessionStorage.getItem("fitcheck.demo-result")).toBe(JSON.stringify({ jobId: "demo" }))
+})
+
 it.each(["account", "demo"] as const)("extracts pasted text with identity/CSRF without analysis admission (%s)", async flow => {
   const h = harness(), server = h.server()
-  if (flow === "account") await server.repository.loadSnapshot()
-  else await server.createGuest()
+  await server.repository.loadSnapshot()
+  if (flow === "demo") {
+    await server.repository.signOut()
+    await server.createGuest()
+  }
   const text = "Нужен разработчик React и TypeScript для создания интерфейса."
-  h.overrides.set("v1/extractions", () => Response.json({ vacancy: { ...detectedJob, url: undefined, description: text } }))
+  h.overrides.set("v1/extractions", () => {
+    if (flow === "demo" && !h.calls.at(-1)?.guest) return error(401, "unauthenticated")
+    return Response.json({ vacancy: { ...detectedJob, url: undefined, description: text } })
+  })
   const draft = await server.api.extractVacancyText(text)
   expect(draft).toMatchObject({ sourceMode: "text", rawSource: text, description: text })
   const extraction = h.calls.at(-1)!
+  expect(extraction.guest).toBe(flow === "demo")
   expect(extraction.body).toEqual({ type: "text", text })
   expect(extraction.headers.get("x-csrf-token")).toBe(flow === "account" ? "csrf-a" : "guest-proof")
   expect(h.calls.some(call => call.path === "v1/analysis-jobs")).toBe(false)

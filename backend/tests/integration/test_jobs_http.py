@@ -50,11 +50,12 @@ def test_invalid_or_duplicate_idempotency_headers_rejected(profile_http,keys):
     with unit_of_work(a.engine) as s: assert s.scalar(select(func.count()).select_from(Job)) == 0
 
 
-def test_guest_and_unverified_account_rejected(profile_http):
+def test_missing_guest_and_revoked_account_rejected(profile_http):
     a,c,r,issued,h = enabled(profile_http)
-    with unit_of_work(a.engine) as s: s.get(User,issued.principal.user_id).email_verified_at = None
-    assert c.post('/v1/analysis-jobs',json=body(),headers=h).status_code == 403
+    r.portal.logout(issued)
+    assert c.post('/v1/analysis-jobs',json=body(),headers=h).status_code == 401
     c.cookies.clear()
+    r.settings.guest_enabled=True
     assert c.post('/v1/analysis-jobs',json=dict(mode='guest',vacancy=DATA['vacancy'],profile=DATA['profile'],locale='en'),headers=h).status_code == 401
 
 

@@ -17,8 +17,8 @@ class User(IdentityMixin, CreatedMixin, Base):
     __tablename__ = "users"
     owner_id: Mapped[UUID] = mapped_column(unique=True)
     owner_kind: Mapped[str] = mapped_column(String(10), default="user")
-    normalized_email: Mapped[str] = mapped_column(String(254), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(1024))
+    normalized_email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(1024))
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     __table_args__ = (

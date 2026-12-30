@@ -1,5 +1,5 @@
 from datetime import datetime, UTC, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, func
@@ -259,3 +259,82 @@ def test_collector_only_monitoring_proves_committed_rows_and_replay(engine):
         assert 'fitcheck_metrics_journal_events{source="website_client",environment="test"} 1' in response.text
         assert 'fitcheck_metrics_journal_observed{source="website_client",environment="test"} 1' in response.text
         assert payload['subjectId'] not in response.text
+
+
+def test_first_entry_variant_survives_older_rows_without_a_variant(metrics, engine):
+    client, _, clock = metrics
+    subject = str(uuid4())
+    events = [
+        event(subjectId=subject, properties={'campaign': 'launch'}),
+        event(subjectId=subject, properties={'entryVariant': 'guest_first'}),
+        event(subjectId=subject, properties={'entryVariant': 'login_first'}),
+    ]
+    for item in events:
+        clock[0] += timedelta(seconds=1)
+        assert send(client, [item]).status_code == 200
+    with engine.connect() as connection:
+        recorded = {
+            event_id: properties
+            for event_id, properties in connection.execute(select(MetricJournal.event_id, MetricJournal.properties))
+        }
+    first, second, third = (recorded[UUID(item['eventId'])] for item in events)
+    assert first['campaign'] == second['campaign'] == third['campaign'] == 'launch'
+    assert second['entryVariant'] == third['entryVariant'] == 'guest_first'
+
+
+def test_guest_analysis_admission_cannot_be_submitted_via_metrics_bridge(metrics, engine):
+    client, _, _ = metrics
+    payload = event(name="guest_analysis_admitted", operationId=str(uuid4()))
+    for source in ("website_client", "website_server"):
+        assert send(client, [payload], source).status_code == 400
+    assert count(engine) == 0
+
+
+@pytest.mark.parametrize("name", ["guest_started", "registration_handoff"])
+def test_accepted_milestones_require_the_backend_operation_path(metrics, engine, name):
+    from sqlalchemy import update
+    from fitcheck_backend.metrics.contracts import WebsiteBatch
+    from fitcheck_backend.metrics.queries import load_snapshot
+    from fitcheck_backend.metrics.report_types import ReportOptions
+
+    client, collector, _ = metrics
+    visitor = str(uuid4())
+    first = event(name=name, subjectId=visitor, properties={"locale": "en"})
+    retry = event(name=name, subjectId=visitor, properties={"locale": "ru"})
+    other = event(name=name, properties={"locale": "en"})
+    for source in ("website_client", "website_server"):
+        assert send(client, [first], source).status_code == 400
+    assert count(engine) == 0
+
+    def record(*items):
+        return collector.ingest(WebsiteBatch(source="website_server", events=list(items)))
+
+    historical = event(name=name, subjectId=visitor, properties={"locale": "ru"})
+    assert record(historical).accepted == 1
+    with engine.begin() as connection:
+        connection.execute(update(MetricJournal).where(MetricJournal.event_id == UUID(historical["eventId"]))
+                           .values(source="website_client"))
+
+    assert record(first).accepted == 1
+    result = record(retry, other)
+    assert (result.accepted, result.duplicates) == (1, 1)
+    options = ReportOptions(start=NOW - timedelta(hours=1), end=NOW + timedelta(hours=1),
+                            environment="test", population="visitor")
+    with engine.connect() as connection:
+        report = load_snapshot(connection, options)
+        assert {item.event_id for item in report.events} == {UUID(first["eventId"]), UUID(other["eventId"])}
+
+
+@pytest.mark.parametrize("delay", [timedelta(seconds=10), timedelta(minutes=6)])
+def test_first_entry_variant_follows_event_time_when_delivery_is_reversed(metrics, engine, delay):
+    client, _, clock = metrics
+    visitor = str(uuid4())
+    original = event(subjectId=visitor, properties={'entryVariant': 'guest_first'})
+    clock[0] += delay
+    later = event(subjectId=visitor, occurredAt=clock[0].isoformat(), properties={'entryVariant': 'login_first'})
+    assert send(client, [later]).json() == {'accepted': 1, 'duplicates': 0}
+    assert send(client, [original]).json() == {'accepted': 1, 'duplicates': 0}
+    assert send(client, [later]).json() == {'accepted': 0, 'duplicates': 1}
+    with engine.connect() as connection:
+        recorded = list(connection.scalars(select(MetricJournal.properties['entryVariant'].as_string())))
+    assert recorded == ['guest_first', 'guest_first']

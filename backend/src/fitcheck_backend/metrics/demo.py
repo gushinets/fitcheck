@@ -6,7 +6,7 @@ from ..storage.models import Owner, User, Job, AnalysisRecord
 from ..storage.metrics import MetricDemoLink
 
 
-def demo_link(session, event, identity, environment, now):
+def demo_link(session, event, identity, environment, clock):
     if event.properties.get('flow') != 'demo' or identity is None or identity.mode != 'guest':
         return None
     # Same order as admission/claim/deletion: owner before session. Recheck the
@@ -15,7 +15,7 @@ def demo_link(session, event, identity, environment, now):
     if owner is None or owner.kind != 'guest':
         return None
     try:
-        guest = require_identity(session, identity, now, allow_claim_receipt=True)
+        guest = require_identity(session, identity, clock, allow_claim_receipt=True)
     except AuthError:
         return None
     current_owner = (session.scalar(select(User.owner_id).where(User.id == guest.claimed_by_user_id))

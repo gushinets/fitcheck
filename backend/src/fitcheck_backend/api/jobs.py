@@ -6,8 +6,9 @@ from ..contracts.jobs import JobAdmissionResource,JobState
 from ..contracts.resources import AnalysisStart,AccountAnalysisStart,SkillSuggestionStart
 from ..contracts.openapi import ERRORS,SECURITY
 from ..jobs.errors import JobError
+from ..metrics.identity import record_visitor_milestone, visitor_context
 from .errors import ErrorEnvelope
-from .dependencies import required_runtime,verified_principal,validate_account_mutation,client_ip,resolve_identity,validate_identity_mutation
+from .dependencies import required_runtime,verified_principal,validate_account_mutation,client_ip,resolve_identity,resolve_job_reader,validate_identity_mutation
 
 router = APIRouter(dependencies=[Depends(required_runtime)],
     responses={status:{'model':ErrorEnvelope,'description':code} for status,code in ERRORS.items()})
@@ -50,9 +51,12 @@ def admitted(value):
 def start_analysis(request: Request,body: AnalysisStart,key=Depends(idempotency)):
     principal=resolve_identity(request,mode=body.root.mode)
     mutation(request,principal)
+    visitor = visitor_context(request) if principal.mode == 'guest' else None
     value = required_runtime(request).jobs.start_analysis(identity=principal,
-        request=body.root,idempotency_key=key,client_ip=client_ip(request))
+        request=body.root,idempotency_key=key,client_ip=client_ip(request),visitor=visitor)
     log_admission(request,value.job_id)
+    if principal.mode == 'guest':
+        record_visitor_milestone(request, visitor, 'guest_started', body.root.locale)
     return admitted(value)
 
 
@@ -62,9 +66,11 @@ def start_suggestions(request: Request,body: SkillSuggestionStart,principal=Depe
     value = required_runtime(request).jobs.start_suggestions(identity=principal,
         request=body,idempotency_key=key,client_ip=client_ip(request))
     log_admission(request,value.job_id)
+    if principal.mode == 'guest':
+        record_visitor_milestone(request, visitor_context(request), 'guest_started', body.locale)
     return admitted(value)
 
 
 @router.get('/v1/jobs/{jobId}',response_model=JobState,operation_id='getJob',openapi_extra=metadata(access='identity'))
-def get_job(request: Request,job_id: Annotated[UUID,Path(alias='jobId')],principal=Depends(resolve_identity)):
+def get_job(request: Request,job_id: Annotated[UUID,Path(alias='jobId')],principal=Depends(resolve_job_reader)):
     return required_runtime(request).job_status.get(owner_id=principal.owner_id,job_id=job_id,identity=principal)

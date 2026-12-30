@@ -15,6 +15,8 @@ export class WebsiteServerError extends Error {
 }
 const storage = () => typeof window === "undefined" ? undefined : window.localStorage
 const guestStorage = () => typeof window === "undefined" ? undefined : window.sessionStorage
+const PENDING_ANALYSIS = "fitcheck.pending-analysis."
+const LOGOUT_PENDING = "fitcheck.logout-pending"
 const DEMO_RESULT = "fitcheck.demo-result"
 function demoReceipt(value?: string | null): string | null {
   try {
@@ -33,10 +35,13 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   const client = createBackendClient({ baseUrl: "/api/backend", fetch: config.fetch })
   let csrf: string | null = null
   let user: LocalUser | null = null
+  let guestMode = false
   let revision: string | null = null
   let locale: Locale = "en"
   let generation = 0
   let pendingGeneration = 0
+  let outageLogout: { key?: string; digest?: string } | undefined
+  let pendingLogout: { key?: string; proof: string | null; digest?: string } | null = null
   const delay = config.delay ?? (() => new Promise<void>(resolve => setTimeout(resolve, 1500)))
   async function request<T>(path: string, schema: z.ZodType<T>, method = "GET", body?: unknown, extra?: Record<string, string>) {
     const started = generation
@@ -46,28 +51,63 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return value
     } catch (error) {
       if (started !== generation) throw new WebsiteServerError("session_changed")
+      if (user && error instanceof BackendApiError && (error.status === 401 || error.code === "session_changed")) {
+        if (error.code === "session_changed" || error.code === "portal_revoked") write(pendingKey(), null)
+        if (error.status === 401) write("fitcheck.auth-change", crypto.randomUUID())
+        reset()
+        if (typeof window !== "undefined") window.dispatchEvent(new Event("fitcheck:session-ended"))
+      }
       throw error
     }
   }
-  const pendingKey = () => `fitcheck.pending-analysis.${user?.id ?? "guest"}`
-  function reset() { generation++; csrf = null; user = null; revision = null }
+  function logoutNeedsRetry() {
+    try { return Boolean(pendingLogout || guestStorage()?.getItem(LOGOUT_PENDING)) }
+    catch { return Boolean(pendingLogout) }
+  }
+  function markLogout(attempt: { key?: string; digest?: string } | null) {
+    try {
+      if (attempt === null) guestStorage()?.removeItem(LOGOUT_PENDING)
+      else guestStorage()?.setItem(LOGOUT_PENDING, JSON.stringify({ key: attempt.key, digest: attempt.digest }))
+    } catch { /* The in-memory retry remains active. */ }
+  }
+  const logoutMarker = z.object({ key: z.string().optional(), digest: z.string().optional() })
+  const localLogoutProof = () => request("v1/auth/csrf?logout=true", s.csrfSchema)
+  async function logoutDigest(proof: string) {
+    if (!crypto.subtle) return undefined
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof))
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
+  }
+  const pendingKey = () => `${PENDING_ANALYSIS}${user?.id ?? "guest"}`
+  function sessionDetail(error: BackendApiError, code: string) {
+    return error.details.find(detail => detail.code === code)?.location[0]
+  }
+  function reset() { generation++; csrf = null; user = null; revision = null; guestMode = false }
+  const identityPath = (path: string) => guestMode ? `${path}?mode=guest` : path
   async function bootstrap() { return request("v1/auth/csrf", s.csrfSchema) }
   function setSession(session: z.infer<typeof s.sessionSchema>) {
-    if (user && user.id !== session.user.id) generation++
+    if (user && user.id !== session.user.id) {
+      write(pendingKey(), null)
+      generation++
+      revision = null
+    }
     csrf = session.csrfToken
-    user = { ...session.user, name: session.user.email.split("@")[0], createdAt: "" }
+    guestMode = false
+    user = { ...session.user, email: session.user.email ?? "", name: session.user.email?.split("@")[0] ?? "FitCheck", createdAt: "" }
     return user
   }
-  async function authenticate(path: string, email: string, password: string) {
-    reset()
-    csrf = (await bootstrap()).csrfToken
-    return setSession(await request(path, s.sessionSchema, "POST", { email, password }))
+  async function startPortalSignIn(selectedLocale?: Locale) {
+    const bootstrapProof = (await bootstrap()).csrfToken
+    return (await request("v1/auth/portal/start", z.object({ authorizeUrl: z.url() }), "POST",
+      { returnPath: selectedLocale ? `/?entryLocale=${selectedLocale}` : "/" }, { "X-CSRF-Token": bootstrapProof })).authorizeUrl
+  }
+  async function retiredAuth(): Promise<never> {
+    throw new WebsiteServerError("portal_sign_in_required")
   }
   async function poll(jobId: string) {
     const started = generation
     for (let i = 0; i < (config.maxPolls ?? 200); i++) {
       if (generation !== started) throw new WebsiteServerError("session_changed")
-      const job = await request(`v1/jobs/${encodeURIComponent(jobId)}`, s.jobStateSchema)
+      const job = await request(identityPath(`v1/jobs/${encodeURIComponent(jobId)}`), s.jobStateSchema)
       if (generation !== started) throw new WebsiteServerError("session_changed")
       if (job.status === "failed") throw new WebsiteServerError(job.error.code)
       if (job.status === "succeeded") return job
@@ -146,7 +186,7 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return await completed(admitted.jobId, receipt)
     } catch (error) {
       // Transport failures/timeouts retain admission proof for an explicit retry.
-      if (read(key) === receipt && (error instanceof BackendApiError && error.status < 500 || error instanceof WebsiteServerError && error.code !== "poll_timeout" && error.code !== "session_changed")) write(key, null)
+      if (read(key) === receipt && (error instanceof BackendApiError && error.status < 500 && error.code !== "portal_expired" && error.code !== "unauthenticated" || error instanceof WebsiteServerError && error.code !== "poll_timeout" && error.code !== "session_changed")) write(key, null)
       throw error
     }
   }
@@ -160,19 +200,45 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   }
   const repository: WebsiteRepository = {
     exportLocalData: id => createWebsiteRepository().exportLocalData(id),
-    createUser: input => authenticate("v1/auth/register", input.email, input.password),
-    authenticate: (email, password) => authenticate("v1/auth/login", email, password),
+    createUser: retiredAuth,
+    authenticate: retiredAuth,
     async loadSnapshot(historyFilters) {
+      if (logoutNeedsRetry()) return empty()
       let started = generation
       let session
+      const hadUser = user !== null
       try { session = await request("v1/auth/session", s.sessionSchema) } catch (error) {
-        if (error instanceof BackendApiError && error.status === 401) { reset(); return empty() }
+        if (error instanceof BackendApiError && error.status === 401) {
+          if (error.code === "portal_revoked" && !hadUser) {
+            const owner = z.uuid().safeParse(sessionDetail(error, "revoked_account"))
+            if (owner.success) write(`${PENDING_ANALYSIS}${owner.data}`, null)
+          }
+          outageLogout = undefined
+          reset()
+          return empty()
+        }
+        if (error instanceof BackendApiError && error.status === 503) {
+          const [fingerprint, accountId] = error.details.find(detail => detail.code === "logout_session_digest")?.location ?? []
+          const digest = z.string().regex(/^[0-9a-f]{64}$/).safeParse(fingerprint)
+          const account = z.uuid().safeParse(accountId)
+          outageLogout = {
+            key: account.success ? PENDING_ANALYSIS + account.data : undefined,
+            digest: digest.success ? digest.data : undefined,
+          }
+        }
         throw error
       }
+      outageLogout = undefined
       if (started !== generation) throw new WebsiteServerError("session_changed")
       setSession(session)
       started = generation
       if (!user!.emailVerified) return { ...empty(), user }
+      const entryLocale = typeof window === "undefined" ? null : new URLSearchParams(location.search).get("entryLocale")
+      if (entryLocale === "en" || entryLocale === "ru") {
+        const url = new URL(location.href)
+        url.searchParams.delete("entryLocale")
+        history.replaceState(null, "", url)
+      }
       const [profile, preferences, savedDraft, page] = await Promise.all([
         request("v1/profile", s.profileResourceSchema).catch(error => {
           if (error instanceof BackendApiError && error.code === "not_found") return null
@@ -187,9 +253,41 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       return { user, profile: profile?.profile ?? null, preferences: { userId: user!.id, ...preferences }, draft: draft(savedDraft), ...page }
     },
     async signOut() {
-      const key = pendingKey()
-      await request("v1/auth/logout", voidSchema, "POST")
-      write(key, null); reset()
+      if (!pendingLogout) {
+        let marker: z.infer<typeof logoutMarker> | undefined
+        try {
+          marker = logoutMarker.parse(JSON.parse(guestStorage()?.getItem(LOGOUT_PENDING) ?? "null"))
+        } catch { /* No recoverable marker from this tab. */ }
+        const context = marker ?? (user || !outageLogout ? { key: pendingKey() } : outageLogout)
+        pendingLogout = { ...context, proof: csrf }
+        const attempt = pendingLogout
+        reset()
+        if (!marker && attempt.proof) attempt.digest = await logoutDigest(attempt.proof)
+        markLogout(attempt)
+      }
+      const attempt = pendingLogout
+      const logout = (proof: string) => request("v1/auth/logout", voidSchema, "POST", undefined, { "X-CSRF-Token": proof })
+      if (attempt.proof) {
+        try { await logout(attempt.proof) }
+        catch (error) {
+          if (!(error instanceof BackendApiError && error.status === 403)) throw error
+          // Bootstrap authorization only works after the account cookie is gone.
+          await logout((await bootstrap()).csrfToken)
+        }
+      } else if (attempt.digest) {
+        const { csrfToken } = await localLogoutProof()
+        if (await logoutDigest(csrfToken) === attempt.digest) await logout(csrfToken)
+      }
+      outageLogout = undefined
+      if (attempt.key) write(attempt.key, null)
+      pendingLogout = null
+      markLogout(null)
+      if (attempt.key === PENDING_ANALYSIS + "guest") {
+        demoReceipt(null)
+        guestStorage()?.removeItem("fitcheck.guest-csrf")
+        guestStorage()?.removeItem("fitcheck.claim-key")
+      }
+      write("fitcheck.auth-change", crypto.randomUUID())
     },
     async saveLocale(_id, value) { await request("v1/preferences", s.preferencesSchema, "PUT", { locale: value }); locale = value },
     async saveProfile(_id, profile) {
@@ -203,24 +301,24 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       await request(`v1/analyses/${encodeURIComponent(id)}/feedback`, z.unknown(), "PUT", { correctedScore: feedback.correctedScore, ...(feedback.note ? { note: feedback.note } : {}) })
     },
     async clearHistory() { await request("v1/history", voidSchema, "DELETE") },
-    async deleteUser(_id, password) {
-      await request("v1/me", voidSchema, "DELETE", { password })
+    async deleteUser() {
+      await request("v1/me", voidSchema, "DELETE", { confirm: true })
       write(pendingKey(), null); reset()
     },
   }
   const api: WebsiteApi = {
     async extractVacancy(url) {
-      const resource = await request("v1/extractions", z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "url", url })
+      const resource = await request(identityPath("v1/extractions"), z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "url", url })
       return { ...resource.vacancy, sourceMode: "url", sourceUrl: url, updatedAt: new Date().toISOString() }
     },
     async extractVacancyText(text) {
-      const resource = await request("v1/extractions", z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "text", text })
+      const resource = await request(identityPath("v1/extractions"), z.object({ vacancy: s.serverVacancySchema }), "POST", { type: "text", text })
       return { ...resource.vacancy, sourceMode: "text", rawSource: text, updatedAt: new Date().toISOString() }
     },
     analyzeVacancy: async input => (await analyze(input)).analysis,
     analyzeVacancyWithContext: input => analyze(input),
     async suggestSkills(input) {
-      const admitted = await request("v1/skill-suggestion-jobs", s.admissionSchema, "POST", input, { "Idempotency-Key": crypto.randomUUID() })
+      const admitted = await request(identityPath("v1/skill-suggestion-jobs"), s.admissionSchema, "POST", input, { "Idempotency-Key": crypto.randomUUID() })
       const job = await poll(admitted.jobId)
       if (job.type !== "skill_suggestions") throw new WebsiteServerError("invalid_response")
       return job.skills
@@ -228,6 +326,13 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
   }
   return {
     repository, api,
+    startPortalSignIn,
+    logoutNeedsRetry,
+    hasOutageLogoutTarget: () => Boolean(outageLogout?.digest || user && csrf),
+    invalidateSession() { reset() },
+    authConfig: () => client.request("v1/auth/config", {
+      validate: value => z.object({ guestEnabled: z.boolean() }).parse(value),
+    }),
     hasPendingAnalysis: () => Boolean(read(pendingKey()) ?? (!user ? demoReceipt() : null)),
     async resumeAnalysis() {
       const key = pendingKey()
@@ -254,15 +359,12 @@ export function createServerWebsite(config: { fetch?: typeof fetch; delay?: () =
       if (started === pendingGeneration && read(key) === previous) write(key, receipt)
       return completed(admitted.jobId, receipt)
     },
-    requestVerification: (email: string) => request("v1/auth/verify-email/request", voidSchema, "POST", { email }),
-    verifyEmail: (token: string) => request("v1/auth/verify-email", voidSchema, "POST", { token }),
-    requestPasswordReset: (email: string) => request("v1/auth/password-reset/request", voidSchema, "POST", { email }),
-    confirmPasswordReset: (token: string, password: string) => request("v1/auth/password-reset/confirm", voidSchema, "POST", { token, password }),
     async createGuest() {
       reset(); csrf = (await bootstrap()).csrfToken
       const session = await request("v1/guest-sessions", s.csrfSchema, "POST")
       if (guestStorage()?.getItem("fitcheck.guest-csrf") !== session.csrfToken) demoReceipt(null)
       csrf = session.csrfToken
+      guestMode = true
       guestStorage()?.setItem("fitcheck.guest-csrf", csrf)
     },
     analyzeGuest: (input: AnalysisRequest, onRequest?: (requestId: string) => void) => analyze(input, true, onRequest),

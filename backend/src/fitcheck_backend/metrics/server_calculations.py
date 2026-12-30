@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from .calculations import WEEK, ratio, nearest_rank, person
 from .identity_queries import account_at
 from .observation_time import observation_window, account_during, TIME_COVERAGE
+from .registry import GUEST_ANALYSIS_ADMITTED
 
 VERSION='server_v3'
 FEATURES={'profile_saved':'profile','profile_revision_saved':'profile',
@@ -264,6 +265,28 @@ def visitor_metrics(out,registered,links):
         add(out,'funnel',dims=dims|{'funnel':'demo','step':step},sources=('website_client',),
             reason=('No mature visitor cohort' if not mature else demo_reason if step!='page_viewed' else None),
             value=ratio(count,len(mature)),numerator=count,denominator=len(mature),coverage=coverage)
+    # Publication is a server fact. Keep it separate from an observed result view.
+    published = {fact.job_id: max(fact.created_at, fact.finished_at)
+                 for fact in data.analyses
+                 if fact.job_id is not None and fact.mode == 'guest'
+                 and fact.state == 'succeeded' and fact.finished_at is not None}
+    first_usable = set()
+    for event in data.events:
+        if event.source != 'website_server' or event.name != GUEST_ANALYSIS_ADMITTED:
+            continue
+        proof = data.demo_proofs.get(event.event_id)
+        if proof is None or proof.job_id != event.operation_id:
+            continue
+        entry_at = mature.get(event.subject_id)
+        result_at = published.get(proof.job_id)
+        if entry_at is not None and result_at is not None and entry_at <= event.occurred_at <= result_at < entry_at + WEEK:
+            first_usable.add(event.subject_id)
+    add(out, 'funnel', dims=dims | {'funnel': 'demo', 'step': 'first_usable_result'},
+        sources=('website_client', 'website_server'),
+        reason=data.backend_scope_reason or ('No mature visitor cohort' if not mature else None),
+        value=ratio(len(first_usable), len(mature)), numerator=len(first_usable), denominator=len(mature),
+        coverage=coverage | {'basis': 'attested_guest_admission_and_server_publication'})
+
     demo_views=[e for e,p in demo if e.name=='analysis_result_viewed']
     demo_by_visitor=defaultdict(list)
     for e in demo_views:demo_by_visitor[e.subject_id].append(e)

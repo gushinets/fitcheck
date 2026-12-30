@@ -180,3 +180,24 @@ def test_new_guest_analysis_still_requires_a_ready_profile(profile_http, changes
     with unit_of_work(a.engine) as session:
         assert get_profile(session, identity.owner_id) is None
         assert session.scalar(select(func.count()).select_from(Job)) == 0
+
+
+@pytest.mark.parametrize("query", ["", "?mode=guest"])
+def test_guest_can_poll_admitted_job_after_guest_mode_is_disabled(profile_http, query):
+    auth, client, _, headers, body = prepare(profile_http)
+    client.cookies.delete('__Host-fitcheck_session')
+    admitted = client.post('/v1/analysis-jobs', json=body, headers=headers)
+    assert admitted.status_code == 202, admitted.text
+    path = f"/v1/jobs/{admitted.json()['jobId']}{query}"
+    client.app.state.settings.guest_enabled = False
+    queued = client.get(path)
+    assert queued.status_code == 200, queued.text
+    assert queued.json()['status'] == 'queued'
+    lease = JobQueue(auth.engine).claim()
+    assert JobPublication(auth.engine).fail(
+        lease, ErrorBody(code='service_unavailable', message='Unavailable', requestId='test', details=[])
+    )
+    assert client.get(path).json()['status'] == 'failed'
+    assert client.post('/v1/analysis-jobs', json=body, headers=headers).status_code == 403
+    client.cookies.delete('__Host-fitcheck_guest')
+    assert client.get(path).status_code == 401

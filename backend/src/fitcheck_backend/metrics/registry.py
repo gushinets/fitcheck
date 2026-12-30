@@ -21,6 +21,7 @@ class LocaleProperties(DTO):
 
 class PageProperties(LocaleProperties):
     campaign: SafeCode | None = None
+    entry_variant: Literal['guest_first', 'login_first'] | None = None
 
 
 class ActivityProperties(DTO):
@@ -69,6 +70,9 @@ class JobTerminalProperties(JobProperties, TerminalProperties):
     pass
 
 
+VISITOR_MILESTONES = {'guest_started': LocaleProperties, 'registration_handoff': LocaleProperties}
+GUEST_ANALYSIS_ADMITTED = 'guest_analysis_admitted'
+ATTESTED_VISITOR_FACTS = VISITOR_MILESTONES | {GUEST_ANALYSIS_ADMITTED: EmptyProperties}
 CLIENT = {
     'page_viewed': PageProperties, 'session_started': EmptyProperties,
     'visible_activity': ActivityProperties,
@@ -89,15 +93,15 @@ BACKEND = {
     'job_execution_recovered': JobProperties, 'job_finished': JobTerminalProperties,
     'account_deleted': EmptyProperties,
 }
-REGISTRY = CLIENT | WEBSITE_SERVER | BACKEND
+REGISTRY = CLIENT | WEBSITE_SERVER | ATTESTED_VISITOR_FACTS | BACKEND
 
 
 def validate_event(event, *, source: str) -> None:
-    allowed = {'website_client': CLIENT, 'website_server': WEBSITE_SERVER,
+    allowed = {'website_client': CLIENT, 'website_server': WEBSITE_SERVER | ATTESTED_VISITOR_FACTS,
                'backend_server': BACKEND, 'reconstructed_backend': BACKEND}.get(source)
     if allowed is None or event.name not in allowed:
         raise MetricsError('invalid_request')
-    if event.name in WEBSITE_SERVER and event.operation_id is None:
+    if (event.name in WEBSITE_SERVER or event.name == GUEST_ANALYSIS_ADMITTED) and event.operation_id is None:
         raise MetricsError('invalid_request')
     expected_kind = ('anonymous' if event.name == 'account_deleted' and source == 'backend_server'
                      else 'visitor' if source.startswith('website_') else 'account')

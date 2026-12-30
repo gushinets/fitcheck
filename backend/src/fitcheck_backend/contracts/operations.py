@@ -18,17 +18,14 @@ class OperationSpec:
 
 
 PLANNED_OPERATIONS = [
+    OperationSpec("get", "/v1/auth/config", "getAuthConfig", "DEV-1019", r.AuthConfig, access="public"),
+    OperationSpec("post", "/v1/auth/portal/start", "startPortalAuth", "DEV-1019", r.PortalStartResource, r.PortalStartRequest, access="public"),
+    OperationSpec("post", "/v1/auth/portal/exchange", "exchangePortalCode", "DEV-1019", r.PortalExchangeResource, r.PortalExchangeRequest, access="public"),
     OperationSpec("get", "/v1/auth/csrf", "getAuthCsrf", "ANY-645", r.CsrfResource, access="public"),
     OperationSpec("get", "/v1/auth/session", "getAuthSession", "ANY-645", r.SessionResource, access="web"),
-    OperationSpec("post", "/v1/auth/verify-email/request", "requestEmailVerification", "ANY-645", request=r.EmailRequest, status=204, access="public"),
-    OperationSpec("post", "/v1/auth/register", "register", "ANY-645", r.SessionResource, r.RegistrationCredentials, 201, "public"),
-    OperationSpec("post", "/v1/auth/login", "login", "ANY-645", r.SessionResource, r.LoginCredentials, access="public"),
     OperationSpec("post", "/v1/auth/logout", "logout", "ANY-645", status=204, access="web"),
-    OperationSpec("post", "/v1/auth/verify-email", "verifyEmail", "ANY-645", request=r.TokenRequest, status=204, access="web"),
-    OperationSpec("post", "/v1/auth/password-reset/request", "requestPasswordReset", "ANY-645", request=r.EmailRequest, status=204, access="public"),
-    OperationSpec("post", "/v1/auth/password-reset/confirm", "confirmPasswordReset", "ANY-645", request=r.PasswordResetConfirm, status=204, access="public"),
     OperationSpec("get", "/v1/me", "getMe", "ANY-645", r.UserResource),
-    OperationSpec("delete", "/v1/me", "deleteMe", "ANY-645", request=r.PasswordConfirmation, status=204),
+    OperationSpec("delete", "/v1/me", "deleteMe", "ANY-645", request=r.PortalDeletionConfirmation, status=204),
     OperationSpec("get", "/v1/profile", "getProfile", "ANY-646", r.ProfileResource),
     OperationSpec("put", "/v1/profile", "updateProfile", "ANY-646", r.ProfileResource, r.ProfileUpdate),
     OperationSpec("get", "/v1/profile/revisions/{revision}", "getProfileRevision", "ANY-646", r.ProfileResource),

@@ -117,8 +117,8 @@ def test_claim_keeps_snapshot_and_deployment_exposure(profile_http):
         record=s.get(AnalysisRecord,identifier)
         assert record.owner_id==profile_http[3].principal.owner_id and record.snapshot==before
         assert s.scalar(select(BudgetWindow).where(BudgetWindow.scope=='deployment')).exposure_usd==Decimal('.001')
-    principal=r.auth.session(profile_http[3].token).principal
-    AccountDeletionService(a.engine,a.passwords,a.limiter,a.clock).delete(principal,'correct horse battery')
+    principal=r.portal_sessions.resolve(profile_http[3].token, r.portal).principal
+    r.deletion.delete_portal(principal)
     with unit_of_work(a.engine) as s:
         assert s.scalar(select(BudgetWindow).where(BudgetWindow.scope=='deployment')).exposure_usd==Decimal('.001')
         assert all(w.scope=='deployment' and w.owner_id is None for w in s.scalars(select(BudgetWindow)))
@@ -127,7 +127,7 @@ def test_claim_keeps_snapshot_and_deployment_exposure(profile_http):
         assert s.get(AnalysisRecord,identifier) is None
 
 
-@pytest.mark.parametrize('case',['expired_guest','unverified_account','missing_account','missing_guest'])
+@pytest.mark.parametrize('case',['expired_guest','revoked_account','missing_account','missing_guest'])
 def test_claim_rejects_unusable_sessions(profile_http,case):
     from datetime import timedelta
     from fitcheck_backend.storage.models import GuestSessionRow
@@ -135,9 +135,9 @@ def test_claim_rejects_unusable_sessions(profile_http,case):
     if case=='expired_guest':
         with unit_of_work(a.engine) as s:s.scalar(select(GuestSessionRow)).expires_at=a.clock()-timedelta(seconds=1)
         expected=401
-    elif case=='unverified_account':
-        with unit_of_work(a.engine) as s:s.get(User,profile_http[3].principal.user_id).email_verified_at=None
-        expected=403
+    elif case=='revoked_account':
+        r.portal.logout(profile_http[3])
+        expected=401
     else:
         cookies={cookie.name:cookie.value for cookie in c.cookies.jar}
         removed='__Host-fitcheck_session' if case=='missing_account' else '__Host-fitcheck_guest'

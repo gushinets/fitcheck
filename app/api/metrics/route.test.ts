@@ -57,7 +57,9 @@ describe('browser metrics boundary', () => {
     expect((await POST(request({ events: [event()] }, { origin: 'https://evil.example' }))).status).toBe(403)
     const missing = request({ events: [event()] }); missing.headers.delete('origin')
     expect((await POST(missing)).status).toBe(403)
-    expect((await POST(request({ events: [{ ...event(), name: 'analysis_finished' }] }))).status).toBe(400)
+    for (const name of ['analysis_finished', 'guest_started', 'registration_handoff']) {
+      expect((await POST(request({ events: [{ ...event(), name }] }))).status).toBe(400)
+    }
     expect((await POST(request({ events: [{ ...event(), subjectId: crypto.randomUUID() }] }))).status).toBe(400)
     expect((await POST(request({ events: [{ ...event(), properties: { cost: 1 } }] }))).status).toBe(400)
     expect(fetcher).not.toHaveBeenCalled()
