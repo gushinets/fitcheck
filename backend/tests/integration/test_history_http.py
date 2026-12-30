@@ -13,7 +13,7 @@ from fitcheck_backend.storage.payloads import encode_snapshot
 pytestmark = pytest.mark.integration
 
 
-def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True,
+def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True, score=None, threshold=None,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc)):
     a, client, runtime, issued, headers = fixture
     if client.get('/v1/profile').status_code == 404:
@@ -29,7 +29,8 @@ def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True,
             v = VacancyRecord(owner_id=issued.principal.owner_id, vacancy=vacancy, source_url=vacancy.get('url'))
             s.add(v); s.flush()
             record = AnalysisRecord(owner_id=issued.principal.owner_id, vacancy_id=v.id,
-                profile_revision=1, snapshot=snapshot, analysis={**DATA['analysis'], 'status': verdict},
+                profile_revision=1, snapshot=snapshot, analysis={**DATA['analysis'], 'status': verdict, 'score': score if score is not None else (85 if verdict == 'GO' else 40),
+                    **({'verdictThreshold': threshold} if threshold is not None else {})},
                 created_at=created_at)
             s.add(record); s.flush()
             if annotation:
@@ -241,7 +242,7 @@ def test_auth_csrf_input_and_clear_preserves_profile(profile_http):
     assert c.post(base + '/reanalyses', headers={**h, 'Idempotency-Key': 'one'}).status_code == 503
     for _ in range(2):
         assert c.delete('/v1/history', headers=h).status_code == 204
-        assert c.get('/v1/history').json() == {'items': [], 'nextCursor': None, 'hasMore': False}
+        assert c.get('/v1/history').json() == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0}
     assert c.get('/v1/profile').json()['revision'] == '1'
     with unit_of_work(a.engine) as s:
         assert s.scalar(select(func.count()).select_from(AnalysisAnnotation)) == 0

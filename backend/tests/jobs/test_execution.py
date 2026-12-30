@@ -113,3 +113,25 @@ def test_suggestions_use_frozen_request():
     value, ledger, adapter = runtime([ProviderReply('{"skills":["React","TypeScript"]}',12,4,None,None)])
     assert asyncio.run(FrozenJobExecutor(value).execute(lease('skill_suggestions'))) == ['React','TypeScript']
     assert 'React' in json.dumps(adapter.calls[0]['messages'])
+
+
+@pytest.mark.parametrize('score,threshold,status', [(82,90,'NO_GO'), (85,85,'GO'), (60,50,'GO')])
+def test_execution_uses_frozen_personal_threshold(score, threshold, status):
+    from fitcheck_backend.jobs.execution import FrozenJobExecutor
+    from fitcheck_backend.jobs.envelope import FrozenLimits
+    values = replies()
+    raw = json.loads(values[0].content)
+    raw['score'] = score
+    values[0] = ProviderReply(json.dumps(raw),12,4,None,None)
+    application, _, adapter = runtime(values)
+    old = lease()
+    payload = dict(envelopeVersion=2, mode='account', profileRevision='1',
+        vacancy=old.input['request']['vacancy'], profile=old.input['profile'], locale='en',
+        memory=[], versions=old.input['versions'], verdictThreshold=threshold,
+        limits=FrozenLimits(calls=8,tokens=100000,usd='1').model_dump(mode='json'))
+    result = asyncio.run(FrozenJobExecutor(application).execute(replace(old,input=payload)))
+    assert result.analysis.score == score
+    assert result.analysis.status == status
+    assert result.analysis.verdict_threshold == threshold
+    assert result.snapshot.verdict_threshold == threshold
+    assert len(adapter.calls) == 2

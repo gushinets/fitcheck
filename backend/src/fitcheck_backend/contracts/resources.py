@@ -33,8 +33,13 @@ class ProfileComparison(DTO):
     changed_fields: list[str]
 
 
+VerdictThreshold = Annotated[int, Field(strict=True, ge=50, le=90, multiple_of=5)]
+
+
 class Preferences(DTO):
     locale: Locale
+    verdict_threshold: VerdictThreshold = Field(default=70,
+        description="Personal selection threshold. Omission on update preserves the stored value.")
 
 
 class DraftResource(DTO):
@@ -88,6 +93,9 @@ class ApplicationStatusUpdate(DTO):
 
 
 class AnalysisSnapshot(DTO):
+    verdict_threshold: VerdictThreshold = Field(default=70,
+        description="Threshold frozen at admission, independent of later preference changes.",
+        json_schema_extra={"readOnly": True})
     profile_revision: Revision = Field(json_schema_extra={"readOnly": True})
     profile: FreelancerProfile = Field(json_schema_extra={"readOnly": True})
     vacancy: Vacancy = Field(json_schema_extra={"readOnly": True})
@@ -112,6 +120,8 @@ class AnalysisResource(DTO):
 
 
 class HistoryPage(DTO):
+    suitable_count: int = Field(default=0, ge=0,
+        description="Number of analyses meeting the current personal threshold across the entire history, independent of pagination and filters.")
     items: list[AnalysisResource]
     next_cursor: text(2000) | None
     has_more: bool

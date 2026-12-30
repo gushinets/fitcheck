@@ -54,7 +54,7 @@ def test_job_state_types(kind,status):
         value.update({"analysisId":"analysis-1"} if kind == "analysis" else {"skills":["React"]})
         if kind == 'analysis':
             value['result'] = dict(analysisId='analysis-1',createdAt='2026-01-01T00:00:00Z',
-                analysis=DATA['analysis'],applicationStatus='not_applied',snapshot=dict(profileRevision='1',
+                analysis=DATA['analysis'],applicationStatus='not_applied',snapshot=dict(verdictThreshold=70, profileRevision='1',
                     profile=DATA['profile'],vacancy=DATA['vacancy'],locale='en',promptVersion='prompt.v1',
                     schemaVersion='fitcheck.analysis.v1',policyVersion='policy.v1'))
     if status == "failed":
@@ -128,7 +128,7 @@ def test_default_serialization_omits_absent_but_preserves_nullable_fields():
     serialized = vacancy.model_dump(mode='json')
     assert 'url' not in serialized
     assert 'hourlyRateMax' not in serialized
-    assert HistoryPage(items=[], nextCursor=None, hasMore=False).model_dump(mode='json') == {'items': [], 'nextCursor': None, 'hasMore': False}
+    assert HistoryPage(items=[], nextCursor=None, hasMore=False).model_dump(mode='json') == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0}
 
 
 def test_nested_http_response_omits_absent_optional_fields():

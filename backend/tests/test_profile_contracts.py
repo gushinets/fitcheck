@@ -28,3 +28,17 @@ def test_normalization_and_legacy_profile_use_same_storage_payload():
     legacy = LegacyProfile.model_validate({**DATA['profile'], 'desiredMonthlyIncome': 9000,
         'skills': [' React ', 'react', ' TypeScript ', 'Docker'], 'specialization': ' Frontend developer '})
     assert encode_profile(legacy) == DATA['profile']
+
+
+@pytest.mark.parametrize('threshold', [49, 51, 91, 70.0, True, '70', None])
+def test_invalid_personal_threshold_is_rejected(threshold):
+    from fitcheck_backend.contracts.resources import Preferences
+    with pytest.raises(ValidationError):
+        Preferences(locale='en', verdictThreshold=threshold)
+
+
+@pytest.mark.parametrize('threshold', range(50, 91, 5))
+def test_valid_personal_thresholds_and_default(threshold):
+    from fitcheck_backend.contracts.resources import Preferences
+    assert Preferences(locale='en').verdict_threshold == 70
+    assert Preferences(locale='ru', verdictThreshold=threshold).verdict_threshold == threshold

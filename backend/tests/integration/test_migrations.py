@@ -24,7 +24,7 @@ def test_bootstrap_reupgrade_and_drift(engine, storage_factory):
     check_schema(settings())
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM analyses")) == 1
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0018"
         assert conn.scalar(text("SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'fitcheck_immutable_%' AND NOT tgisinternal")) == 4
 
 
@@ -122,3 +122,24 @@ def test_draft_source_migration_repairs_envelopes_and_preserves_old_read_shape(e
         row = conn.execute(text('SELECT vacancy,source FROM drafts WHERE owner_id=:id'), {'id': owner}).one()
         assert Vacancy.model_validate(row.vacancy).model_dump(mode='json', by_alias=True) == vacancy
         assert row.source == {'vacancyId': vacancy['id'], 'text': 'Original source before review edits.'}
+
+
+def test_personal_threshold_migration_defaults_existing_preferences_and_rolls_back(engine):
+    from uuid import uuid4
+    from fitcheck_backend.storage.migrate import migration_config, run_migrations, check_schema
+    owner = uuid4()
+    with engine.begin() as conn:
+        command.downgrade(migration_config(conn), '0017')
+        conn.execute(text("INSERT INTO owners(id,kind,created_at) VALUES (:id,'user',now())"), {'id': owner})
+        conn.execute(text("INSERT INTO preferences(owner_id,locale,updated_at) VALUES (:id,'ru',now())"), {'id': owner})
+    run_migrations(settings())
+    check_schema(settings())
+    with engine.begin() as conn:
+        row = conn.execute(text('SELECT locale,verdict_threshold FROM preferences WHERE owner_id=:id'), {'id': owner}).one()
+        assert tuple(row) == ('ru', 70)
+        conn.execute(text('UPDATE preferences SET verdict_threshold=90 WHERE owner_id=:id'), {'id': owner})
+    with engine.begin() as conn:
+        command.downgrade(migration_config(conn), '0017')
+        assert conn.scalar(text('SELECT locale FROM preferences WHERE owner_id=:id'), {'id': owner}) == 'ru'
+    run_migrations(settings())
+    check_schema(settings())

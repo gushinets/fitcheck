@@ -20,7 +20,7 @@ class FrozenJobExecutor:
         if isinstance(envelope, ANALYSIS_ENVELOPES):
             req, versions = envelope.request, envelope.versions
             value = AnalysisInput(envelope.profile, req.vacancy, req.locale, envelope.memory)
-            snapshot = AnalysisSnapshot(profileRevision=req.profile_revision, profile=envelope.profile,
+            snapshot = AnalysisSnapshot(verdictThreshold=getattr(envelope, 'verdict_threshold', 70), profileRevision=req.profile_revision, profile=envelope.profile,
                 vacancy=req.vacancy, locale=req.locale, promptVersion=versions.prompt_version,
                 schemaVersion=versions.schema_version, policyVersion=versions.policy_version)
             return await service.analyze_prepared(context=context, value=value, snapshot=snapshot)

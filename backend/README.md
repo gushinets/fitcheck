@@ -47,8 +47,8 @@ Mutations require trusted website Origin and X-CSRF-Token. Responses use Cache-C
 | `PUT /v1/profile` | Required `{expectedRevision, profile}`; null creates revision "1", a canonical positive decimal string updates that revision |
 | `GET /v1/profile/revisions/{revision}` | An immutable historical profile owned by the account; 404 if absent |
 | `GET /v1/profile/revisions/{revision}/comparison` | `{saved, current, changedFields}`; field names are camelCase and sorted |
-| `GET /v1/preferences` | `{locale}`; defaults to "en" before the first save |
-| `PUT /v1/preferences` | Persist `{locale: "en" \| "ru"}` |
+| `GET /v1/preferences` | `{locale, verdictThreshold}`; defaults to "en" and 70 |
+| `PUT /v1/preferences` | Persist `{locale: "en" \| "ru", verdictThreshold?: 50..90}`; threshold uses increments of 5; omission preserves its stored value |
 | `GET /v1/draft` | `{vacancy, locale}` or null |
 | `PUT /v1/draft` | Persist a draft, or send JSON null to clear; a missing body is invalid |
 | `DELETE /v1/draft` | Idempotent clear, 204 |
@@ -172,8 +172,10 @@ Basic skills are not professional strengths. The model selects unique allowed
 strength IDs; the server renders text and provenance. Currency comparisons retain
 unknown/mismatched currency and minimum-only hourly budget semantics. Fixed budgets
 are not compared to hourly rates without effort estimates. Narrative audit checks
-profile/task grounding before success. The server returns `verdictThreshold: 70`
-and computes GO only at score ≥ 70. Legacy results may omit this new field.
+profile/task grounding before success. Account analysis admission freezes the personal
+`verdictThreshold` (50–90 in increments of 5, default 70) with the queued input and
+result snapshot. The final verdict is GO when score ≥ that threshold; the score and
+criterion weights remain unchanged. Guests use 70. Legacy results may omit the field.
 
 ### Conditional verdict (ANY-576)
 
@@ -644,7 +646,11 @@ Verified website accounts can read `GET /v1/history` and
 `GET /v1/analyses/{analysisId}`. History accepts `limit` (1–100, default 20),
 `verdict=GO|NO_GO`, `applicationStatus`, `sort=newest|oldest` (default newest),
 and an opaque `cursor`. Ordering is `(createdAt, analysisId)` in the selected
-direction. Signed cursors bind the owner, filters and order; changing those
+direction. The verdict filter compares saved scores to the current personal threshold
+before pagination. `suitableCount` counts all qualifying history records, independent
+of filters and page size. Original results, thresholds, explanations and annotations
+remain unchanged; changing preferences neither starts AI work nor consumes quota.
+Signed cursors bind the owner, filters, threshold and order; changing those
 requires starting a new page sequence. The page size may change. Keyset paging
 works even if the boundary record is deleted. It is a live view: later inserts
 before the cursor are seen on refresh; changing filters/status during traversal

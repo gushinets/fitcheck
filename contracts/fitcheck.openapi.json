@@ -381,6 +381,16 @@
           "vacancy": {
             "$ref": "#/components/schemas/Vacancy",
             "readOnly": true
+          },
+          "verdictThreshold": {
+            "default": 70,
+            "description": "Threshold frozen at admission, independent of later preference changes.",
+            "maximum": 90,
+            "minimum": 50,
+            "multipleOf": 5,
+            "readOnly": true,
+            "title": "Verdictthreshold",
+            "type": "integer"
           }
         },
         "required": [
@@ -1203,6 +1213,13 @@
               }
             ],
             "title": "Nextcursor"
+          },
+          "suitableCount": {
+            "default": 0,
+            "description": "Number of analyses meeting the current personal threshold across the entire history, independent of pagination and filters.",
+            "minimum": 0,
+            "title": "Suitablecount",
+            "type": "integer"
           }
         },
         "required": [
@@ -2257,6 +2274,15 @@
             ],
             "title": "Locale",
             "type": "string"
+          },
+          "verdictThreshold": {
+            "default": 70,
+            "description": "Personal selection threshold. Omission on update preserves the stored value.",
+            "maximum": 90,
+            "minimum": 50,
+            "multipleOf": 5,
+            "title": "Verdictthreshold",
+            "type": "integer"
           }
         },
         "required": [
@@ -7603,10 +7629,12 @@
             }
           },
           {
+            "description": "Select by saved score against the current personal threshold, without changing original verdicts.",
             "in": "query",
             "name": "verdict",
             "required": false,
             "schema": {
+              "description": "Select by saved score against the current personal threshold, without changing original verdicts.",
               "enum": [
                 "GO",
                 "NO_GO"

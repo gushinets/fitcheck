@@ -8,6 +8,7 @@ import { WebsiteApp } from "./website-app"
 
 function historyServer(initialLocale: Locale) {
   let locale = initialLocale
+  let threshold = 70
   let fail = false
   let hold = false
   let holdStatus = false
@@ -23,7 +24,7 @@ function historyServer(initialLocale: Locale) {
     { id: "n2", verdict: "NO_GO", status: "rejected" },
   ]
   const resource = (row: typeof records[number]) => ({ analysisId: row.id, createdAt: "2026-10-22T12:00:00Z",
-    analysis: { ...goAnalysis, score: row.verdict === "GO" ? 80 : 40, status: row.verdict },
+    analysis: { ...goAnalysis, score: row.id === "g1" ? 82 : row.verdict === "GO" ? 80 : 40, status: row.verdict, verdictThreshold: 70 },
     applicationStatus: row.status, snapshot: { profileRevision: "1", profile: defaultProfile, vacancy: { ...detectedJob, title: row.id } } })
   let published: ReturnType<typeof resource> | undefined
   const server = createServerWebsite({ fetch: async (url, init) => {
@@ -32,8 +33,12 @@ function historyServer(initialLocale: Locale) {
     if (path === "v1/auth/session") return Response.json({ user: { id: "user", email: "test@example.com", emailVerified: true }, csrfToken: "csrf" })
     if (path === "v1/profile") return Response.json({ profile: defaultProfile, revision: "1" })
     if (path === "v1/preferences") {
-      if (init?.method === "PUT") locale = JSON.parse(String(init.body)).locale
-      return Response.json({ locale })
+      if (init?.method === "PUT") {
+        const body = JSON.parse(String(init.body))
+        locale = body.locale
+        threshold = body.verdictThreshold ?? threshold
+      }
+      return Response.json({ locale, verdictThreshold: threshold })
     }
     if (path === "v1/extractions") return Response.json({ vacancy: { ...detectedJob, url: undefined, title: "new", description: JSON.parse(String(init?.body)).text } })
     if (path === "v1/draft") return Response.json(null)
@@ -55,8 +60,8 @@ function historyServer(initialLocale: Locale) {
       const cursor = searchParams.get("cursor")
       const offset = cursor ? Number(cursor.split(":")[1]) : 0
       if (cursor && cursor !== `next:${offset}:${verdict}:${status}`) throw new Error("Cursor reused with different filters")
-      const filtered = records.filter(row => (!verdict || row.verdict === verdict) && (!status || row.status === status))
-      const page = { items: filtered.slice(offset, offset + 2).map(resource), hasMore: filtered.length > offset + 2, nextCursor: filtered.length > offset + 2 ? `next:${offset + 2}:${verdict}:${status}` : null }
+      const filtered = records.filter(row => (!verdict || (resource(row).analysis.score >= threshold ? "GO" : "NO_GO") === verdict) && (!status || row.status === status))
+      const page = { suitableCount: records.filter(row => resource(row).analysis.score >= threshold).length, items: filtered.slice(offset, offset + 2).map(resource), hasMore: filtered.length > offset + 2, nextCursor: filtered.length > offset + 2 ? `next:${offset + 2}:${verdict}:${status}` : null }
       // Capture the old response before a later refresh/selection completes.
       if (hold) { hold = false; await new Promise<void>(resolve => { release = resolve }) }
       return Response.json(page)
@@ -80,6 +85,39 @@ const copies = [
 ]
 
 describe("history filters", () => {
+  it.each(copies)("reselects the whole history at a personal threshold and retains original verdicts in $locale", async copy => {
+    const user = userEvent.setup()
+    render(<WebsiteApp server={historyServer(copy.locale).server} />)
+    const profile = copy.locale === "ru" ? "Профиль" : "Profile"
+    const thresholdLabel = copy.locale === "ru" ? "Личный порог «Подходит»" : "Personal suitability threshold"
+    await user.click((await screen.findAllByRole("button", { name: copy.history }))[0])
+    await user.selectOptions(screen.getByRole("combobox", { name: copy.verdict }), "GO")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: copy.verdict })).toBeEnabled())
+    await user.selectOptions(screen.getByRole("combobox", { name: copy.status }), "applied")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: copy.status })).toBeEnabled())
+    expect(screen.getByRole("button", { name: /^g1,/ })).toBeVisible()
+    await user.click(screen.getAllByRole("button", { name: profile })[0])
+    expect(screen.getByRole("combobox", { name: thresholdLabel })).toHaveValue("70")
+    await user.selectOptions(screen.getByRole("combobox", { name: thresholdLabel }), "90")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: thresholdLabel })).toBeEnabled())
+    await user.click(screen.getAllByRole("button", { name: copy.history })[0])
+    expect(screen.getByText(copy.empty)).toBeVisible()
+    expect(screen.getByText(copy.locale === "ru" ? "Подходит: 0 · Текущий порог: 90" : "Suitable: 0 · Current threshold: 90")).toBeVisible()
+    await user.click(screen.getByRole("button", { name: copy.reset }))
+    expect((await screen.findAllByText(copy.locale === "ru" ? "Ниже текущего порога 90" : "Below current threshold 90"))[0]).toBeVisible()
+    const row = screen.getByRole("button", { name: /^g1,/ })
+    expect(row).toHaveTextContent(copy.locale === "ru" ? "Вердикт на дату анализа (70)" : "Verdict at analysis time (70)")
+    await user.click(screen.getAllByRole("button", { name: profile })[0])
+    await user.selectOptions(screen.getByRole("combobox", { name: thresholdLabel }), "70")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: thresholdLabel })).toBeEnabled())
+    await user.click(screen.getAllByRole("button", { name: copy.history })[0])
+    await user.selectOptions(screen.getByRole("combobox", { name: copy.verdict }), "GO")
+    await waitFor(() => expect(screen.getByRole("combobox", { name: copy.verdict })).toBeEnabled())
+    expect(screen.getByRole("button", { name: /^g1,/ })).toBeVisible()
+    expect(screen.getByText(copy.locale === "ru" ? "Подходит: 4 · Текущий порог: 70" : "Suitable: 4 · Current threshold: 70")).toBeVisible()
+    expect(screen.queryByText(/Below current threshold|Ниже текущего порога/)).not.toBeInTheDocument()
+  })
+
   it("preserves loaded records while pagination overlaps a refreshed first page with a new insert", async () => {
     const user = userEvent.setup(); const h = historyServer("en")
     render(<WebsiteApp server={h.server} />)

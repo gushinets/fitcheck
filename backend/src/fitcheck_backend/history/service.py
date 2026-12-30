@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 
 from pydantic import ValidationError
-from sqlalchemy import delete, select, tuple_
+from sqlalchemy import delete, select, tuple_, Integer, func
 from sqlalchemy.exc import SQLAlchemyError
 
 from .cursor import HistoryCursor
@@ -15,6 +15,7 @@ from ..jobs.errors import JobError
 from ..storage.auth_repository import AuthRepository
 from ..storage.job_queue import job_transaction
 from ..storage.history_repository import history_query, analysis_resource, status_expression
+from ..storage.preferences_repository import get_preferences
 from ..storage.models import Owner, User, AnalysisRecord, AnalysisAnnotation, VacancyRecord
 
 
@@ -57,12 +58,16 @@ class HistoryService:
             return analysis_resource(*self.required(session, principal.owner_id, analysis_id))
 
     def list(self, principal, *, limit=20, cursor=None, verdict=None, application_status=None, sort='newest'):
-        scope = [str(principal.owner_id), verdict, application_status, sort]
-        position = self.cursor.decode(cursor, scope) if cursor is not None else None
         with self.transaction(principal) as session:
+            threshold = get_preferences(session, principal.owner_id).verdict_threshold
+            scope = [str(principal.owner_id), verdict, application_status, sort, threshold]
+            position = self.cursor.decode(cursor, scope) if cursor is not None else None
+            score = AnalysisRecord.analysis['score'].astext.cast(Integer)
+            suitable_count = session.scalar(select(func.count()).select_from(AnalysisRecord).where(
+                AnalysisRecord.owner_id == principal.owner_id, score >= threshold))
             query = history_query(principal.owner_id)
             if verdict is not None:
-                query = query.where(AnalysisRecord.analysis['status'].astext == verdict)
+                query = query.where(score >= threshold if verdict == 'GO' else score < threshold)
             if application_status is not None:
                 query = query.where(status_expression() == application_status)
             key = tuple_(AnalysisRecord.created_at, AnalysisRecord.id)
@@ -73,7 +78,7 @@ class HistoryService:
             rows = session.execute(query.limit(limit + 1)).all()
             more, rows = len(rows) > limit, rows[:limit]
             next_cursor = self.cursor.encode(scope, rows[-1][0].created_at, rows[-1][0].id) if more else None
-            return HistoryPage(items=[analysis_resource(*row) for row in rows], nextCursor=next_cursor, hasMore=more)
+            return HistoryPage(suitableCount=suitable_count, items=[analysis_resource(*row) for row in rows], nextCursor=next_cursor, hasMore=more)
 
     def annotate(self, principal, analysis_id, *, feedback=..., application_status=None):
         with self.transaction(principal, mutation=True) as session:

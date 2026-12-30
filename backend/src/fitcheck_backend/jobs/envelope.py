@@ -5,7 +5,7 @@ from decimal import Decimal
 from ..contracts.domain import Vacancy, Locale, Revision
 from pydantic import ValidationError, Field
 from ..contracts.domain import DTO, FreelancerProfile, text
-from ..contracts.resources import AccountAnalysisStart, SkillSuggestionStart
+from ..contracts.resources import AccountAnalysisStart, SkillSuggestionStart, VerdictThreshold
 from ..storage.calibration_repository import CalibrationEntry
 from ..llm.policy import analysis_policy, suggestion_policy
 from ..analysis.prompt import PROMPT_VERSION, AUDIT_PROMPT_VERSION
@@ -44,6 +44,7 @@ class FrozenLimits(DTO):
 
 
 class AnalysisEnvelopeV2(DTO):
+    verdict_threshold: VerdictThreshold = 70
     envelope_version: Literal[2]
     mode: Literal['account','guest']
     session_id: UUID | None = None

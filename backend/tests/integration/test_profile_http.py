@@ -77,9 +77,9 @@ def test_skill_levels_and_currency_are_preserved(profile_http, currency):
 
 def test_preferences_and_draft_survive_login_from_other_device(profile_http):
     _, client, runtime, _, headers = profile_http
-    assert client.get('/v1/preferences').json() == {'locale': 'en'}
+    assert client.get('/v1/preferences').json() == {'locale': 'en', 'verdictThreshold': 70}
     assert client.get('/v1/draft').json() is None
-    assert client.put('/v1/preferences', headers=headers, json={'locale': 'ru'}).json() == {'locale': 'ru'}
+    assert client.put('/v1/preferences', headers=headers, json={'locale': 'ru'}).json() == {'locale': 'ru', 'verdictThreshold': 70}
     vacancy = {**DATA['vacancy'], 'hourlyRateMin': 10, 'hourlyRateMax': 20,
         'budgetCurrency': 'EUR'}
     draft = {'vacancy': vacancy, 'locale': 'ru'}
@@ -89,7 +89,7 @@ def test_preferences_and_draft_survive_login_from_other_device(profile_http):
     with TestClient(create_app(runtime.settings, auth_runtime=runtime), base_url='https://api.example.com') as other:
         other.cookies.set('__Host-fitcheck_session', second.token)
         assert other.get('/v1/profile').json() == {'revision': '1', 'profile': DATA['profile']}
-        assert other.get('/v1/preferences').json() == {'locale': 'ru'}
+        assert other.get('/v1/preferences').json() == {'locale': 'ru', 'verdictThreshold': 70}
         assert other.get('/v1/draft').json() == draft
 
 
@@ -163,14 +163,14 @@ def test_ownership_csrf_and_invalid_input(profile_http):
     assert client.get('/v1/profile').status_code == 404
     assert client.get('/v1/profile/revisions/1').status_code == 404
     assert client.get('/v1/profile/revisions/1/comparison').status_code == 404
-    assert client.get('/v1/preferences').json() == {'locale': 'en'}
+    assert client.get('/v1/preferences').json() == {'locale': 'en', 'verdictThreshold': 70}
     assert client.get('/v1/draft').json() is None
     assert save(client, other_headers, '1').status_code == 409
     assert save(client, other_headers).status_code == 200
     assert client.put('/v1/preferences', headers=other_headers, json={'locale': 'en'}).status_code == 200
     assert client.delete('/v1/draft', headers=other_headers).status_code == 204
     client.cookies.set('__Host-fitcheck_session', issued.token)
-    assert client.get('/v1/preferences').json() == {'locale': 'ru'}
+    assert client.get('/v1/preferences').json() == {'locale': 'ru', 'verdictThreshold': 70}
     assert client.get('/v1/draft').json() == draft
 
 

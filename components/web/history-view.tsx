@@ -8,6 +8,8 @@ import type { HistoryFilters, WebHistoryEntry } from "@/lib/web/types"
 
 export function HistoryView({
   entries,
+  threshold = 70,
+  suitableCount,
   locale,
   copy,
   onOpen,
@@ -20,6 +22,8 @@ export function HistoryView({
   busy = false,
 }: {
   entries: WebHistoryEntry[]
+  threshold?: number
+  suitableCount?: number
   locale: Locale
   copy: WebMessages
   onOpen: (entry: WebHistoryEntry) => void
@@ -38,6 +42,7 @@ export function HistoryView({
         <div><p className="text-xs font-semibold uppercase tracking-[0.12em] text-primary">{copy.history}</p><h1 className="mt-3 text-3xl font-semibold tracking-tight">{copy.historyTitle}</h1><p className="mt-2 text-muted-foreground">{copy.historyDescription}</p></div>
         {entries.length ? <Button variant="outline" disabled={busy} onClick={onClear}><Trash2 className="size-4" aria-hidden="true" />{copy.clearHistory}</Button> : null}
       </div>
+      {suitableCount !== undefined ? <p className="mt-4 text-sm text-muted-foreground">{locale === "ru" ? `Подходит: ${suitableCount} · Текущий порог: ${threshold}` : `Suitable: ${suitableCount} · Current threshold: ${threshold}`}</p> : null}
       {onFilter ? <div className="mt-4 flex flex-wrap items-center gap-3">
         <select disabled={busy} aria-label={copy.historyVerdictFilter} className="max-w-full field-surface p-2 text-sm" value={filters.verdict} onChange={event => onFilter({ ...filters, verdict: event.target.value as HistoryFilters["verdict"] })}><option value="">{copy.historyAllVerdicts}</option><option value="GO">{copy.go}</option><option value="NO_GO">{copy.noGo}</option></select>
         <select disabled={busy} aria-label={locale === "ru" ? "Фильтр по статусу отклика" : "Filter application status"} className="max-w-full field-surface p-2 text-sm" value={filters.applicationStatus} onChange={event => onFilter({ ...filters, applicationStatus: event.target.value as HistoryFilters["applicationStatus"] })}><option value="">{locale === "ru" ? "Все статусы" : "All statuses"}</option>{applicationStatuses.map(status => <option key={status} value={status}>{statusLabel(status, locale)}</option>)}</select>
@@ -64,6 +69,12 @@ export function HistoryView({
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.createdAt))}</span>
                     <span className={entry.analysis.status === "GO" ? "font-semibold text-success" : "font-semibold text-danger"}>{entry.analysis.status === "GO" ? copy.go : copy.noGo}</span>
+                    {(entry.analysis.score >= threshold) !== (entry.analysis.status === "GO") ? <>
+                      <span>{locale === "ru" ? "Вердикт на дату анализа" : "Verdict at analysis time"}{entry.analysis.verdictThreshold !== undefined ? ` (${entry.analysis.verdictThreshold})` : ""}</span>
+                      <span className="font-semibold">{entry.analysis.score >= threshold
+                        ? (locale === "ru" ? `Подходит по текущему порогу ${threshold}` : `Meets current threshold ${threshold}`)
+                        : (locale === "ru" ? `Ниже текущего порога ${threshold}` : `Below current threshold ${threshold}`)}</span>
+                    </> : null}
                   </div>
                   <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{entry.analysis.summary}</p>
                 </div>
