@@ -591,7 +591,7 @@ export function WebsiteApp({
       return <div className="space-y-6"><ProfileEditor key={JSON.stringify(snapshot.profile)} profile={snapshot.profile} locale={locale} copy={copy} onSave={value => guarded(() => saveProfile(value))} onSuggestSkills={suggestProfileSkills} onSkillsAccepted={(count) => observe("skills_accepted", { locale, count })} />{server ? <section className="mx-auto max-w-3xl glass-panel rounded-3xl p-5 sm:p-8">
         <label htmlFor="verdict-threshold" className="block text-lg font-semibold">{locale === "ru" ? "Личный порог «Подходит»" : "Personal suitability threshold"}</label>
         <p className="mt-2 text-sm text-muted-foreground">{locale === "ru" ? "Задача подходит, если балл равен порогу или выше. История отбирается по текущему порогу; исходные результаты сохраняются." : "A task is suitable when its score meets or exceeds this threshold. History uses your current threshold; original results are preserved."}</p>
-        <select id="verdict-threshold" className="field-surface mt-4 p-2" disabled={historyBusy} value={snapshot.preferences?.verdictThreshold ?? 70} onChange={event => {
+        <select id="verdict-threshold" className="field-surface mt-4 p-2" disabled={historyBusy} value={snapshot.currentVerdictThreshold ?? snapshot.preferences?.verdictThreshold ?? 70} onChange={event => {
           const threshold = Number(event.target.value)
           const generation = observationGeneration.current
           void guarded(() => updateHistory(async () => {
