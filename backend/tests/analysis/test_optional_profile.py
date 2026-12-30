@@ -41,15 +41,18 @@ def test_b2_english_strength_requires_known_sufficient_level(level, confirmed, l
     assert ('english' in [fact.id for fact in build_strength_evidence(value)]) is confirmed
 
 
-def test_unverified_requirement_keeps_score_and_requires_condition_for_important_go():
+@pytest.mark.parametrize('score,threshold', [(82, 70), (60, 50)])
+def test_unverified_requirement_keeps_score_and_requires_condition_for_important_go(score, threshold):
+    from dataclasses import replace
     from fitcheck_backend.analysis.normalize import normalize_analysis
     from fitcheck_backend.analysis.schemas import RawFitAnalysis
     value = input_value(profile={'englishLevel': None}, vacancy={'description': 'English B2 required for client calls.'})
+    value = replace(value, verdict_threshold=threshold)
     requirement = dict(field='englishLevel', requirement='English B2 for client calls', taskQuote='English B2 required for client calls.', important=True)
-    payload = {**DATA['analysis'], 'score': 82, 'strengths': [], 'risks': ['English B2 needs verification'],
+    payload = {**DATA['analysis'], 'score': score, 'strengths': [], 'risks': ['English B2 needs verification'],
         'unverifiedRequirements': [requirement], 'fitCondition': {'clause': 'you confirm English B2 for client calls', 'riskIndex': 0}}
     result = normalize_analysis(RawFitAnalysis.model_validate(payload), [], value=value)
-    assert result.score == 82 and result.status == 'GO'
+    assert result.score == score and result.status == 'GO'
     assert result.unverified_requirements[0].requirement == requirement['requirement']
     assert result.fit_condition == 'Suitable if you confirm English B2 for client calls'
     with pytest.raises(ValueError):
@@ -60,6 +63,7 @@ def test_unverified_requirement_keeps_score_and_requires_condition_for_important
 
 
 def test_optional_unknowns_and_requirements_are_included_in_independent_audit():
+    from dataclasses import replace
     import asyncio
     import json
     from llm_fakes import components
@@ -67,15 +71,20 @@ def test_optional_unknowns_and_requirements_are_included_in_independent_audit():
     from fitcheck_backend.analysis.executor import AnalysisExecutor
     value = input_value(profile={'experienceYears': None, 'englishLevel': None, 'workFormats': []},
         vacancy={'description': 'English B2 required for client calls.'})
+    value = replace(value, verdict_threshold=50)
     item = dict(field='englishLevel', requirement='English B2 for client calls', taskQuote=value.vacancy.description, important=True)
-    payload = {**DATA['analysis'], 'strengths': [], 'risks': ['English B2 needs verification'],
+    payload = {**DATA['analysis'], 'score': 60, 'strengths': [], 'risks': ['English B2 needs verification'],
         'unverifiedRequirements': [item], 'fitCondition': {'clause': 'you confirm English B2', 'riskIndex': 0}}
     audit = dict(supported=True, unsupportedClaims=[], fitConditionSupported=True, unverifiedRequirements=[{**item, "reportIndex": 0, "englishRequirementIndex": 0}], englishRequirementsComplete=True, englishRequirements=[dict(level='B2', required=True, taskQuote=value.vacancy.description)])
     audit = audit_evidence(value, audit)
     gateway, context, _, adapter = components([ProviderReply(json.dumps(output), 12, 4, None, None) for output in [payload, audit]])
     result = asyncio.run(AnalysisExecutor(gateway).run(context, value))
-    assert result.score == DATA['analysis']['score']
+    assert (result.score, result.status, result.verdict_threshold) == (60, 'GO', 50)
+    assert 'A score of 50 or higher means GO' in json.dumps(adapter.calls[0]['messages'])
+    assert result.fit_condition == 'Suitable if you confirm English B2'
     audited = json.loads(adapter.calls[1]['messages'][-1]['content'])
+    assert audited['verdictThreshold'] == 50
+    assert audited['report']['status'] == 'GO'
     assert audited['profile']['experienceYears'] is None
     assert audited['report']['unverifiedRequirements'] == [item]
     assert audited['report']['fitConditionRisk'] == payload['risks'][0]

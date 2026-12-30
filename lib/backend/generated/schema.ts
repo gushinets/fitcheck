@@ -682,6 +682,12 @@ export interface components {
             /** Schemaversion */
             readonly schemaVersion: string;
             readonly vacancy: components["schemas"]["Vacancy"];
+            /**
+             * Verdictthreshold
+             * @description Threshold frozen at admission, independent of later preference changes.
+             * @default 70
+             */
+            readonly verdictThreshold: number;
         };
         /** AnalysisStart */
         AnalysisStart: components["schemas"]["AccountAnalysisStart"] | components["schemas"]["GuestAnalysisStart"];
@@ -958,12 +964,23 @@ export interface components {
         };
         /** HistoryPage */
         HistoryPage: {
+            /**
+             * Currentverdictthreshold
+             * @description Personal threshold applied to this page, suitableCount and nextCursor.
+             */
+            currentVerdictThreshold: number;
             /** Hasmore */
             hasMore: boolean;
             /** Items */
             items: components["schemas"]["AnalysisResource"][];
             /** Nextcursor */
             nextCursor: string | null;
+            /**
+             * Suitablecount
+             * @description Number of analyses meeting the current personal threshold across the entire history, independent of pagination and filters.
+             * @default 0
+             */
+            suitableCount: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1378,6 +1395,22 @@ export interface components {
              * @enum {string}
              */
             locale: "en" | "ru";
+            /**
+             * Verdictthreshold
+             * @description Personal selection threshold. Omission on update preserves the stored value.
+             * @default 70
+             */
+            verdictThreshold: number;
+        };
+        /** PreferencesUpdate */
+        PreferencesUpdate: {
+            /**
+             * Locale
+             * @enum {string}
+             */
+            locale?: "en" | "ru";
+            /** Verdictthreshold */
+            verdictThreshold?: number;
         };
         /** ProfileComparison */
         ProfileComparison: {
@@ -4493,6 +4526,7 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 sort?: "newest" | "oldest";
+                /** @description Select by saved score against the current personal threshold, without changing original verdicts. */
                 verdict?: "GO" | "NO_GO";
             };
             header?: never;
@@ -5549,7 +5583,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Preferences"];
+                "application/json": components["schemas"]["PreferencesUpdate"];
             };
         };
         responses: {

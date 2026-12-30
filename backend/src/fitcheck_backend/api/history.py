@@ -39,7 +39,8 @@ def get_analysis(request: Request, analysis_id: AnalysisId, principal=Depends(re
 def get_history(request: Request, principal=Depends(verified_principal),
         limit: Annotated[int, Query(ge=1, le=100)] = 20,
         cursor: Annotated[str | None, Query(min_length=1, max_length=2000)] = None,
-        verdict: Literal['GO', 'NO_GO'] = None,
+        verdict: Annotated[Literal['GO', 'NO_GO'], Query(
+            description='Select by saved score against the current personal threshold, without changing original verdicts.')] = None,
         application_status: Annotated[ApplicationStatus | None, Query(alias='applicationStatus')] = None,
         sort: Literal['newest', 'oldest'] = 'newest'):
     return required_runtime(request).history.list(principal, limit=limit, cursor=cursor,

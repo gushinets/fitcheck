@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, func
+from sqlalchemy import select, func, event
 
 from test_profile_http import profile_http, save, DATA, WEB
 from fitcheck_backend.contracts.resources import AnalysisSnapshot
@@ -13,7 +13,7 @@ from fitcheck_backend.storage.payloads import encode_snapshot
 pytestmark = pytest.mark.integration
 
 
-def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True,
+def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True, score=None, threshold=None,
         created_at=datetime(2026, 1, 1, tzinfo=timezone.utc)):
     a, client, runtime, issued, headers = fixture
     if client.get('/v1/profile').status_code == 404:
@@ -29,13 +29,47 @@ def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True,
             v = VacancyRecord(owner_id=issued.principal.owner_id, vacancy=vacancy, source_url=vacancy.get('url'))
             s.add(v); s.flush()
             record = AnalysisRecord(owner_id=issued.principal.owner_id, vacancy_id=v.id,
-                profile_revision=1, snapshot=snapshot, analysis={**DATA['analysis'], 'status': verdict},
+                profile_revision=1, snapshot=snapshot, analysis={**DATA['analysis'], 'status': verdict, 'score': score if score is not None else (85 if verdict == 'GO' else 40),
+                    **({'verdictThreshold': threshold} if threshold is not None else {})},
                 created_at=created_at)
             s.add(record); s.flush()
             if annotation:
                 s.add(AnalysisAnnotation(owner_id=issued.principal.owner_id, analysis_id=record.id))
             ids.append(str(record.id))
     return ids
+
+
+def test_suitable_count_and_page_share_one_snapshot(profile_http):
+    a, client, _, _, _ = profile_http
+    identifier = seed(profile_http, score=82)[0]
+    removed = False
+
+    def delete_after_first_history_read(conn, cursor, statement, params, context, many):
+        nonlocal removed
+        if not removed and statement.startswith('SELECT') and 'FROM analyses' in statement:
+            removed = True
+            with unit_of_work(a.engine) as session:
+                session.delete(session.get(AnalysisRecord, UUID(identifier)))
+
+    event.listen(a.engine, 'after_cursor_execute', delete_after_first_history_read)
+    try:
+        response = client.get('/v1/history', params={'verdict': 'GO'})
+    finally:
+        event.remove(a.engine, 'after_cursor_execute', delete_after_first_history_read)
+
+    assert removed and response.status_code == 200
+    page = response.json()
+    assert page['suitableCount'] == 1
+    assert [row['analysisId'] for row in page['items']] == [identifier]
+    assert client.get('/v1/history', params={'verdict': 'GO'}).json()['suitableCount'] == 0
+
+
+def test_empty_filtered_page_keeps_global_suitable_count(profile_http):
+    _, client, _, _, _ = profile_http
+    seed(profile_http, count=2, score=82)
+    page = client.get('/v1/history', params={'verdict': 'NO_GO'}).json()
+    assert page['items'] == [] and page['suitableCount'] == 2
+    assert page['nextCursor'] is None and not page['hasMore']
 
 
 def test_detail_snapshot_url_and_revision_change(profile_http):
@@ -239,7 +273,7 @@ def test_auth_csrf_input_and_clear_preserves_profile(profile_http):
     assert c.post(base + '/reanalyses', headers={**h, 'Idempotency-Key': 'one'}).status_code == 503
     for _ in range(2):
         assert c.delete('/v1/history', headers=h).status_code == 204
-        assert c.get('/v1/history').json() == {'items': [], 'nextCursor': None, 'hasMore': False}
+        assert c.get('/v1/history').json() == {'items': [], 'nextCursor': None, 'hasMore': False, 'suitableCount': 0, 'currentVerdictThreshold': 70}
     assert c.get('/v1/profile').json()['revision'] == '1'
     with unit_of_work(a.engine) as s:
         assert s.scalar(select(func.count()).select_from(AnalysisAnnotation)) == 0

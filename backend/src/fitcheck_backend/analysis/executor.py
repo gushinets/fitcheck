@@ -30,12 +30,14 @@ class AnalysisExecutor:
             except ValueError as error:
                 raise ValueError(str(error)) from None
             schema = CompleteGroundingAudit if needs_requirement_audit else EnglishGroundingAudit
-            instructions = audit_instructions + ENGLISH_AUDIT_INSTRUCTIONS
+            instructions = audit_instructions + ENGLISH_AUDIT_INSTRUCTIONS + (
+                " Treat scores at or above verdictThreshold as GO and lower scores as NO_GO.")
             async def validate_audit(output):
                 validate_english_extraction(output, value, evidence=english_evidence)
             audit = await self.structured.run(context=context, schema=schema, operation='analysis.audit',
                 instructions=instructions, input=json.dumps({
                     'locale':value.locale,
+                    'verdictThreshold':value.verdict_threshold,
                     'profile':value.profile.model_dump(mode='json',by_alias=True),
                     'task':value.vacancy.model_dump(mode='json',by_alias=True),
                     'competition':prompt.competition.context(),

@@ -156,7 +156,7 @@ def test_shared_client_export_fixture_roundtrips_and_replays(profile_http):
         return c.get('/v1/import-jobs/'+response.json()['importId']).json()['report']
     assert run('first')['importedCount']==1
     assert c.get('/v1/profile').json()['profile']==value['profile']
-    assert c.get('/v1/preferences').json()=={'locale':'ru'}
+    assert c.get('/v1/preferences').json()=={'locale':'ru','verdictThreshold':70}
     item=c.get('/v1/history').json()['items'][0]
     assert item['analysis']==value['history'][0]['analysis']
     assert item['snapshot']['vacancy']['url']==value['history'][0]['job']['url']

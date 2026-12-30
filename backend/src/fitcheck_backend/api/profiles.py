@@ -65,7 +65,7 @@ def get_preferences(request: Request, principal=Depends(verified_principal)):
 
 
 @router.put('/v1/preferences', response_model=r.Preferences, operation_id='updatePreferences', openapi_extra=metadata(mutation=True))
-def update_preferences(body: r.Preferences, request: Request, principal=Depends(mutation_principal)):
+def update_preferences(body: r.PreferencesUpdate, request: Request, principal=Depends(mutation_principal)):
     return required_runtime(request).profiles.update_preferences(principal, body)
 
 
