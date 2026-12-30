@@ -770,13 +770,13 @@ Quotes may cite title, description, experienceLevel or individual skills.
 The server rejects omitted evidence, invalid quotes and importance disagreements;
 GO with important unverified requirements requires an audited fit condition.
 
-Analysis/audit prompts are v7; the internal grounding audit schema is v4.
+Analysis/audit prompts are v8; the internal grounding audit schema is v4.
 Every audit now requires a complete English inventory and explicit source/context
 links. For unknown English, each extracted requirement maps to a distinct audited
 unverified item via englishRequirementIndex, then to the report via reportIndex.
 Both extraction and public unverified lists support up to 20 requirements. Linked
 quotes must cover the same original CEFR occurrence in the extraction source.
-Public reports and historical v4/v5/v6 records remain readable without a database
+Public reports and historical v4/v5/v6/v7 records remain readable without a database
 migration. Old envelopes are rejected before provider calls; use their matching
 worker to drain them. See [English audit protocol](../docs/analysis-english-audit.md). Drain **all** queued/running jobs, including imports,
 using their matching old worker before switching API/worker/website images. Once

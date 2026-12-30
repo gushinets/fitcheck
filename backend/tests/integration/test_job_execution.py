@@ -88,7 +88,7 @@ def test_condition_survives_frozen_execution_and_publication(engine, auth_compon
     analysis_id = JobPublication(engine).succeed_analysis(lease, result)
     with unit_of_work(engine) as session:
         stored = session.get(AnalysisRecord, analysis_id)
-        assert stored.snapshot['locale'] == locale and stored.snapshot['promptVersion'] == 'fitcheck.analysis.prompt.v7'
+        assert stored.snapshot['locale'] == locale and stored.snapshot['promptVersion'] == 'fitcheck.analysis.prompt.v8'
         assert stored.snapshot['verdictThreshold'] == stored.analysis['verdictThreshold'] == 50
         assert stored.analysis['score'] == 60 and stored.analysis['status'] == 'GO'
         if conditional:

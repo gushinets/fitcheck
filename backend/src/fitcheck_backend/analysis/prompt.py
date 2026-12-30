@@ -5,8 +5,8 @@ from .grounding import build_strength_evidence
 from .currency import compare_hourly_rate
 from .competition import assess_competition
 
-PROMPT_VERSION = 'fitcheck.analysis.prompt.v7'
-AUDIT_PROMPT_VERSION = 'fitcheck.analysis.audit.v7'
+PROMPT_VERSION = 'fitcheck.analysis.prompt.v8'
+AUDIT_PROMPT_VERSION = 'fitcheck.analysis.audit.v8'
 
 ANALYSIS_INSTRUCTIONS = ' '.join([
     'You assess whether a freelance task fits one freelancer profile.',

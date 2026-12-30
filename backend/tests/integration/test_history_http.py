@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select, func
+from sqlalchemy import select, func, event
 
 from test_profile_http import profile_http, save, DATA, WEB
 from fitcheck_backend.contracts.resources import AnalysisSnapshot
@@ -37,6 +37,39 @@ def seed(fixture, *, count=1, verdict='GO', url=True, annotation=True, score=Non
                 s.add(AnalysisAnnotation(owner_id=issued.principal.owner_id, analysis_id=record.id))
             ids.append(str(record.id))
     return ids
+
+
+def test_suitable_count_and_page_share_one_snapshot(profile_http):
+    a, client, _, _, _ = profile_http
+    identifier = seed(profile_http, score=82)[0]
+    removed = False
+
+    def delete_after_first_history_read(conn, cursor, statement, params, context, many):
+        nonlocal removed
+        if not removed and statement.startswith('SELECT') and 'FROM analyses' in statement:
+            removed = True
+            with unit_of_work(a.engine) as session:
+                session.delete(session.get(AnalysisRecord, UUID(identifier)))
+
+    event.listen(a.engine, 'after_cursor_execute', delete_after_first_history_read)
+    try:
+        response = client.get('/v1/history', params={'verdict': 'GO'})
+    finally:
+        event.remove(a.engine, 'after_cursor_execute', delete_after_first_history_read)
+
+    assert removed and response.status_code == 200
+    page = response.json()
+    assert page['suitableCount'] == 1
+    assert [row['analysisId'] for row in page['items']] == [identifier]
+    assert client.get('/v1/history', params={'verdict': 'GO'}).json()['suitableCount'] == 0
+
+
+def test_empty_filtered_page_keeps_global_suitable_count(profile_http):
+    _, client, _, _, _ = profile_http
+    seed(profile_http, count=2, score=82)
+    page = client.get('/v1/history', params={'verdict': 'NO_GO'}).json()
+    assert page['items'] == [] and page['suitableCount'] == 2
+    assert page['nextCursor'] is None and not page['hasMore']
 
 
 def test_detail_snapshot_url_and_revision_change(profile_http):

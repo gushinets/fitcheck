@@ -96,6 +96,10 @@ describe("history filters", () => {
     await screen.findByText(ru ? "Подходит: 0 · Текущий порог: 90" : "Suitable: 0 · Current threshold: 90")
     expect(screen.getByRole("button", { name: /^g1,/ })).toHaveTextContent(ru ? "Ниже текущего порога 90" : "Below current threshold 90")
     expect(screen.getByRole("button", { name: /^g1,/ })).toHaveTextContent(ru ? "Вердикт на дату анализа (70)" : "Verdict at analysis time (70)")
+    expect(screen.getByRole("button", { name: /^g1,/ })).toHaveAccessibleDescription(
+      ru ? "Вердикт на дату анализа (70) ПОДХОДИТ Ниже текущего порога 90"
+        : "Verdict at analysis time (70) GO Below current threshold 90",
+    )
 
     await user.click(screen.getAllByRole("button", { name: ru ? "Профиль" : "Profile" })[0])
     const threshold = screen.getByRole("combobox", { name: ru ? "Личный порог «Подходит»" : "Personal suitability threshold" })
