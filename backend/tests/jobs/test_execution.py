@@ -45,14 +45,19 @@ def test_execution_uses_admitted_memory_profile_and_versions():
     job = lease()
     result = asyncio.run(FrozenJobExecutor(value).execute(job))
     assert result.snapshot.profile_revision == '1' and result.snapshot.profile.preferred_rate == 50
-    assert result.snapshot.prompt_version == 'fitcheck.analysis.prompt.v7'
+    assert result.snapshot.prompt_version == 'fitcheck.analysis.prompt.v8'
+    assert job.input['versions']['auditPromptVersion'] == 'fitcheck.analysis.audit.v8'
+    assert {row['attempt'].operation: row['attempt'].prompt_version for row in ledger.rows.values()} == {
+        'analysis.generate': 'fitcheck.analysis.prompt.v8',
+        'analysis.audit': 'fitcheck.analysis.audit.v8',
+    }
     assert result.analysis.verdict_threshold == 70
     assert 'Small tasks' in json.dumps(adapter.calls[0]['messages'])
     assert all(row['attempt'].execution_token == job.execution_token for row in ledger.rows.values())
     assert len({row['attempt'].operation_id for row in ledger.rows.values()}) == 1
 
 
-@pytest.mark.parametrize('bad', ['version','legacy','old_prompt','old_audit','v4_prompt','v4_audit','v1_audit_schema','v5_prompt','v5_audit','v2_audit_schema','v6_prompt','v6_audit','v3_audit_schema'])
+@pytest.mark.parametrize('bad', ['version','legacy','old_prompt','old_audit','v4_prompt','v4_audit','v1_audit_schema','v5_prompt','v5_audit','v2_audit_schema','v6_prompt','v6_audit','v3_audit_schema','v7_prompt','v7_audit'])
 def test_unsupported_version_spends_zero_calls(bad):
     from fitcheck_backend.jobs.execution import FrozenJobExecutor
     value, _, adapter = runtime([])
@@ -67,6 +72,8 @@ def test_unsupported_version_spends_zero_calls(bad):
     elif bad == 'v2_audit_schema': job.input['versions']['auditSchemaVersion'] = 'fitcheck.grounding.v2'
     elif bad == 'v6_prompt': job.input['versions']['promptVersion'] = 'fitcheck.analysis.prompt.v6'
     elif bad == 'v6_audit': job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v6'
+    elif bad == 'v7_prompt': job.input['versions']['promptVersion'] = 'fitcheck.analysis.prompt.v7'
+    elif bad == 'v7_audit': job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v7'
     elif bad == 'v3_audit_schema': job.input['versions']['auditSchemaVersion'] = 'fitcheck.grounding.v3'
     elif bad == 'v1_audit_schema': job.input['versions']['auditSchemaVersion'] = 'fitcheck.grounding.v1'
     else: job.input['versions']['auditPromptVersion'] = 'fitcheck.analysis.audit.v2'
@@ -113,3 +120,25 @@ def test_suggestions_use_frozen_request():
     value, ledger, adapter = runtime([ProviderReply('{"skills":["React","TypeScript"]}',12,4,None,None)])
     assert asyncio.run(FrozenJobExecutor(value).execute(lease('skill_suggestions'))) == ['React','TypeScript']
     assert 'React' in json.dumps(adapter.calls[0]['messages'])
+
+
+@pytest.mark.parametrize('score,threshold,status', [(82,90,'NO_GO'), (85,85,'GO'), (60,50,'GO')])
+def test_execution_uses_frozen_personal_threshold(score, threshold, status):
+    from fitcheck_backend.jobs.execution import FrozenJobExecutor
+    from fitcheck_backend.jobs.envelope import FrozenLimits
+    values = replies()
+    raw = json.loads(values[0].content)
+    raw['score'] = score
+    values[0] = ProviderReply(json.dumps(raw),12,4,None,None)
+    application, _, adapter = runtime(values)
+    old = lease()
+    payload = dict(envelopeVersion=2, mode='account', profileRevision='1',
+        vacancy=old.input['request']['vacancy'], profile=old.input['profile'], locale='en',
+        memory=[], versions=old.input['versions'], verdictThreshold=threshold,
+        limits=FrozenLimits(calls=8,tokens=100000,usd='1').model_dump(mode='json'))
+    result = asyncio.run(FrozenJobExecutor(application).execute(replace(old,input=payload)))
+    assert result.analysis.score == score
+    assert result.analysis.status == status
+    assert result.analysis.verdict_threshold == threshold
+    assert result.snapshot.verdict_threshold == threshold
+    assert len(adapter.calls) == 2

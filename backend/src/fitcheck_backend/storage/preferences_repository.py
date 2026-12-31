@@ -4,7 +4,7 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from ..contracts.resources import Preferences, DraftResource
+from ..contracts.resources import Preferences, PreferencesUpdate, DraftResource
 from .base import utcnow
 from .models import Preference, Draft
 from .payloads import encode_vacancy, decode_vacancy
@@ -12,14 +12,20 @@ from .payloads import encode_vacancy, decode_vacancy
 
 def get_preferences(session: Session, owner_id: UUID) -> Preferences:
     value = session.get(Preference, owner_id)
-    return Preferences(locale=value.locale if value is not None else 'en')
+    return Preferences(locale=value.locale if value is not None else 'en',
+        verdictThreshold=value.verdict_threshold if value is not None else 70)
 
 
-def save_preferences(session: Session, owner_id: UUID, value: Preferences) -> Preferences:
-    session.execute(insert(Preference).values(owner_id=owner_id, locale=value.locale)
-        .on_conflict_do_update(index_elements=[Preference.owner_id],
-            set_={'locale': value.locale, 'updated_at': utcnow()}))
-    return value
+def save_preferences(session: Session, owner_id: UUID, value: Preferences | PreferencesUpdate) -> Preferences:
+    changes = {'updated_at': utcnow()}
+    if 'locale' in value.model_fields_set:
+        changes['locale'] = value.locale
+    if 'verdict_threshold' in value.model_fields_set:
+        changes['verdict_threshold'] = value.verdict_threshold
+    session.execute(insert(Preference).values(owner_id=owner_id, locale=value.locale, verdict_threshold=value.verdict_threshold)
+        .on_conflict_do_update(index_elements=[Preference.owner_id], set_=changes))
+    session.expire_all()
+    return get_preferences(session, owner_id)
 
 
 def get_draft(session: Session, owner_id: UUID) -> DraftResource | None:

@@ -10,6 +10,7 @@ class AnalysisInput:
     vacancy: Vacancy
     locale: Locale
     memory: list[CalibrationEntry]
+    verdict_threshold: int = 70
 
 
 @dataclass(frozen=True)

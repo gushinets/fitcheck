@@ -7,7 +7,8 @@ export const sessionSchema = z.object({
 })
 export const csrfSchema = z.object({ csrfToken: z.string().min(1) })
 export const profileResourceSchema = z.object({ revision: z.string().min(1), profile: freelancerProfileSchema })
-export const preferencesSchema = z.object({ locale: z.enum(["en", "ru"]) })
+const verdictThreshold = z.number().int().min(50).max(90).multipleOf(5)
+export const preferencesSchema = z.object({ locale: z.enum(["en", "ru"]), verdictThreshold: verdictThreshold.default(70) })
 export const serverVacancySchema = jobSchema.extend({
   proposalCount: z.number().int().nonnegative().nullable().optional(),
   averageBid: z.number().nonnegative().nullable().optional(),
@@ -26,7 +27,7 @@ export const analysisResourceSchema = z.object({
   profileChanged: z.boolean().nullable().optional(),
 })
 export type ServerAnalysisResource = z.infer<typeof analysisResourceSchema>
-export const historyPageSchema = z.object({ items: z.array(analysisResourceSchema), hasMore: z.boolean(), nextCursor: z.string().nullable() })
+export const historyPageSchema = z.object({ currentVerdictThreshold: verdictThreshold, suitableCount: z.number().int().nonnegative().optional(), items: z.array(analysisResourceSchema), hasMore: z.boolean(), nextCursor: z.string().nullable() })
 export const draftResourceSchema = z.object({ vacancy: serverVacancySchema, locale: z.enum(["en", "ru"]), rawSource: z.string().max(20_000).optional() }).nullable()
 export const admissionSchema = z.object({ jobId: z.string().min(1) })
 const jobBase = { jobId: z.string().min(1), type: z.enum(["analysis", "skill_suggestions"]) }

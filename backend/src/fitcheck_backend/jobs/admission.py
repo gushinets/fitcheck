@@ -18,6 +18,7 @@ from ..storage.base import utcnow
 from ..quotas.policy import QuotaPolicy
 from ..config import Settings
 from ..storage.calibration_repository import get_calibration
+from ..storage.preferences_repository import get_preferences
 from .envelope import AnalysisEnvelopeV2, SuggestionsEnvelopeV2, FrozenLimits, execution_versions
 from .types import AdmissionResult
 from .errors import JobError
@@ -145,7 +146,7 @@ class JobAdmission:
                         AnalysisReadyProfile.model_validate(profile.profile.model_dump(mode='json', by_alias=True))
                     except ValidationError:
                         raise JobError('invalid_request') from None
-                    envelope=AnalysisEnvelopeV2(envelopeVersion=2,mode=mode,sessionId=identity.session_id if identity else None,
+                    envelope=AnalysisEnvelopeV2(verdictThreshold=get_preferences(s, owner_id).verdict_threshold, envelopeVersion=2,mode=mode,sessionId=identity.session_id if identity else None,
                         profileRevision=profile.revision,profile=profile.profile,vacancy=with_competition(request.vacancy),locale=request.locale,
                         memory=[] if mode=='guest' else get_calibration(s,owner_id),limits=limits,
                         versions=execution_versions(kind,model=self.model))

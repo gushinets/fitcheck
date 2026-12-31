@@ -32,6 +32,7 @@ export interface LocalSession {
 export interface UserPreferences {
   userId: string
   locale: Locale
+  verdictThreshold?: number
 }
 
 export type VacancySourceMode = "url" | "text"
@@ -73,6 +74,9 @@ export interface WebsiteSnapshot {
   draft: VacancyDraft | null
   history: WebHistoryEntry[]
   historyCursor?: string | null
+  suitableCount?: number
+  currentVerdictThreshold?: number
+  historyUnavailable?: boolean
 }
 
 export interface HistoryFilters {

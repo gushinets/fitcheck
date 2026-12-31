@@ -33,7 +33,7 @@ function historyServer(locale: Locale, { changed = false, fail = false, waitForJ
     }
     if (path === "v1/preferences") return Response.json({ locale })
     if (path === "v1/draft") return Response.json(null)
-    if (path === "v1/history?limit=100") return Response.json({ items: records.map(resource), hasMore: false, nextCursor: null })
+    if (path === "v1/history?limit=100") return Response.json({ items: records.map(resource), currentVerdictThreshold: 70, hasMore: false, nextCursor: null })
     if (path === "v1/analyses/original/reanalyses" && init?.method === "POST") {
       admittedRevision = revision
       admittedProfile = structuredClone(profile)

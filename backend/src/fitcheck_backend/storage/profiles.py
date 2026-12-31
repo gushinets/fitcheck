@@ -29,8 +29,10 @@ class Preference(OwnedMixin, Base):
     __tablename__ = "preferences"
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("owners.id", ondelete="CASCADE"), primary_key=True)
     locale: Mapped[str] = mapped_column(String(2))
+    verdict_threshold: Mapped[int] = mapped_column(Integer, server_default="70")
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    __table_args__ = (CheckConstraint("locale IN ('ru','en')", name="locale"),)
+    __table_args__ = (CheckConstraint("locale IN ('ru','en')", name="locale"),
+        CheckConstraint("verdict_threshold BETWEEN 50 AND 90 AND verdict_threshold % 5 = 0", name="verdict_threshold"))
 
 
 class Draft(OwnedMixin, Base):

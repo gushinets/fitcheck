@@ -3,11 +3,10 @@ from .schemas import RawFitAnalysis
 from .types import StrengthFact, AnalysisInput
 from .competition import Competition
 
-VERDICT_THRESHOLD = 70
-
 
 def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
         competition: Competition | None = None, locale: Locale = 'en', value: AnalysisInput | None = None) -> FitAnalysis:
+    threshold = value.verdict_threshold if value is not None else 70
     if raw.unverified_requirements:
         identities = [(item.field, ' '.join(item.requirement.casefold().split())) for item in raw.unverified_requirements]
         if len(set(identities)) != len(identities):
@@ -20,7 +19,7 @@ def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
         for item in raw.unverified_requirements:
             if not unknown[item.field] or not any(item.task_quote in source for source in sources):
                 raise ValueError('Unverified requirements must quote the task and refer to an unknown profile field')
-        if raw.score >= VERDICT_THRESHOLD and any(item.important for item in raw.unverified_requirements) and raw.fit_condition is None:
+        if raw.score >= threshold and any(item.important for item in raw.unverified_requirements) and raw.fit_condition is None:
             raise ValueError('An important unverified requirement needs a GO fitCondition linked to a risk')
     allowed = {fact.id: fact for fact in evidence}
     if len(set(raw.strengths)) != len(raw.strengths) or any(key not in allowed for key in raw.strengths):
@@ -30,7 +29,7 @@ def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
     condition = None
     if raw.fit_condition is not None:
         index = raw.fit_condition.risk_index
-        if raw.score < VERDICT_THRESHOLD or index >= len(risks):
+        if raw.score < threshold or index >= len(risks):
             raise ValueError('A fit condition requires a GO score and an existing risk.')
         condition = ('Подходит, если ' if locale == 'ru' else 'Suitable if ') + raw.fit_condition.clause
         # Keep the linked risk when competition reserves the first risk slot.
@@ -48,8 +47,8 @@ def normalize_analysis(raw: RawFitAnalysis, evidence: list[StrengthFact], *,
             risks = [risk, *(item for item in risks if item != risk)][:3]
     return FitAnalysis.model_validate({**raw.model_dump(mode='json', by_alias=True),
         'summary': summary, 'risks': risks, 'fitCondition': condition,
-        'status': 'GO' if raw.score >= VERDICT_THRESHOLD else 'NO_GO',
-        'verdictThreshold': VERDICT_THRESHOLD, 'strengths': [fact.text for fact in selected],
+        'status': 'GO' if raw.score >= threshold else 'NO_GO',
+        'verdictThreshold': threshold, 'strengths': [fact.text for fact in selected],
         'strengthEvidence': [StrengthEvidence(id=fact.id, profileFields=fact.profile_fields,
             taskFields=fact.task_fields).model_dump(mode='json', by_alias=True) for fact in selected]})
 
