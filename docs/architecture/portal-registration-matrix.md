@@ -46,12 +46,31 @@ do not copy another product's generic `PORTAL_*` settings and assume support.
 
 ## Environment agreement
 
-Use one registered HTTPS origin with `/internal/v1/*` routed directly to the
-FitCheck API and `/auth/portal/callback` routed to the website. Do not attach
-service credentials to the browser relay. Align `FITCHECK_AUTH_WEB_BASE_URL`,
-`FITCHECK_ALLOWED_ORIGINS` and website `FITCHECK_WEBSITE_ORIGIN`; configure the
-website's server-only `FITCHECK_BACKEND_URL` separately. Private network
-addresses do not change the required public registered origin.
+**Stage A (login only).** The only public inbound route FitCheck needs to
+register for Portal is the fixed website callback `/auth/portal/callback`.
+Keep all `/internal/` paths blocked on external ingress as required by the
+[operations runbook](../../ops/RUNBOOK.md#dokploy-tls-и-прокси).
+FitCheck's API calls Portal for code exchange and introspection. Neither
+operation requires an inbound service route on FitCheck.
+
+Align `FITCHECK_AUTH_WEB_BASE_URL`, `FITCHECK_ALLOWED_ORIGINS` and the website's
+`FITCHECK_WEBSITE_ORIGIN` with the registered HTTPS origin. Configure the
+server-only `FITCHECK_BACKEND_URL` separately. Never send service credentials
+through the browser relay.
+
+**Later stages (Portal to FitCheck).** Once the corresponding handlers and
+permissions are ready, use a private route for the same registered HTTPS
+origin. Allow only authorized Portal traffic to reach the specific enabled
+`/internal/v1/` endpoints directly on the FitCheck API. Require the separate
+Portal-to-FitCheck credential and check scope at the API. Keep the external
+ingress block in place. If private routing is unavailable, leave reverse
+integration disabled.
+
+**Deployment checks.** From the public network, verify that the callback
+reaches the website and ingress rejects internal paths before they reach
+the API. For each enabled reverse endpoint, separately verify that Portal
+can call it over the private route and that the API rejects a missing
+credential or a credential for the opposite direction.
 
 Use two distinct service keys, one per direction; the existing
 `FITCHECK_PORTAL_SERVICE_KEY` sends FitCheck-to-Portal requests. The local
